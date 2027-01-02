@@ -1,23 +1,15 @@
 import { request } from "playwright-core";
 import { expect, it } from "vitest";
-import { createTestApp } from "../helpers/app.js";
+import { createTestApp, openReaderWithShortsFilter } from "../helpers/app.js";
 import { afterTest } from "../helpers/resources.js";
-import { createTestAuth, registerReader } from "../helpers/session.js";
+import { createTestAuth } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 import { startRevocationProvider } from "../helpers/youtube-provider.js";
 
 it("keeps a reader's connected channels and filters if account deletion cannot commit", async ({
   expect,
 }) => {
-  const database = openTestDatabase(":memory:");
-  const { app, youtube, close } = await createTestApp(database, createTestAuth(database), {
-    youtubeOrigin: "http://localhost",
-  });
-  afterTest(close);
-  const headers = { cookie: await registerReader(app) };
-  if (!youtube) throw new Error("Missing YouTube service");
-  youtube.connect(1);
-  youtube.service.createShortsRule(1);
+  const { app, database, headers, youtube } = await openReaderWithShortsFilter();
   const channel = `UC${"s".repeat(22)}`;
   const feed = database.feeds.createFeed(1, {
     feedUrl: `https://www.youtube.com/feeds/videos.xml?channel_id=${channel}`,

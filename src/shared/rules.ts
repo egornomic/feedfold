@@ -49,7 +49,7 @@ export interface RuleScope {
     folderId: number | null;
 }
 
-export interface RuleDefinition extends RuleScope {
+interface RuleDefinition extends RuleScope {
     name: string;
     conditions: RuleCondition[];
     conditionOperator: RuleConditionOperator;

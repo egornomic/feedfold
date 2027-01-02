@@ -161,15 +161,24 @@ export function seedReaderBacklog(
     title,
     `https://example.test/${encodeURIComponent(title)}.xml`,
   );
-  const refresh = { httpStatus: 200, etag: null };
   const sourceId = database.sources.sourceIdForFeed(feed.id);
+  function publish(articles: ParsedArticle[]) {
+    database.ingestion.completeRefresh(sourceId, {
+      httpStatus: 200,
+      etag: null,
+      parsed: { title: feed.title, siteUrl: null, articles },
+    });
+  }
   const articles = backlogArticles(title, items, assetOrigin);
-  database.ingestion.completeRefresh(sourceId, {
-    ...refresh,
-    parsed: { title, siteUrl: null, articles },
-  });
+  publish(articles);
   database.feeds.updateFeed(1, feed.id, { paused: true });
-  return { feed, articles, sourceId, refresh };
+
+  function deliver(updates: ParsedArticle[]) {
+    database.feeds.updateFeed(1, feed.id, { paused: false });
+    publish(updates);
+    database.feeds.updateFeed(1, feed.id, { paused: true });
+  }
+  return { feed, articles, sourceId, publish, deliver };
 }
 
 export function seedCommitGroups(database: AppDatabase, sizes: number[]) {

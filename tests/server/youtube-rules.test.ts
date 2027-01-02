@@ -2,24 +2,14 @@ import { readFileSync } from "node:fs";
 import Sqlite from "better-sqlite3";
 import { expect, it } from "vitest";
 import { RuleRepository } from "../../src/server/features/rules/repository.js";
-import { createTestApp } from "../helpers/app.js";
+import { openReaderWithShortsFilter } from "../helpers/app.js";
 import { afterTest } from "../helpers/resources.js";
-import { createTestAuth, registerReader } from "../helpers/session.js";
-import { openTestDatabase } from "../helpers/storage.js";
 import { startRevocationProvider } from "../helpers/youtube-provider.js";
 
 it.each(["disconnect", "backup"])(
   "keeps a Shorts filter repurposed for a personal feed during %s",
   async (action) => {
-    const database = openTestDatabase(":memory:");
-    const { app, youtube, close } = await createTestApp(database, createTestAuth(database), {
-      youtubeOrigin: "http://localhost",
-    });
-    afterTest(close);
-    const headers = { cookie: await registerReader(app) };
-    if (!youtube) throw new Error("Missing YouTube service");
-    youtube.connect(1);
-    youtube.service.createShortsRule(1);
+    const { app, database, headers, youtube } = await openReaderWithShortsFilter();
     const [original] = database.rules.listRules(1);
     if (!original) throw new Error("Missing Shorts filter");
     const journal = database.feeds.createFeed(1, {

@@ -30,18 +30,6 @@
     background: var(--bg);
 }
 
-.shortcut-dialog {
-    width: min(680px, calc(100vw - 28px));
-    max-height: calc(100dvh - var(--space-32));
-    padding: 0;
-    overflow: auto;
-    overscroll-behavior: contain;
-    border: var(--control-border);
-    border-radius: 10px;
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 8px 8px rgb(from var(--bg) r g b / 34%);
-}
 .dialog-heading {
     display: flex;
     align-items: center;
@@ -83,14 +71,6 @@
     color: var(--accent);
     font-size: var(--type-supporting);
 }
-.dialog-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-16);
-    padding: var(--space-12) var(--space-16);
-    border-top: var(--rule);
-}
 .dialog-footer p {
     margin: 0;
     color: var(--muted);
@@ -106,12 +86,5 @@
 @container settings (max-width: 47.5rem) {
     .shortcut-reference {
         grid-template-columns: minmax(0, 1fr);
-    }
-}
-
-@media (max-width: 620px) {
-    .dialog-footer {
-        align-items: stretch;
-        flex-direction: column;
     }
 }

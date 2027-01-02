@@ -20,20 +20,35 @@ import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { liveOpenAiProvider, liveProviderEndpoint } from "../helpers/ai-provider.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { replacePrompts } from "../helpers/prompts.js";
-import { createTestAuth } from "../helpers/session.js";
+import { registerTwoReaders } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
-async function databaseWithUsers(): Promise<{
-  database: AppDatabase;
-  readerId: number;
-  partnerId: number;
-}> {
+async function databaseWithUsers() {
   const database = openTestDatabase(":memory:");
-  const auth = createTestAuth(database, { maxAccounts: 100 });
-  const reader = (await auth.register("reader", "reader-password"))?.user;
-  const partner = (await auth.register("partner", "partner-password"))?.user;
-  if (!reader || !partner) throw new Error("Test accounts could not be created");
-  return { database, readerId: reader.id, partnerId: partner.id };
+  const { reader, partner } = await registerTwoReaders(database);
+  return { database, readerId: reader.user.id, partnerId: partner.user.id };
+}
+
+async function openAiArticle(model?: string) {
+  const { database, readerId } = await databaseWithUsers();
+  const { articleId } = addArticle(database, readerId);
+  const { providers, requests } = await liveOpenAiProvider();
+  const service = new AiService(database, {
+    credentialCipher: null,
+    currentDate: () => new Date("2026-07-30T12:00:00.000Z"),
+    providers,
+  });
+  service.models.setModel(readerId, "openai", model);
+  const credential: AiRequestCredential = { provider: "openai", apiKey: crypto.randomUUID() };
+  return { database, readerId, articleId, service, requests, credential };
+}
+
+async function youtubeArticle() {
+  const { database, readerId } = await databaseWithUsers();
+  const articleId = addYouTubeArticle(database, readerId);
+  const { providers, requests } = await liveGeminiProvider();
+  const service = new AiService(database, { credentialCipher: null, providers });
+  return { database, readerId, articleId, service, requests };
 }
 
 function addArticle(database: AppDatabase, userId: number): { feedId: number; articleId: number } {
@@ -218,11 +233,8 @@ describe("AI article summaries", () => {
   });
 
   it("requires a Google Gemini key for YouTube summaries", async () => {
-    const { database, readerId } = await databaseWithUsers();
-    const articleId = addYouTubeArticle(database, readerId);
-    const { providers, requests } = await liveGeminiProvider();
-    const service = new AiService(database, { credentialCipher: null, providers });
-    const credential: AiRequestCredential | undefined = {
+    const { database, readerId, articleId, service, requests } = await youtubeArticle();
+    const credential: AiRequestCredential = {
       provider: "openai",
       apiKey: "openai-key",
     };
@@ -240,11 +252,8 @@ describe("AI article summaries", () => {
   });
 
   it("sends the native YouTube video to Gemini when its key is configured", async () => {
-    const { database, readerId } = await databaseWithUsers();
-    const articleId = addYouTubeArticle(database, readerId);
-    const { providers, requests } = await liveGeminiProvider();
-    const service = new AiService(database, { credentialCipher: null, providers });
-    const credential: AiRequestCredential | undefined = {
+    const { database, readerId, articleId, service, requests } = await youtubeArticle();
+    const credential: AiRequestCredential = {
       provider: "gemini",
       apiKey: "gemini-key",
     };
@@ -352,15 +361,9 @@ describe("AI article summaries", () => {
   });
 
   it("uses the summary model for cached translations in the configured account language", async () => {
-    const { database, readerId } = await databaseWithUsers();
-    const { articleId } = addArticle(database, readerId);
-    const { providers, requests } = await liveOpenAiProvider();
-    const service = new AiService(database, { credentialCipher: null, providers });
-    const credential: AiRequestCredential = {
-      provider: "openai",
-      apiKey: "live-provider-test-key",
-    };
-    service.models.setModel(readerId, "openai", "my-team/custom-summary-model");
+    const { database, readerId, articleId, service, credential, requests } = await openAiArticle(
+      "my-team/custom-summary-model",
+    );
     database.settings.updateSettings(readerId, { translationLanguage: "Polish" });
 
     const first = await service.translateArticle(readerId, articleId, "feed", credential);
@@ -401,7 +404,7 @@ describe("AI article summaries", () => {
       currentDate: () => new Date("2026-07-30T12:00:00.000Z"),
       providers,
     });
-    const credential: AiRequestCredential | undefined = {
+    const credential: AiRequestCredential = {
       provider: "gemini",
       apiKey: "live-provider-test-key",
     };
@@ -458,20 +461,8 @@ describe("AI article summaries", () => {
   });
 
   it("uses native OpenAI web search for fact-checks", async () => {
-    const { database, readerId } = await databaseWithUsers();
-    const { articleId } = addArticle(database, readerId);
-    const { providers, requests } = await liveOpenAiProvider();
-    const service = new AiService(database, {
-      credentialCipher: null,
-      currentDate: () => new Date("2026-07-30T12:00:00.000Z"),
-      providers,
-    });
-    const credential: AiRequestCredential | undefined = {
-      provider: "openai",
-      apiKey: "live-provider-test-key",
-    };
-    service.models.setModel(readerId, "openai", "grounded-model");
-
+    const { database, readerId, articleId, service, credential, requests } =
+      await openAiArticle("grounded-model");
     const result = await service.summarizeArticle(
       readerId,
       articleId,
@@ -561,7 +552,7 @@ describe("AI article summaries", () => {
     });
     const providers = createAiProviders({ anthropic: baseUrl });
     const service = new AiService(database, { credentialCipher: null, providers });
-    const credential: AiRequestCredential | undefined = {
+    const credential: AiRequestCredential = {
       provider: "anthropic",
       apiKey: "live-provider-test-key",
     };
@@ -611,19 +602,8 @@ describe("AI article summaries", () => {
   });
 
   it("wraps account prompts in the shared harness and regenerates after prompt changes", async () => {
-    const { database, readerId } = await databaseWithUsers();
-    const { articleId } = addArticle(database, readerId);
-    const { providers, requests } = await liveOpenAiProvider();
-    const service = new AiService(database, {
-      credentialCipher: null,
-      currentDate: () => new Date("2026-07-30T12:00:00.000Z"),
-      providers,
-    });
-    const credential: AiRequestCredential | undefined = {
-      provider: "openai",
-      apiKey: "live-provider-test-key",
-    };
-    service.models.setModel(readerId, "openai", "shared-reader-model");
+    const { database, readerId, articleId, service, credential, requests } =
+      await openAiArticle("shared-reader-model");
     database.settings.updateSettings(readerId, {
       translationLanguage: "Polish",
       summaryPrompt: "Write one short summary paragraph.",
@@ -715,12 +695,7 @@ describe("AI article summaries", () => {
   it.each(["default", "custom", "deleted", "translation"] as const)(
     "discards a late result when its %s prompt is no longer current",
     async (change) => {
-      const { database, readerId } = await databaseWithUsers();
-      const { articleId } = addArticle(database, readerId);
-      const { providers } = await liveOpenAiProvider();
-      const service = new AiService(database, { credentialCipher: null, providers });
-      service.models.setModel(readerId, "openai");
-      const credential = { provider: "openai" as const, apiKey: crypto.randomUUID() };
+      const { database, readerId, articleId, service, credential } = await openAiArticle();
       const custom = { id: crypto.randomUUID(), name: "Dates", prompt: "List all dates." };
       database.settings.updateSettings(readerId, {
         customPromptChanges: [{ add: custom }],
@@ -755,12 +730,7 @@ describe("AI article summaries", () => {
   it.each(["summary", "translation", "fact-check"] as const)(
     "runs a new %s for the current text while an earlier request is pending",
     async (action) => {
-      const { database, readerId } = await databaseWithUsers();
-      const { articleId } = addArticle(database, readerId);
-      const { providers } = await liveOpenAiProvider();
-      const service = new AiService(database, { credentialCipher: null, providers });
-      service.models.setModel(readerId, "openai");
-      const credential = { provider: "openai" as const, apiKey: crypto.randomUUID() };
+      const { database, readerId, articleId, service, credential } = await openAiArticle();
       const prompt = action === "fact-check" ? DEFAULT_FACTCHECK_PROMPT.id : null;
       const run = () =>
         action === "translation"

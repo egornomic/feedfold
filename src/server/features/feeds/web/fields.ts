@@ -2,7 +2,7 @@ import type { WebFeedSelectors } from "../../../../shared/api/web-feeds.js";
 import { parseHttpUrl } from "../../../../shared/article-links.js";
 import { imageThumbnailUrl } from "../../../content/images.js";
 import { escapeHtml, singleLine } from "../../../content/text.js";
-import type { ParsedArticle } from "../publication.js";
+import { type ParsedArticle, publicationDate } from "../publication.js";
 import { invalidSelection, querySelection } from "./selection.js";
 
 export function truncated(value: string, limit: number): string {
@@ -59,13 +59,7 @@ function parsedDate(element: Element | null): string | null {
             element.getAttribute("title") ??
             element.textContent,
     );
-    if (!value) {
-        return null;
-    }
-    const timestamp = Date.parse(value);
-    return Number.isFinite(timestamp)
-        ? new Date(timestamp).toISOString()
-        : null;
+    return publicationDate(value);
 }
 
 function selectedElement(

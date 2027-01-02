@@ -1,5 +1,13 @@
 import { ApplicationApiError } from "../errors.js";
 
+export function mediaType(value: string | null | undefined): string {
+    return value?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+}
+
+export function isHtmlType(type: string): boolean {
+    return type === "text/html" || type === "application/xhtml+xml";
+}
+
 export class ResponseTooLarge extends ApplicationApiError {
     constructor(
         message: string,

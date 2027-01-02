@@ -399,12 +399,24 @@ kbd .command-key {
     }
 }
 
+.accent-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: var(--space-2) var(--space-4);
+    border-radius: 999px;
+    background: rgb(from var(--accent) r g b / 14%);
+    color: var(--accent);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-semibold);
+}
+
 .form-stack {
     display: flex;
     flex-direction: column;
     gap: var(--space-16);
 }
 
+.inline-error,
 .form-error {
     padding: var(--space-8);
     border-radius: var(--radius-sm);
@@ -413,6 +425,15 @@ kbd .command-key {
     font-size: var(--type-supporting);
 }
 
+.inline-error {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-8);
+    margin: var(--space-16) 0 0;
+    border: 1px solid rgb(from var(--accent) r g b / 50%);
+}
+
+.field,
 .form-field {
     display: flex;
     min-width: 0;
@@ -423,6 +444,8 @@ kbd .command-key {
     font-weight: var(--weight-semibold);
 }
 
+.field input,
+input.text-control,
 .form-field input {
     width: 100%;
     height: var(--control-height);
@@ -431,6 +454,9 @@ kbd .command-key {
     border-radius: var(--radius-sm);
     background: var(--bg);
     color: var(--text);
+}
+
+.form-field input {
     font-size: var(--type-body);
 }
 

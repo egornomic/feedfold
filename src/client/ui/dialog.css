@@ -1,6 +1,6 @@
+.shortcut-dialog,
 .management-dialog {
     width: min(680px, calc(100vw - 28px));
-    max-height: min(820px, calc(100dvh - 28px));
     padding: 0;
     overflow: auto;
     overscroll-behavior: contain;
@@ -9,6 +9,14 @@
     background: var(--surface);
     color: var(--text);
     box-shadow: 0 8px 8px rgb(from var(--bg) r g b / 34%);
+}
+
+.management-dialog {
+    max-height: min(820px, calc(100dvh - 28px));
+}
+
+.shortcut-dialog {
+    max-height: calc(100dvh - var(--space-32));
 }
 
 .management-dialog.is-wide {
@@ -55,16 +63,20 @@
     margin-top: var(--space-8);
 }
 
+.dialog-footer,
 .management-dialog-footer {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-16);
     padding: var(--space-12) var(--space-16);
     border-top: var(--rule);
+}
+
+.management-dialog-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
     background: var(--surface);
 }
 
@@ -73,19 +85,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-8);
-}
-
-.management-dialog-error {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-8);
-    margin: var(--space-16) 0 0;
-    padding: var(--space-8);
-    border: 1px solid rgb(from var(--accent) r g b / 50%);
-    border-radius: var(--radius-sm);
-    background: rgb(from var(--text) r g b / 10%);
-    color: var(--text);
-    font-size: var(--type-supporting);
 }
 
 .management-dialog-empty {
@@ -122,9 +121,13 @@
         max-height: calc(100dvh - 16px);
     }
 
+    .dialog-footer,
     .management-dialog-footer {
         align-items: stretch;
         flex-direction: column;
+    }
+
+    .management-dialog-footer {
         padding: var(--space-12);
     }
     .management-dialog-footer > div {

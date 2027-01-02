@@ -1,6 +1,12 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { AlertTriangle } from "lucide-react";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { AlertTriangle, X } from "lucide-react";
+import {
+    type ReactNode,
+    useCallback,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 import { type AnimationOrigin, setTriggerOrigin } from "./motion.js";
 import "./dialog.css";
 
@@ -103,9 +109,48 @@ export function Modal({
     );
 }
 
+export function DialogHeading({
+    icon,
+    titleId,
+    closeLabel,
+    busy,
+    title,
+    detail,
+    onClose,
+}: {
+    icon: ReactNode;
+    title: string;
+    detail?: string;
+    titleId: string;
+    closeLabel: string;
+    busy?: boolean;
+    onClose: () => void;
+}) {
+    return (
+        <header className="management-dialog-heading">
+            <span className="dialog-icon" aria-hidden="true">
+                {icon}
+            </span>
+            <div>
+                <h2 id={titleId}>{title}</h2>
+                {detail && <p>{detail}</p>}
+            </div>
+            <button
+                className="icon-button"
+                type="button"
+                onClick={onClose}
+                disabled={busy}
+                aria-label={closeLabel}
+            >
+                <X aria-hidden="true" size={18} />
+            </button>
+        </header>
+    );
+}
+
 export function DialogError({ message }: { message: string }) {
     return (
-        <p className="management-dialog-error with-inline-icon" role="alert">
+        <p className="inline-error with-inline-icon" role="alert">
             <AlertTriangle aria-hidden="true" size={16} />
             {message}
         </p>

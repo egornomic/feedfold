@@ -171,12 +171,7 @@ describe("reader content filters", () => {
       url: `${article.url}/new`,
       feedContentHtml: "<p>First Cardano update</p><p>Another CARDANO update</p>",
     }));
-    database.feeds.updateFeed(1, sample.feed.id, { paused: false });
-    database.ingestion.completeRefresh(sample.sourceId, {
-      ...sample.refresh,
-      parsed: { title: sample.feed.title, siteUrl: null, articles: next },
-    });
-    database.feeds.updateFeed(1, sample.feed.id, { paused: true });
+    sample.deliver(next);
     const id = database.connection
       .prepare("SELECT id FROM articles WHERE source_id = ? AND external_id = 'new-post'")
       .pluck()

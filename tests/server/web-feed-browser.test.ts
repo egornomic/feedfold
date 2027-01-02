@@ -1,11 +1,25 @@
 import { chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
+import {
+  WebFeedService,
+  type WebFeedServiceOptions,
+} from "../../src/server/features/feeds/web/service.js";
 import { isBlockedNetworkAddress, PublicNetworkError } from "../../src/server/network/addresses.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import { savedArticleConfig, serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
 import { openTestDatabase } from "../helpers/storage.js";
+
+function openLocalWebFeed(options: WebFeedServiceOptions = {}) {
+  const service = new WebFeedService({
+    allowPrivateNetworks: true,
+    settleQuietMs: 100,
+    settleTimeoutMs: 500,
+    ...options,
+  });
+  afterTest(() => service.close());
+  return service;
+}
 
 function fixturePage(broken: boolean): string {
   const renderedContent = broken
@@ -173,14 +187,12 @@ describe("web-feed browser loading and network security", () => {
       response.end(fixturePage(false));
     });
     let now = Date.parse("2026-07-27T12:00:00Z");
-    const service = new WebFeedService({
-      allowPrivateNetworks: true,
+    const service = openLocalWebFeed({
       now: () => now,
       settleQuietMs: 150,
       settleTimeoutMs: 3_000,
       snapshotTtlMs: 1_000,
     });
-    afterTest(() => service.close());
 
     const analysis = await service.analyze(1, baseUrl);
     expect(analysis).toMatchObject({
@@ -228,13 +240,9 @@ describe("web-feed browser loading and network security", () => {
           <article><h2><a href="/three">Release three</a></h2></article>
         </main>`);
     });
-    const service = new WebFeedService({
-      allowPrivateNetworks: true,
+    const service = openLocalWebFeed({
       timeoutMs: 1_000,
-      settleQuietMs: 100,
-      settleTimeoutMs: 500,
     });
-    afterTest(() => service.close());
 
     const analysis = await service.analyze(1, baseUrl);
     expect(analysis.candidates[0]).toMatchObject({
@@ -252,12 +260,7 @@ describe("web-feed browser loading and network security", () => {
           <article class="card"><a href="/new-year">First release of the new year</a></article>
         </main>`);
     });
-    const service = new WebFeedService({
-      allowPrivateNetworks: true,
-      settleQuietMs: 100,
-      settleTimeoutMs: 500,
-    });
-    afterTest(() => service.close());
+    const service = openLocalWebFeed();
 
     const refreshed = await service.extract(savedArticleConfig(baseUrl));
 
@@ -281,12 +284,9 @@ describe("web-feed browser loading and network security", () => {
           }, 5200);
         </script>`);
     });
-    const service = new WebFeedService({
-      allowPrivateNetworks: true,
-      settleQuietMs: 100,
+    const service = openLocalWebFeed({
       settleTimeoutMs: 6_500,
     });
-    afterTest(() => service.close());
 
     const refreshed = await service.extract(savedArticleConfig(baseUrl));
 
@@ -317,12 +317,7 @@ describe("web-feed browser loading and network security", () => {
             .catch(() => undefined);
         </script>`);
     });
-    const service = new WebFeedService({
-      allowPrivateNetworks: true,
-      settleQuietMs: 100,
-      settleTimeoutMs: 500,
-    });
-    afterTest(() => service.close());
+    const service = openLocalWebFeed();
 
     await expect(service.extract(savedArticleConfig(baseUrl))).rejects.toMatchObject({
       kind: "javascript_timeout",
@@ -343,12 +338,7 @@ describe("web-feed browser loading and network security", () => {
         <main><p>Loading items</p></main>
         <script>fetch("/items").then(() => undefined).catch(() => undefined);</script>`);
     });
-    const service = new WebFeedService({
-      allowPrivateNetworks: true,
-      settleQuietMs: 100,
-      settleTimeoutMs: 500,
-    });
-    afterTest(() => service.close());
+    const service = openLocalWebFeed();
 
     await expect(service.extract(savedArticleConfig(baseUrl))).rejects.toMatchObject({
       kind: "http",
@@ -440,13 +430,10 @@ describe("web-feed browser loading and network security", () => {
           <article><a href="/two">Item two</a></article>
         </main>`);
     });
-    const service = new WebFeedService({
-      allowPrivateNetworks: true,
+    const service = openLocalWebFeed({
       timeoutMs: 500,
-      settleQuietMs: 100,
       settleTimeoutMs: 300,
     });
-    afterTest(() => service.close());
 
     const config = savedArticleConfig(baseUrl);
     await service.extract(config);
@@ -469,12 +456,9 @@ describe("web-feed browser loading and network security", () => {
         "<!doctype html><title>Security check</title><main><h1>Verify you are human</h1></main>",
       );
     });
-    const service = new WebFeedService({
-      allowPrivateNetworks: true,
-      settleQuietMs: 100,
+    const service = openLocalWebFeed({
       settleTimeoutMs: 1_000,
     });
-    afterTest(() => service.close());
 
     await expect(service.analyze(1, baseUrl)).rejects.toMatchObject({
       kind: "access_blocked",

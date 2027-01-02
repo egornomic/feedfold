@@ -61,7 +61,7 @@ export function ConnectYouTube({
                     </p>
                     {connect.error ? (
                         <div
-                            className="management-dialog-error with-inline-icon"
+                            className="inline-error with-inline-icon"
                             role="alert"
                         >
                             {errorMessage(connect.error)}

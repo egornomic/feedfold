@@ -25,24 +25,17 @@ describe("continuing a reading list", () => {
     db.articles.updateArticleState(1, read.id, { isRead: true });
     db.articles.updateArticleState(1, saved.id, { isSaved: true });
     db.feeds.updateFeed(1, sample.feed.id, { paused: false, sortDirection: "oldest" });
-    db.ingestion.completeRefresh(sample.sourceId, {
-      ...sample.refresh,
-      parsed: {
-        title: sample.feed.title,
-        siteUrl: null,
-        articles: [
-          { ...renamed, title: "Different subject" },
-          { ...revised, title: "Revised column", feedContentHtml: "<p>New body</p>" },
-          {
-            ...revised,
-            url: null,
-            externalId: "new",
-            title: "Column delivery",
-            publishedAt: "2030-01-02T00:00:00.000Z",
-          },
-        ],
+    sample.publish([
+      { ...renamed, title: "Different subject" },
+      { ...revised, title: "Revised column", feedContentHtml: "<p>New body</p>" },
+      {
+        ...revised,
+        url: null,
+        externalId: "new",
+        title: "Column delivery",
+        publishedAt: "2030-01-02T00:00:00.000Z",
       },
-    });
+    ]);
     db.rules.createRule(1, {
       name: "Skip fourth",
       action: "hide",
@@ -86,12 +79,13 @@ describe("continuing a reading list", () => {
     if (!reader || !visitor) throw new Error("Missing accounts");
     const { app, close } = await createTestApp(db, auth);
     afterTest(close);
-    const { feed, articles, refresh } = seedReaderBacklog(db, "Account library", 3);
+    const { feed, articles } = seedReaderBacklog(db, "Account library", 3);
     const other = db.feeds.createFeed(visitor.user.id, {
       feedUrl: "https://example.test/other.xml",
     });
     completeFeedRefresh(db, other.id, {
-      ...refresh,
+      httpStatus: 200,
+      etag: null,
       parsed: {
         title: other.title,
         siteUrl: null,

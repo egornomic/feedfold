@@ -7,7 +7,7 @@ import type { PublisherFetch } from "../../src/server/network/publisher.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import { afterTest, temporaryPath } from "./resources.js";
-import { createTestAuth } from "./session.js";
+import { createTestAuth, registerReader } from "./session.js";
 import { openTestDatabase } from "./storage.js";
 import { createTestYouTube } from "./youtube.js";
 
@@ -57,4 +57,17 @@ export async function openPublisherReader(file = temporaryPath()) {
   });
   afterTest(close);
   return services;
+}
+
+export async function openReaderWithShortsFilter() {
+  const database = openTestDatabase(":memory:");
+  const { app, youtube, close } = await createTestApp(database, createTestAuth(database), {
+    youtubeOrigin: "http://localhost",
+  });
+  afterTest(close);
+  const headers = { cookie: await registerReader(app) };
+  if (!youtube) throw new Error("Missing YouTube service");
+  youtube.connect(1);
+  youtube.service.createShortsRule(1);
+  return { app, database, headers, youtube };
 }

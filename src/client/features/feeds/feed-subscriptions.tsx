@@ -165,7 +165,9 @@ const FeedRowContent = memo(function FeedRowContent({
                             {feed.title}
                         </strong>
                         {feed.sourceKind === "web" ? (
-                            <span className="feed-type-badge">Web</span>
+                            <span className="accent-badge feed-type-badge">
+                                Web
+                            </span>
                         ) : null}
                     </span>
                     <a href={sourceUrl} target="_blank" rel="noreferrer">

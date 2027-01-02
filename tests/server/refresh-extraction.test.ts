@@ -3,9 +3,8 @@ import { JSDOM } from "jsdom";
 import katex from "katex";
 import { assert, describe, expect, it, vi } from "vitest";
 import { extractArticle } from "../../src/server/features/extraction/article.js";
-import type { ParsedFeed } from "../../src/server/features/feeds/publication.js";
+import type { ParsedArticle, ParsedFeed } from "../../src/server/features/feeds/publication.js";
 import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
-import { sessionCookie } from "../../src/server/http/session.js";
 import { PinnedPublicProxy } from "../../src/server/network/proxy.js";
 import { PublisherClient } from "../../src/server/network/publisher.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
@@ -15,10 +14,38 @@ import { completeFeedRefresh } from "../helpers/feeds.js";
 import { serve } from "../helpers/publisher.js";
 import { localFeedClients } from "../helpers/refresh.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
-import { createTestAuth } from "../helpers/session.js";
+import { createTestAuth, registerReader, registerTwoReaders } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 const TEST_USER_ID = 1;
+
+function openFeed(feedUrl: string, timeoutMs?: number) {
+  const database = openTestDatabase(temporaryPath());
+  const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, timeoutMs), 1);
+  afterTest(() => refresh.stop());
+  const feed = database.feeds.createFeed(TEST_USER_ID, { feedUrl });
+  return { database, feed, refresh };
+}
+
+function startExtraction(article: ParsedArticle) {
+  const database = openTestDatabase(temporaryPath());
+  const feed = database.feeds.createFeed(TEST_USER_ID, {
+    feedUrl: "https://example.test/feed",
+    title: "Feed",
+  });
+  completeFeedRefresh(database, feed.id, {
+    httpStatus: 200,
+    etag: null,
+    parsed: { title: "Feed", siteUrl: "https://example.test", articles: [article] },
+  });
+  const articleId = database.articles.listArticlePage(TEST_USER_ID, { state: "all" }).articles[0]
+    ?.id;
+  if (!articleId) throw new Error("Article was not stored");
+  expect(database.extractions.requestExtraction(TEST_USER_ID, articleId)).toBe(true);
+  const job = database.extractions.claimExtraction(articleId);
+  if (!job) throw new Error("Missing extraction request");
+  return { database, feed, articleId, job };
+}
 
 describe("feed refresh and full-text extraction", () => {
   it("rejects oversized feed refreshes and recovers when the publisher returns a normal feed", async () => {
@@ -34,10 +61,7 @@ describe("feed refresh and full-text extraction", () => {
       });
       response.end(gzipSync(source));
     });
-    const database = openTestDatabase(temporaryPath());
-    const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 5_000), 1);
-    afterTest(() => refresh.stop());
-    const feed = database.feeds.createFeed(TEST_USER_ID, { feedUrl });
+    const { database, feed, refresh } = openFeed(feedUrl, 5_000);
 
     refresh.request([feed.id]);
     await refresh.waitForIdle();
@@ -144,11 +168,7 @@ describe("feed refresh and full-text extraction", () => {
         ${includeOlderArticle ? "<item><guid>older</guid><title>Newly qualifying older article</title><pubDate>Tue, 30 Jun 2026 00:00:00 GMT</pubDate></item>" : ""}
       </channel></rss>`);
     });
-    const database = openTestDatabase(temporaryPath());
-    const refresh = new FeedRefreshService(database, localFeedClients(database.quotas), 1);
-    afterTest(() => refresh.stop());
-
-    const feed = database.feeds.createFeed(TEST_USER_ID, { feedUrl });
+    const { database, feed, refresh } = openFeed(feedUrl);
     refresh.request([feed.id]);
     await refresh.waitForIdle();
 
@@ -259,13 +279,14 @@ describe("feed refresh and full-text extraction", () => {
     });
 
     const database = openTestDatabase(temporaryPath());
-    const authService = createTestAuth(database);
-    const session = await authService.register("reader", "reader-password");
-    if (!session) throw new Error("Missing reader");
-    const cookie = sessionCookie(session.token, false);
-    const { app, refresh, extraction, close } = await createTestApp(database, authService, {
-      fetchSource: fetch,
-    });
+    const { app, refresh, extraction, close } = await createTestApp(
+      database,
+      createTestAuth(database),
+      {
+        fetchSource: fetch,
+      },
+    );
+    const cookie = await registerReader(app);
     afterTest(close);
 
     const media = await extractArticle(`${baseUrl}/video`, 20_000, new PublisherClient(fetch));
@@ -443,11 +464,7 @@ describe("feed refresh and full-text extraction", () => {
         </item></channel></rss>`);
       });
       const feedUrl = baseUrl + path;
-      const database = openTestDatabase(temporaryPath());
-      const refresh = new FeedRefreshService(database, localFeedClients(database.quotas), 1);
-      afterTest(() => refresh.stop());
-
-      const feed = database.feeds.createFeed(TEST_USER_ID, { feedUrl });
+      const { database, feed, refresh } = openFeed(feedUrl);
       const check = async () => {
         refresh.request([feed.id]);
         await refresh.waitForIdle();
@@ -549,10 +566,10 @@ describe("feed refresh and full-text extraction", () => {
 
   it("skips exact URL or title duplicates across feeds within the configured window", async () => {
     const database = openTestDatabase(temporaryPath());
-    const authService = createTestAuth(database, { maxAccounts: 100 });
-    const reader = (await authService.register("reader", "reader-password"))?.user;
-    const partner = (await authService.register("partner", "partner-password"))?.user;
-    if (!reader || !partner) throw new Error("Expected test accounts");
+    const {
+      reader: { user: reader },
+      partner: { user: partner },
+    } = await registerTwoReaders(database);
 
     const article = (externalId: string, title: string, url: string) => ({
       externalId,
@@ -697,11 +714,6 @@ describe("feed refresh and full-text extraction", () => {
   });
 
   it("preserves an extracted thumbnail when feed metadata changes", async () => {
-    const database = openTestDatabase(temporaryPath());
-    const feed = database.feeds.createFeed(TEST_USER_ID, {
-      feedUrl: "https://example.test/feed",
-      title: "Feed",
-    });
     const parsedArticle = {
       externalId: "story",
       title: "Original title",
@@ -712,17 +724,7 @@ describe("feed refresh and full-text extraction", () => {
       imageUrl: null,
       feedContentHtml: "<p>Feed summary without an image.</p>",
     };
-    completeFeedRefresh(database, feed.id, {
-      httpStatus: 200,
-      etag: null,
-      parsed: { title: "Feed", siteUrl: "https://example.test", articles: [parsedArticle] },
-    });
-    const articleId = database.articles.listArticlePage(TEST_USER_ID, { state: "all" }).articles[0]
-      ?.id;
-    if (!articleId) throw new Error("Article was not stored");
-    expect(database.extractions.requestExtraction(TEST_USER_ID, articleId)).toBe(true);
-    const job = database.extractions.claimExtraction(articleId);
-    if (!job) throw new Error("Missing extraction request");
+    const { database, feed, articleId, job } = startExtraction(parsedArticle);
     database.extractions.completeExtraction(job, {
       contentHtml: '<p>Full article.</p><img src="https://cdn.example.test/hero.jpg">',
       imageUrl: "https://cdn.example.test/hero.jpg",
@@ -751,11 +753,6 @@ describe("feed refresh and full-text extraction", () => {
   it.each([false, true])(
     "rejects an obsolete extraction after a publisher edit (replacement in progress: %s)",
     async (restart) => {
-      const database = openTestDatabase(temporaryPath());
-      const feed = database.feeds.createFeed(TEST_USER_ID, {
-        feedUrl: "https://example.test/feed",
-        title: "Feed",
-      });
       const article = {
         externalId: "story",
         title: "Story",
@@ -766,17 +763,7 @@ describe("feed refresh and full-text extraction", () => {
         imageUrl: null,
         feedContentHtml: "<p>Old feed article.</p>",
       };
-      completeFeedRefresh(database, feed.id, {
-        httpStatus: 200,
-        etag: null,
-        parsed: { title: "Feed", siteUrl: "https://example.test", articles: [article] },
-      });
-      const articleId = database.articles.listArticlePage(TEST_USER_ID, { state: "all" })
-        .articles[0]?.id;
-      if (!articleId) throw new Error("Article was not stored");
-      expect(database.extractions.requestExtraction(TEST_USER_ID, articleId)).toBe(true);
-      const job = database.extractions.claimExtraction(articleId);
-      if (!job) throw new Error("Missing extraction request");
+      const { database, feed, articleId, job } = startExtraction(article);
 
       completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
@@ -925,13 +912,10 @@ describe("feed refresh and full-text extraction", () => {
       30,
       serverPolicy({ articleExtractionsPerDay: 3, articleExtractionsConcurrent: 1 }),
     );
-    const authService = createTestAuth(database);
-    const session = await authService.register("reader", "reader-password");
-    if (!session) throw new Error("Missing reader");
-    const cookie = sessionCookie(session.token, false);
-    const { app, extraction, close } = await createTestApp(database, authService, {
+    const { app, extraction, close } = await createTestApp(database, createTestAuth(database), {
       fetchSource: fetch,
     });
+    const cookie = await registerReader(app);
     afterTest(async () => {
       releaseFirst?.();
       await close();

@@ -64,6 +64,10 @@ export function articleSummaryNeedsWebSearch(task: string): boolean {
     return WEB_SEARCH_TASK.test(task);
 }
 
+function summaryMetadata({ title, author }: AiArticleRecord): string {
+    return author ? `Title: ${title}\nAuthor: ${author}` : `Title: ${title}`;
+}
+
 export function prepareArticleSummary(
     article: AiArticleRecord,
 ): PreparedArticleSummary {
@@ -90,25 +94,17 @@ export function prepareArticleSummary(
               " characters omitted from the middle of the article]\n\n" +
               `${source.slice(-SOURCE_TAIL_CHARACTERS)}`
             : source;
-    const metadata = [
-        `Title: ${article.title}`,
-        article.author ? `Author: ${article.author}` : null,
-    ].filter((value): value is string => value !== null);
     return {
         sourceKind,
-        input: `${metadata.join("\n")}\n\nArticle text:\n${text}`,
+        input: `${summaryMetadata(article)}\n\nArticle text:\n${text}`,
     };
 }
 
 export function prepareYouTubeVideoSummary(
     article: AiArticleRecord,
 ): PreparedArticleSummary {
-    const metadata = [
-        `Title: ${article.title}`,
-        article.author ? `Author: ${article.author}` : null,
-    ].filter((value): value is string => value !== null);
     return {
         sourceKind: "feed",
-        input: `${metadata.join("\n")}\n\nSource: Attached public YouTube video.`,
+        input: `${summaryMetadata(article)}\n\nSource: Attached public YouTube video.`,
     };
 }

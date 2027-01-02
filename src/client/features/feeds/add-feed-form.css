@@ -111,17 +111,6 @@
     line-height: var(--leading-compact);
 }
 
-.add-feed-recommended {
-    display: inline-flex;
-    align-items: center;
-    padding: var(--space-2) var(--space-4);
-    border-radius: 999px;
-    background: rgb(from var(--accent) r g b / 14%);
-    color: var(--accent);
-    font-size: var(--type-meta);
-    font-weight: var(--weight-semibold);
-}
-
 .add-feed-source-row > svg {
     color: var(--muted);
 }
@@ -186,20 +175,7 @@
 }
 
 .feed-discovery-error {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-8);
-    margin: var(--space-16) 0 0;
-    padding: var(--space-8) var(--space-12);
-    border: 1px solid rgb(from var(--accent) r g b / 50%);
-    border-radius: var(--radius-sm);
-    background: rgb(from var(--text) r g b / 10%);
-    color: var(--text);
-    font-size: var(--type-supporting);
-}
-
-.feed-discovery-error svg {
-    color: var(--text);
+    padding-inline: var(--space-12);
 }
 
 .add-feed-address-form .feed-discovery-error {

@@ -1,11 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import {
-    AlertTriangle,
-    ChevronRight,
-    Globe2,
-    LoaderCircle,
-    Search,
-} from "lucide-react";
+import { ChevronRight, Globe2, LoaderCircle, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { AddFeedSourceType } from "../../../shared/app-routes";
 import type { WebPageFeedDiscovery } from "../../../shared/feed-preview";
@@ -14,6 +8,7 @@ import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
 import {
     AddFeedReview,
+    FeedDiscoveryError,
     type FeedReview,
     type SubscriptionProps,
 } from "./add-feed-review";
@@ -123,7 +118,7 @@ export function AddFeedForm({
                                         <span>
                                             <strong>{option.label}</strong>
                                             {option.recommended ? (
-                                                <span className="add-feed-recommended">
+                                                <span className="accent-badge">
                                                     Recommended
                                                 </span>
                                             ) : null}
@@ -311,14 +306,7 @@ export function AddFeedForm({
                     </label>
 
                     {error && (
-                        <div
-                            id="feed-discovery-error"
-                            className="feed-discovery-error with-inline-icon"
-                            role="alert"
-                        >
-                            <AlertTriangle aria-hidden="true" size={17} />
-                            <span>{errorMessage(error)}</span>
-                        </div>
+                        <FeedDiscoveryError message={errorMessage(error)} />
                     )}
 
                     <button

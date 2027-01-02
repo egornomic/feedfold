@@ -1,4 +1,4 @@
-import { Folder, MousePointer2, Rss, Trash2, X } from "lucide-react";
+import { Folder, MousePointer2, Rss, Trash2 } from "lucide-react";
 import { lazy, type ReactNode, useCallback, useEffect, useRef } from "react";
 import type { BootstrapData } from "../../shared/types";
 import {
@@ -13,43 +13,11 @@ import { WebFeedSelectionPanel } from "../features/feeds/feed-selection";
 import { FeedSettingsPanel } from "../features/feeds/feed-settings";
 import type { RuleFormPreset } from "../features/rules/rule-draft";
 import type { ManagementRequest } from "../session/interface";
-import { Modal, useDialog } from "../ui/dialog";
+import { DialogHeading, Modal, useDialog } from "../ui/dialog";
 
 const RuleForm = lazy(async () => ({
     default: (await import("../features/rules/rule-form")).RuleForm,
 }));
-
-function DialogHeading({
-    icon,
-    title,
-    detail,
-    onClose,
-}: {
-    icon: ReactNode;
-    title: string;
-    detail: string;
-    onClose: () => void;
-}) {
-    return (
-        <header className="management-dialog-heading">
-            <span className="dialog-icon" aria-hidden="true">
-                {icon}
-            </span>
-            <div>
-                <h2 id="management-dialog-title">{title}</h2>
-                <p>{detail}</p>
-            </div>
-            <button
-                className="icon-button"
-                type="button"
-                onClick={onClose}
-                aria-label="Close dialog"
-            >
-                <X aria-hidden="true" size={18} />
-            </button>
-        </header>
-    );
-}
 
 interface LibraryDialogProps {
     request: ManagementRequest;
@@ -73,6 +41,8 @@ function editorFor(
             content: (
                 <>
                     <DialogHeading
+                        titleId="management-dialog-title"
+                        closeLabel="Close dialog"
                         title={title}
                         detail={detail}
                         icon={icon}

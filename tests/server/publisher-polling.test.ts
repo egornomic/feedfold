@@ -28,6 +28,13 @@ async function publisher(handler: (path: string, response: ServerResponse) => vo
   return { origin, requests };
 }
 
+async function checkFeed(origin: string) {
+  const app = openPollingReader();
+  const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin}/feed.xml` });
+  await app.check([feed.id]);
+  return { app, feed };
+}
+
 // These HTTP scenarios advance the process clock between publisher responses.
 const sharedClock = { concurrent: false };
 
@@ -365,9 +372,7 @@ describe("publisher-aware polling over HTTP", sharedClock, () => {
   it("ingests articles and keeps polling when a publisher TTL exceeds year 9999", async () => {
     usePublisherClock();
     const origin = await publisher((_path, response) => response.end(rss("<ttl>4200000000</ttl>")));
-    const app = openPollingReader();
-    const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed.xml` });
-    await app.check([feed.id]);
+    const { app, feed } = await checkFeed(origin.origin);
     expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
       totalCount: 2,
       lastErrorKind: null,
@@ -389,9 +394,7 @@ describe("publisher-aware polling over HTTP", sharedClock, () => {
   it("keeps a 10-minute feed behind its 60-minute TTL even for manual refreshes and after restart", async () => {
     usePublisherClock();
     const origin = await publisher((_path, response) => response.end(rss("<ttl>60</ttl>")));
-    const app = openPollingReader();
-    const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed.xml` });
-    await app.check([feed.id]);
+    const { app, feed } = await checkFeed(origin.origin);
     expect(origin.requests).toHaveLength(1);
     expect(app.database.feeds.getFeed(1, feed.id)?.pollIntervalMinutes).toBe(10);
     expect(app.database.feeds.getFeed(1, feed.id)?.nextPollAt).toBe(
@@ -551,9 +554,7 @@ describe("staggering and shared publisher restrictions", sharedClock, () => {
       response.writeHead(status, { ETag: '"v1"' });
       response.end(status === 304 ? undefined : body);
     });
-    const app = openPollingReader();
-    const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed.xml` });
-    await app.check([feed.id]);
+    const { app, feed } = await checkFeed(origin.origin);
     expect(app.database.feeds.getFeed(1, feed.id)?.nextPollAt).toBe("2026-09-28T14:00:00.000Z");
     at(start + 119 * minute);
     await app.check([feed.id]);
@@ -595,9 +596,7 @@ describe("staggering and shared publisher restrictions", sharedClock, () => {
         ),
       ),
     );
-    const app = openPollingReader();
-    const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed.xml` });
-    await app.check([feed.id]);
+    const { app, feed } = await checkFeed(origin.origin);
     expect(app.database.feeds.getFeed(1, feed.id)?.nextPollAt).toBe("2026-09-29T01:00:00.000Z");
     at(Date.parse("2026-09-29T00:59:59.999Z"));
     await app.check([feed.id]);
@@ -646,9 +645,7 @@ describe("staggering and shared publisher restrictions", sharedClock, () => {
         response.writeHead(503, header === null ? {} : { "Retry-After": header });
         response.end();
       });
-      const app = openPollingReader();
-      const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed.xml` });
-      await app.check([feed.id]);
+      const { app, feed } = await checkFeed(origin.origin);
       expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
         pollIntervalMinutes: 10,
         nextPollAt: new Date(start + 5 * minute).toISOString(),
@@ -902,9 +899,7 @@ describe("publisher policy at the actual request destination", sharedClock, () =
     "<skipDays><day>Monday</day><day>Tuesday</day><day>Wednesday</day><day>Thursday</day><day>Friday</day><day>Saturday</day><day>Sunday</day></skipDays>",
   ])("does not poll a feed with no allowed UTC window", async (hints) => {
     const origin = await publisher((_path, response) => response.end(rss(hints)));
-    const app = openPollingReader();
-    const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed.xml` });
-    await app.check([feed.id]);
+    const { app, feed } = await checkFeed(origin.origin);
     at(start + 8 * 24 * 60 * minute);
     await app.restart();
     await app.check([feed.id]);

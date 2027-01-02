@@ -87,8 +87,8 @@ it("lets a reader follow two different groups on one page and blocks the same gr
   expect(feeds).toContainEqual(expect.objectContaining({ feedUrl: pageUrl, totalCount: 3 }));
 }, 20000);
 
-it("keeps a manually selected group when retrying a failed web feed repair", async () => {
-  const { expect, host, publisher, reader } = getPublisher();
+async function brokenSubscription() {
+  const { expect, publisher, reader } = getPublisher();
   publisher.mode = "old";
   const page = await reader("repairs");
   const { feed } = await subscribe(page, "Archive");
@@ -99,8 +99,31 @@ it("keeps a manually selected group when retrying a failed web feed repair", asy
   await expect
     .poll(async () => (await details()).lastErrorKind, { timeout: 5000 })
     .toBe("selection_broken");
+  return { page, feed, publisher, details, expect };
+}
+
+it("keeps the Repair button appearance when a reader cancels a repair", async () => {
+  const { page, expect } = await brokenSubscription();
+  await page.goto("/feeds");
+  const repair = page.getByRole("button", { name: "Repair", exact: true });
+  const appearance = () =>
+    repair.evaluate((button) => {
+      const { color, fontSize } = getComputedStyle(button);
+      return { color, fontSize };
+    });
+  const before = await appearance();
+  await repair.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("Choose a different group").waitFor();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.waitFor({ state: "detached" });
+  expect(await appearance()).toEqual(before);
+}, 20000);
+
+it("keeps a manually selected group when retrying a failed web feed repair", async () => {
+  const { page, feed, publisher, details, expect } = await brokenSubscription();
   publisher.mode = "unavailable";
-  await page.goto(`${host.origin}feeds`);
+  await page.goto("/feeds");
   await page.getByRole("button", { name: "Repair", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const save = dialog.getByRole("button", { name: "Save selection", exact: true });

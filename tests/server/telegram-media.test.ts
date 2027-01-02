@@ -7,7 +7,7 @@ import { desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { fetchFrom, serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
-import { createTestAuth } from "../helpers/session.js";
+import { registerTwoReaders } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 const EMBED_HTML = `<!doctype html><html><body>
@@ -25,10 +25,7 @@ const EMBED_HTML = `<!doctype html><html><body>
 describe("Telegram article media", () => {
   it("resolves fresh media for an owned article and exposes stable authenticated URLs", async () => {
     const database = openTestDatabase(":memory:", 20, serverPolicy({ outboundRequestsPerDay: 1 }));
-    const authService = createTestAuth(database, { maxAccounts: 100 });
-    const reader = await authService.register("reader", "reader-password");
-    const otherReader = await authService.register("other", "reader-password");
-    if (!reader || !otherReader) throw new Error("Expected test accounts");
+    const { authService, reader, partner } = await registerTwoReaders(database);
 
     const feed = database.feeds.createFeed(reader.user.id, {
       feedUrl: "https://t.me/Example_Channel",
@@ -136,7 +133,7 @@ describe("Telegram article media", () => {
     const hiddenFromOtherAccount = await app.inject({
       method: "GET",
       url: `/api/articles/${article.id}/telegram-media`,
-      headers: { cookie: `feedfold_session=${otherReader.token}` },
+      headers: { cookie: `feedfold_session=${partner.token}` },
     });
     expect(hiddenFromOtherAccount.statusCode).toBe(404);
   });

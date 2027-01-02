@@ -112,9 +112,18 @@
 
 .dropdown-select-option {
     display: grid;
+    grid-template-columns: minmax(0, 1fr) 16px;
+    line-height: var(--leading-compact);
+}
+
+.context-action-menu > button {
+    display: flex;
+}
+
+.context-action-menu > button,
+.dropdown-select-option {
     width: 100%;
     min-height: var(--control-height);
-    grid-template-columns: minmax(0, 1fr) 16px;
     align-items: center;
     gap: var(--space-8);
     padding: var(--space-8);
@@ -124,7 +133,6 @@
     color: var(--muted);
     font-size: var(--type-supporting);
     font-weight: var(--weight-medium);
-    line-height: var(--leading-compact);
     text-align: left;
     transition:
         background-color var(--duration-fast) ease,
@@ -148,6 +156,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+    .context-action-menu > button:hover,
     .dropdown-select-option:hover:not(:disabled) {
         background: rgb(from var(--text) r g b / 7%);
         color: var(--text);
@@ -160,26 +169,6 @@
 
 .dropdown-select-option:active:not(:disabled, :focus-visible) {
     transform: scale(0.98);
-}
-
-.context-action-menu > button {
-    display: flex;
-    width: 100%;
-    min-height: var(--control-height);
-    align-items: center;
-    gap: var(--space-8);
-    padding: var(--space-8);
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--muted);
-    font-size: var(--type-supporting);
-    font-weight: var(--weight-medium);
-    text-align: left;
-    transition:
-        background-color var(--duration-fast) ease,
-        color var(--duration-fast) ease,
-        transform var(--duration-fast) var(--ease-out);
 }
 
 .context-action-menu > button svg {
@@ -204,11 +193,6 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-    .context-action-menu > button:hover {
-        background: rgb(from var(--text) r g b / 7%);
-        color: var(--text);
-    }
-
     .context-action-menu > .danger-menu-item:hover {
         background: rgb(from var(--text) r g b / 10%);
         color: var(--text);

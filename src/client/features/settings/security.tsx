@@ -1,5 +1,5 @@
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, LoaderCircle, X } from "lucide-react";
+import { KeyRound, LoaderCircle } from "lucide-react";
 import {
     type FormEvent,
     type SubmitEvent,
@@ -11,7 +11,7 @@ import {
 import { PASSWORD_MAX_LENGTH } from "../../../shared/auth";
 import { api } from "../../api/api";
 import { ApiError, errorMessage } from "../../api/api-contract";
-import { DialogError, Modal, useDialog } from "../../ui/dialog";
+import { DialogError, DialogHeading, Modal, useDialog } from "../../ui/dialog";
 import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
 
 export const passkeysQuery = queryOptions({
@@ -180,25 +180,14 @@ export function useSensitiveAction() {
                 <form
                     onSubmit={(event) => void authenticateWithPassword(event)}
                 >
-                    <header className="management-dialog-heading">
-                        <span className="dialog-icon" aria-hidden="true">
-                            <KeyRound size={16} />
-                        </span>
-                        <div>
-                            <h2 id="step-up-dialog-title">
-                                Authenticate to continue
-                            </h2>
-                        </div>
-                        <button
-                            className="icon-button"
-                            type="button"
-                            disabled={checking}
-                            onClick={cancelStepUp}
-                            aria-label="Close authentication"
-                        >
-                            <X aria-hidden="true" size={18} />
-                        </button>
-                    </header>
+                    <DialogHeading
+                        icon={<KeyRound size={16} />}
+                        titleId="step-up-dialog-title"
+                        title="Authenticate to continue"
+                        onClose={cancelStepUp}
+                        closeLabel="Close authentication"
+                        busy={checking}
+                    />
                     <div className="management-dialog-body passkey-dialog-body">
                         {request?.hasPassword ? (
                             <label

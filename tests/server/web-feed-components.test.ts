@@ -92,6 +92,13 @@ it("follows one section when a publisher repeats the same HTML id", async () => 
   expect(next.parsed.articles.map(({ title }) => title)).toEqual(["Opera", "Piano"]);
 });
 
+async function refreshEvents(reader: WebFeedService, url: string) {
+  const { candidates } = await reader.analyze(1, url);
+  const events = candidates.find(({ label }) => label === "Events");
+  assert.isDefined(events);
+  return { events, next: await reader.extract(events.config) };
+}
+
 it("keeps menu links out of the selected cards on preview and refresh", async () => {
   const { url, reader } = await publisher(
     () => `
@@ -102,11 +109,8 @@ it("keeps menu links out of the selected cards on preview and refresh", async ()
       <div class="card sidebar"><a href="/contact">Contact us</a></div>
     </section>`,
   );
-  const { candidates } = await reader.analyze(1, url);
-  const events = candidates.find(({ label }) => label === "Events");
-  assert.isDefined(events);
+  const { events, next } = await refreshEvents(reader, url);
   expect(events.articles.map(({ title }) => title)).toEqual(["Ballet", "Jazz"]);
-  const next = await reader.extract(events.config);
   expect(next.parsed.articles.map(({ title }) => title)).toEqual(["Ballet", "Jazz"]);
 });
 
@@ -121,10 +125,7 @@ it("finds event titles linked after an email address", async () => {
         <a href="/jazz">Jazz</a></article>
     </section>`,
   );
-  const { candidates } = await reader.analyze(1, url);
-  const events = candidates.find(({ label }) => label === "Events");
-  assert.isDefined(events);
+  const { events, next } = await refreshEvents(reader, url);
   expect(events.articles.map(({ title }) => title)).toEqual(["Ballet", "Jazz"]);
-  const next = await reader.extract(events.config);
   expect(next.parsed.articles.map(({ url }) => url)).toEqual([`${url}/ballet`, `${url}/jazz`]);
 });

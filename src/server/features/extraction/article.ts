@@ -6,7 +6,11 @@ import { cleanArticleHtml } from "../../content/html.js";
 import { firstSafeImageUrl } from "../../content/images.js";
 import { XMirrors } from "../../content/x-mirrors.js";
 import type { PublisherClient } from "../../network/publisher.js";
-import { readResponseText } from "../../network/response.js";
+import {
+    isHtmlType,
+    mediaType,
+    readResponseText,
+} from "../../network/response.js";
 import { quotaMessage } from "../../quota.js";
 
 export const MAX_EXTRACTED_ARTICLE_BYTES = 5 * 1_024 * 1_024;
@@ -39,16 +43,8 @@ const articleVirtualConsole = new VirtualConsole().forwardTo(console, {
 });
 
 async function readHtml(response: Response) {
-    const contentType = response.headers
-        .get("content-type")
-        ?.split(";", 1)[0]
-        ?.trim()
-        .toLowerCase();
-    if (
-        contentType &&
-        contentType !== "text/html" &&
-        contentType !== "application/xhtml+xml"
-    ) {
+    const contentType = mediaType(response.headers.get("content-type"));
+    if (contentType && !isHtmlType(contentType)) {
         await response.body?.cancel().catch(() => undefined);
         throw new Error(
             `The source returned ${contentType} instead of an HTML page.`,
