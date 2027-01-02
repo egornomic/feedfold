@@ -12,6 +12,7 @@ backups/
 .DS_Store
 .env
 .agents/
+.claude/
 !.codex/
 .codex/runtime/
 .impeccable/

@@ -1,114 +1,92 @@
 import type Sqlite from "better-sqlite3";
 import type {
     AiArticleSourceKind,
-    AiFeature,
-    AiFeatureSetting,
+    AiModelSelection,
     AiProvider,
-    AiUsage,
-} from "../../../shared/types.js";
-import { publicXLinks } from "../../x-links.js";
+    ArticleAiSummary,
+    ArticleAiTranslation,
+} from "../../../shared/ai.js";
+import type { XMirrors } from "../../content/x-mirrors.js";
+import {
+    articleSummaryColumns,
+    mapArticleAiSummary,
+    parseArticleMedia,
+    type SummaryRow,
+} from "../../queries/article-fields.js";
+import { now } from "../../sqlite.js";
 import {
     type AiArticleRecord,
-    articleSummaryColumns,
-    mapStoredArticleAiSummary,
-    mapStoredArticleAiTranslation,
-    now,
-    parseArticleMedia,
-    type Row,
-    type StoredArticleAiSummary,
-    type StoredArticleAiTranslation,
-} from "../shared.js";
+    type AiArticleRow,
+    mapTranslation,
+    type TranslationRow,
+} from "./records.js";
+
+type SourceRevision = { userId: number; id: number; revision: number };
 
 // Publish a result only if this reader still owns the same revision.
 const ownedRevision = `FROM library_articles JOIN articles ON articles.id = library_articles.article_id
-    WHERE library_articles.user_id = ? AND articles.id = ? AND articles.content_revision = ?`;
+    WHERE library_articles.user_id = @userId AND articles.id = @id AND articles.content_revision = @revision`;
 
-const translationColumns = `prompt_version AS aiTranslationPromptVersion,
-    target_language AS aiTranslationLanguage,
-    source_kind AS aiTranslationSourceKind,
-    provider AS aiTranslationProvider,
-    model AS aiTranslationModel,
-    translation_html AS aiTranslationHtml,
-    input_tokens AS aiTranslationInputTokens,
-    output_tokens AS aiTranslationOutputTokens,
-    generated_at AS aiTranslationGeneratedAt`;
+const translationColumns = `prompt_version AS promptVersion, target_language AS language,
+    source_kind AS sourceKind, provider, model, translation_html AS html,
+    input_tokens AS inputTokens, output_tokens AS outputTokens, generated_at AS generatedAt`;
 
 export class AiRepository {
-    constructor(private readonly sqlite: Sqlite.Database) {}
+    constructor(
+        private readonly sqlite: Sqlite.Database,
+        private readonly xMirrors: XMirrors,
+    ) {}
 
-    getAiFeatureSetting(
-        userId: number,
-        feature: AiFeature,
-    ): AiFeatureSetting | null {
-        const row = this.sqlite
-            .prepare(
-                `SELECT provider, model
-         FROM ai_feature_settings
-         WHERE user_id = ? AND feature = ?`,
-            )
-            .get(userId, feature) as Row | undefined;
-        if (!row) {
-            return null;
-        }
-        return {
-            provider: row.provider as AiProvider,
-            model: String(row.model),
-        };
-    }
-
-    setAiFeatureSetting(
-        userId: number,
-        feature: AiFeature,
-        setting: AiFeatureSetting,
-    ): AiFeatureSetting {
-        this.sqlite
-            .prepare(
-                `INSERT INTO ai_feature_settings (user_id, feature, provider, model, updated_at)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(user_id, feature) DO UPDATE SET
-           provider = excluded.provider,
-           model = excluded.model,
-           updated_at = excluded.updated_at`,
-            )
-            .run(userId, feature, setting.provider, setting.model, now());
-        return this.getAiFeatureSetting(userId, feature) as AiFeatureSetting;
-    }
-
-    listConfiguredAiProviders(
-        userId: number,
-        deviceId = "desktop",
-    ): AiProvider[] {
+    selectedModel(userId: number): AiModelSelection | null {
         return (
             this.sqlite
-                .prepare(
-                    "SELECT provider FROM ai_credentials WHERE user_id = " +
-                        "? AND device_id = ? ORDER BY provider",
+                .prepare<[number], AiModelSelection>(
+                    "SELECT provider, model FROM ai_feature_settings WHERE user_id = ? AND feature = 'article_summary'",
                 )
-                .all(userId, deviceId) as Array<{ provider: AiProvider }>
-        ).map((row) => row.provider);
+                .get(userId) ?? null
+        );
+    }
+
+    setModel(userId: number, setting: AiModelSelection): void {
+        this.sqlite
+            .prepare(`
+                INSERT INTO ai_feature_settings (user_id, feature, provider, model, updated_at)
+                VALUES (?, 'article_summary', ?, ?, ?)
+                ON CONFLICT(user_id, feature) DO UPDATE SET
+                    provider = excluded.provider, model = excluded.model, updated_at = excluded.updated_at
+            `)
+            .run(userId, setting.provider, setting.model, now());
+    }
+
+    listConfiguredAiProviders(userId: number, deviceId: string): AiProvider[] {
+        return this.sqlite
+            .prepare<[number, string], AiProvider>(
+                "SELECT provider FROM ai_credentials WHERE user_id = ? AND device_id = ? ORDER BY provider",
+            )
+            .pluck()
+            .all(userId, deviceId);
     }
 
     getEncryptedAiCredential(
         userId: number,
         provider: AiProvider,
-        deviceId = "desktop",
+        deviceId: string,
     ): string | null {
-        const row = this.sqlite
-            .prepare(
-                `SELECT encrypted_api_key AS encryptedApiKey
-         FROM ai_credentials WHERE user_id = ? AND provider = ? AND device_id = ?`,
-            )
-            .get(userId, provider, deviceId) as
-            | { encryptedApiKey: string }
-            | undefined;
-        return row?.encryptedApiKey ?? null;
+        return (
+            this.sqlite
+                .prepare<[number, AiProvider, string], string>(
+                    "SELECT encrypted_api_key FROM ai_credentials WHERE user_id = ? AND provider = ? AND device_id = ?",
+                )
+                .pluck()
+                .get(userId, provider, deviceId) ?? null
+        );
     }
 
     setEncryptedAiCredential(
         userId: number,
         provider: AiProvider,
         encryptedApiKey: string,
-        deviceId = "desktop",
+        deviceId: string,
     ): void {
         const timestamp = now();
         this.sqlite
@@ -133,7 +111,7 @@ export class AiRepository {
     deleteAiCredential(
         userId: number,
         provider: AiProvider,
-        deviceId = "desktop",
+        deviceId: string,
     ): void {
         this.sqlite
             .prepare(
@@ -150,40 +128,9 @@ export class AiRepository {
             .run(userId, deviceId);
     }
 
-    deleteDefaultArticleSummaries(userId: number): void {
-        this.sqlite
-            .prepare(
-                `DELETE FROM article_ai_summaries
-         WHERE prompt_id IS NULL AND user_id = ?`,
-            )
-            .run(userId);
-    }
-
-    deleteCustomPromptArticleSummaries(
-        userId: number,
-        promptIds: Iterable<string>,
-    ): void {
-        const deleteSummaries = this.sqlite.prepare(
-            `DELETE FROM article_ai_summaries
-       WHERE prompt_id = ? AND user_id = ?`,
-        );
-        for (const promptId of promptIds) {
-            deleteSummaries.run(promptId, userId);
-        }
-    }
-
-    deleteArticleTranslations(userId: number): void {
-        this.sqlite
-            .prepare(
-                `DELETE FROM article_ai_translations
-         WHERE user_id = ?`,
-            )
-            .run(userId);
-    }
-
     getArticleForAi(userId: number, id: number): AiArticleRecord | null {
         const row = this.sqlite
-            .prepare(
+            .prepare<[number, number], AiArticleRow>(
                 `SELECT articles.id,
                 articles.content_revision AS revision,
                 articles.title,
@@ -193,7 +140,7 @@ export class AiRepository {
                 articles.content_html AS contentHtml,
                 articles.feed_content_html AS feedContentHtml,
                 articles.summary AS excerpt,
-                article_ai_summaries.prompt_version AS aiSummaryPromptVersion,
+                article_ai_summaries.prompt_version AS promptVersion,
                 ${articleSummaryColumns}
          FROM library_articles
          JOIN articles ON articles.id = library_articles.article_id
@@ -202,72 +149,68 @@ export class AiRepository {
           AND article_ai_summaries.user_id = library_articles.user_id
          WHERE articles.id = ? AND library_articles.user_id = ?`,
             )
-            .get(id, userId) as Row | undefined;
+            .get(id, userId);
         if (!row) {
             return null;
         }
         return {
-            id: Number(row.id),
-            revision: Number(row.revision),
-            title: String(row.title),
-            url: row.url === null ? null : String(row.url),
-            author: row.author === null ? null : String(row.author),
+            id: row.id,
+            revision: row.revision,
+            title: row.title,
+            url: row.url,
+            author: row.author,
             media: parseArticleMedia(row.mediaJson),
-            contentHtml:
-                row.contentHtml === null ? null : String(row.contentHtml),
-            feedContentHtml:
-                row.feedContentHtml === null
+            contentHtml: row.contentHtml,
+            feedContentHtml: row.feedContentHtml,
+            excerpt: row.excerpt,
+            currentSummary:
+                row.text === null
                     ? null
-                    : String(row.feedContentHtml),
-            excerpt: String(row.excerpt),
-            currentSummary: mapStoredArticleAiSummary(row),
+                    : {
+                          promptVersion: row.promptVersion,
+                          summary: mapArticleAiSummary(row),
+                      },
         };
     }
 
     isCurrentArticle(userId: number, id: number, revision: number): boolean {
         return !!this.sqlite
             .prepare(`SELECT 1 ${ownedRevision}`)
-            .get(userId, id, revision);
+            .get({ userId, id, revision });
     }
 
     saveArticleAiSummary(
         userId: number,
         id: number,
-        sourceRevision: number,
-        input: {
+        revision: number,
+        input: Omit<ArticleAiSummary, "generatedAt" | "grounding"> & {
             promptVersion: number;
-            promptId: string | null;
-            sourceKind: AiArticleSourceKind;
-            provider: AiProvider;
-            model: string;
-            text: string;
-            usage: AiUsage;
         },
-    ): StoredArticleAiSummary | null {
+    ): ArticleAiSummary | null {
         const row = this.sqlite
-            .prepare(
+            .prepare<
+                SourceRevision & SummaryRow & { promptVersion: number },
+                SummaryRow
+            >(
                 `INSERT OR REPLACE INTO article_ai_summaries (
                     user_id, article_id, prompt_version, prompt_id, source_kind, provider, model,
                     summary_text, input_tokens, output_tokens, generated_at
                  )
-                 SELECT user_id, article_id, ?, ?, ?, ?, ?, ?, ?, ?, ? ${ownedRevision}
-                 RETURNING prompt_version AS aiSummaryPromptVersion, ${articleSummaryColumns}`,
+                 SELECT user_id, article_id, @promptVersion, @promptId, @sourceKind, @provider, @model,
+                        @text, @inputTokens, @outputTokens, @generatedAt
+                 ${ownedRevision}
+                 RETURNING ${articleSummaryColumns}`,
             )
-            .get(
-                input.promptVersion,
-                input.promptId,
-                input.sourceKind,
-                input.provider,
-                input.model,
-                publicXLinks(input.text),
-                input.usage.inputTokens,
-                input.usage.outputTokens,
-                now(),
+            .get({
+                ...input,
+                ...input.usage,
+                text: this.xMirrors.publicLinks(input.text),
                 userId,
                 id,
-                sourceRevision,
-            ) as Row | undefined;
-        return row ? mapStoredArticleAiSummary(row) : null;
+                revision,
+                generatedAt: now(),
+            });
+        return row ? mapArticleAiSummary(row) : null;
     }
 
     getArticleAiTranslation(
@@ -275,9 +218,12 @@ export class AiRepository {
         id: number,
         language: string,
         sourceKind: AiArticleSourceKind,
-    ): StoredArticleAiTranslation | null {
+    ) {
         const row = this.sqlite
-            .prepare(
+            .prepare<
+                [number, number, string, AiArticleSourceKind],
+                TranslationRow
+            >(
                 `SELECT ${translationColumns}
          FROM article_ai_translations
          WHERE article_id = ?
@@ -285,47 +231,38 @@ export class AiRepository {
            AND target_language = ?
            AND source_kind = ?`,
             )
-            .get(id, userId, language, sourceKind) as Row | undefined;
-        return row ? mapStoredArticleAiTranslation(row) : null;
+            .get(id, userId, language, sourceKind);
+        return row ? mapTranslation(row) : null;
     }
 
     saveArticleAiTranslation(
         userId: number,
         id: number,
-        sourceRevision: number,
-        input: {
+        revision: number,
+        input: Omit<ArticleAiTranslation, "generatedAt"> & {
             promptVersion: number;
-            language: string;
-            sourceKind: AiArticleSourceKind;
-            provider: AiProvider;
-            model: string;
-            html: string;
-            usage: AiUsage;
         },
-    ): StoredArticleAiTranslation | null {
+    ): ArticleAiTranslation | null {
         const row = this.sqlite
-            .prepare(
+            .prepare<SourceRevision & TranslationRow, TranslationRow>(
                 `INSERT OR REPLACE INTO article_ai_translations (
                     user_id, article_id, target_language, source_kind, prompt_version, provider,
                     model, translation_html, input_tokens, output_tokens, generated_at
                  )
-                 SELECT user_id, article_id, ?, ?, ?, ?, ?, ?, ?, ?, ? ${ownedRevision}
+                 SELECT user_id, article_id, @language, @sourceKind, @promptVersion, @provider, @model,
+                        @html, @inputTokens, @outputTokens, @generatedAt
+                 ${ownedRevision}
                  RETURNING ${translationColumns}`,
             )
-            .get(
-                input.language,
-                input.sourceKind,
-                input.promptVersion,
-                input.provider,
-                input.model,
-                publicXLinks(input.html),
-                input.usage.inputTokens,
-                input.usage.outputTokens,
-                now(),
+            .get({
+                ...input,
+                ...input.usage,
+                html: this.xMirrors.publicLinks(input.html),
                 userId,
                 id,
-                sourceRevision,
-            ) as Row | undefined;
-        return row ? mapStoredArticleAiTranslation(row) : null;
+                revision,
+                generatedAt: now(),
+            });
+        return row ? mapTranslation(row).translation : null;
     }
 }

@@ -7,7 +7,7 @@ import {
     type Point,
     randomStream,
 } from "./drawing";
-import { type Glyph, inkDepth, stamp } from "./glyphs";
+import { type Glyph, inkDepth, stamp, typeface } from "./glyphs";
 import type { Water } from "./water";
 
 const peelTime = 0.16;
@@ -80,6 +80,19 @@ export class Letters {
         private readonly g: Geometry,
         private readonly water: Water,
     ) {}
+
+    note(x: number, y: number) {
+        const glyph = typeface(true, true).get("♪");
+        if (glyph) {
+            this.release({
+                glyph,
+                x,
+                y: y - 10 * this.g.s,
+                size: 16 * this.g.s,
+                alpha: 1,
+            });
+        }
+    }
 
     clear() {
         this.loose.length = this.rolling.length = 0;

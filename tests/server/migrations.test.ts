@@ -1,11 +1,7 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import Sqlite from "better-sqlite3";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
 import {
   FeedPollingPolicy,
   FeedRequestDeferred,
@@ -19,20 +15,18 @@ import {
 import { xVideoPostIds } from "../../src/shared/x.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh, refreshYouTube } from "../helpers/feeds.js";
-
-const directories: string[] = [];
+import { temporaryPath } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 
 function articleBody(html: string): HTMLElement {
   return new JSDOM(`<body>${html}</body>`).window.document.body;
 }
 
 async function upgradeFrom(version: number, prepare: (database: Sqlite.Database) => void) {
-  const directory = await mkdtemp(join(tmpdir(), "feedfold-upgrade-"));
-  directories.push(directory);
-  const path = join(directory, "library.db");
+  const path = temporaryPath("library.db");
   const previous = new Sqlite(path);
   try {
-    migrateDatabase(previous, 180, version);
+    migrateDatabase(previous, version);
     prepare(previous);
   } finally {
     previous.close();
@@ -44,18 +38,58 @@ function createPreviousLibrary(database: Sqlite.Database) {
   // The January feeds were fetched after the publisher cache was introduced.
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2025-12-01"));
-  migrateDatabase(database, 180, 68);
+  migrateDatabase(database, 68);
   vi.useRealTimers();
 }
 
-afterEach(async () => {
+afterEach(() => {
   vi.useRealTimers();
-  for (const directory of directories.splice(0)) {
-    await rm(directory, { recursive: true, force: true });
-  }
 });
 
 describe("database migrations", () => {
+  it("shares cached YouTube uploads after an upgrade without merging existing subscriptions", async () => {
+    const channel = "/feeds/videos.xml?channel_id=UCYO_jab_esuFRV4b17AJtAw";
+    const other = "/feeds/videos.xml?channel_id=UCsXVk37bltHxD1rDPwtNM8Q";
+    const database = await upgradeFrom(80, (previous) => {
+      previous.exec(`
+        INSERT INTO feed_sources (id,feed_url,source_kind,title,created_at,updated_at)
+          VALUES (1,'https://youtube.com${channel}','published','Math','2026-01-01','2026-01-01'),
+                 (2,'https://www.youtube.com${other}','published','Science','2026-01-01','2026-01-01'),
+                 (3,'https://m.youtube.com${other}','published','Archive','2026-01-01','2026-01-01');
+        INSERT INTO feeds (id,user_id,source_id,title,created_at,updated_at,initialized_at)
+          SELECT id,1,id,'My ' || title,created_at,updated_at,created_at FROM feed_sources;
+        INSERT INTO source_snapshots (source_id) SELECT id FROM feed_sources;
+        INSERT INTO articles (id,source_id,external_id,title,discovered_at)
+          SELECT id,id,'video-' || id,title,created_at FROM feed_sources;
+        INSERT INTO source_entries (article_id,source_id,position) SELECT id,id,0 FROM feed_sources;
+        INSERT INTO library_articles (user_id,article_id,is_read,saved_at,saved_feed_title)
+          SELECT 1,id,1,created_at,title FROM feeds;
+        INSERT INTO feed_articles (user_id,feed_id,article_id,delivered_at)
+          SELECT 1,id,id,created_at FROM feeds;
+      `);
+    });
+    try {
+      const auth = createTestAuth(database, { maxAccounts: 2 });
+      await auth.register("reader", "reader-password");
+      const neighbor = await auth.register("neighbor", "reader-password");
+      if (!neighbor) throw new Error("Missing reader");
+      const followed = database.feeds.createFeed(neighbor.user.id, {
+        feedUrl: `https://www.youtube.com${channel}`,
+      });
+      expect(followed).toMatchObject({ title: "Math", totalCount: 1, unreadCount: 1 });
+      expect(database.feeds.listFeeds(1).map((feed) => feed.title)).toEqual([
+        "My Archive",
+        "My Math",
+        "My Science",
+      ]);
+      for (const id of [1, 2, 3]) {
+        expect(database.articles.getArticle(1, id)).toMatchObject({ isSaved: true, isRead: true });
+      }
+    } finally {
+      database.close();
+    }
+  });
+
   it("keeps a reader's copy of the old setup rule when a new channel includes Shorts", async () => {
     const database = await upgradeFrom(77, (previous) => {
       previous.exec(`
@@ -69,7 +103,7 @@ describe("database migrations", () => {
         feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=UCexample",
         includeShorts: true,
       });
-      refreshYouTube(database.feeds, feed, "shorts/clip");
+      refreshYouTube(database, feed, "shorts/clip");
       const visible = () => database.articles.listArticlePage(1, { state: "all" }).articles;
       expect(visible()).toHaveLength(0);
       database.rules.deleteRule(1, 2);
@@ -133,7 +167,7 @@ describe("database migrations", () => {
     try {
       database.feeds.updateFeed(1, 2, { paused: false });
       for (const id of [1, 3]) {
-        completeFeedRefresh(database.feeds, id, { httpStatus: 304, etag: null });
+        completeFeedRefresh(database, id, { httpStatus: 304, etag: null });
       }
       expect(database.feeds.listFeeds(1).map(({ totalCount }) => totalCount)).toEqual([1, 1, 1]);
     } finally {
@@ -162,7 +196,7 @@ describe("database migrations", () => {
       `);
     });
     try {
-      completeFeedRefresh(database.feeds, 1, {
+      completeFeedRefresh(database, 1, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -189,9 +223,7 @@ describe("database migrations", () => {
   });
 
   it("opens a reader's existing library once per article and preserves saved text, rules and read choices", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-library-"));
-    directories.push(directory);
-    const path = join(directory, "library.db");
+    const path = temporaryPath("library.db");
     const previous = new Sqlite(path);
     try {
       createPreviousLibrary(previous);
@@ -232,7 +264,7 @@ describe("database migrations", () => {
     }
 
     const database = new AppDatabase(path);
-    const auth = new AuthService(database.auth, 30, { maxAccounts: 3 });
+    const auth = createTestAuth(database, { maxAccounts: 3 });
     const { app, close } = await createTestApp(database, auth);
     try {
       const session = await auth.register("upgraded-reader", "reader-password");
@@ -266,7 +298,7 @@ describe("database migrations", () => {
         feedContentHtml: "<p>Third</p>",
         aiSummary: { text: "Private summary" },
       });
-      expect(database.ai.getArticleAiTranslation(1, 3, "French", "feed")?.html).toBe(
+      expect(database.ai.getArticleAiTranslation(1, 3, "French", "feed")?.translation.html).toBe(
         "<p>Trois</p>",
       );
       expect(database.ai.getArticleAiTranslation(2, 3, "French", "feed")).toBeNull();
@@ -276,8 +308,8 @@ describe("database migrations", () => {
       expect(database.articles.getArticle(2, 1)).toMatchObject({ isRead: false, isSaved: false });
       expect(database.articles.getArticle(1, 4)).toBeNull();
       expect(database.articles.getArticle(1, 5)).toBeNull();
-      expect(database.feeds.getRefreshCandidates([1])).toMatchObject([{ etag: null }]);
-      expect(database.feeds.getRefreshCandidates([2])).toMatchObject([{ etag: "complete" }]);
+      expect(database.sources.getRefreshCandidates([1])).toMatchObject([{ etag: null }]);
+      expect(database.sources.getRefreshCandidates([2])).toMatchObject([{ etag: "complete" }]);
       expect(() =>
         database.connection.exec(`
         INSERT INTO feed_articles(user_id,feed_id,article_id,delivered_at) VALUES (1,3,3,'2026-02-10')
@@ -327,7 +359,7 @@ describe("database migrations", () => {
           VALUES (1,?,'News',1,'2026-01-01')`)
           .run(id);
       }
-      migrateDatabase(sqlite, 180);
+      migrateDatabase(sqlite);
       expect(sqlite.prepare("SELECT source_id,etag FROM source_snapshots").all()).toEqual([
         { source_id: 5, etag: "cached" },
       ]);
@@ -346,9 +378,7 @@ describe("database migrations", () => {
   });
 
   it("requires a full response for historical lists and premature 304s but accepts an empty feed", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-snapshots-"));
-    directories.push(directory);
-    const path = join(directory, "library.db");
+    const path = temporaryPath("library.db");
     const previous = new Sqlite(path);
     try {
       createPreviousLibrary(previous);
@@ -376,7 +406,7 @@ describe("database migrations", () => {
 
     const database = new AppDatabase(path);
     try {
-      const auth = new AuthService(database.auth, 30, { maxAccounts: 3 });
+      const auth = createTestAuth(database, { maxAccounts: 3 });
       await auth.register("reader", "reader-password");
       const neighbor = await auth.register("neighbor", "reader-password");
       if (!neighbor) throw new Error("Missing reader");
@@ -391,13 +421,13 @@ describe("database migrations", () => {
       expect(database.connection.prepare("SELECT title FROM article_search").pluck().all()).toEqual(
         ["Withdrawn story"],
       );
-      expect(database.feeds.getRefreshCandidates([added.id])).toMatchObject([{ etag: null }]);
+      expect(database.sources.getRefreshCandidates([added.id])).toMatchObject([{ etag: null }]);
       expect(database.feeds.subscriptionNeedsRefresh(added.id)).toBe(true);
       expect(database.feeds.subscriptionNeedsRefresh(2)).toBe(true);
       expect(database.feeds.subscriptionNeedsRefresh(3)).toBe(false);
-      expect(database.feeds.getRefreshCandidates([3])).toMatchObject([{ etag: "empty" }]);
+      expect(database.sources.getRefreshCandidates([3])).toMatchObject([{ etag: "empty" }]);
       expect(
-        completeFeedRefresh(database.feeds, added.id, {
+        completeFeedRefresh(database, added.id, {
           httpStatus: 304,
           etag: "old",
         }),
@@ -407,8 +437,8 @@ describe("database migrations", () => {
         feedUrl: "https://example.test/gone",
       });
       expect(fresh.lastSuccessAt).toBeNull();
-      const policy = database.feeds.polling.forSource(database.feeds.sourceIdForFeed(fresh.id));
-      expect(() => policy.beforeRequest(fresh.feedUrl)).not.toThrow();
+      const sourceId = database.sources.sourceIdForFeed(fresh.id);
+      expect(() => database.sources.polling.startAttempt(sourceId, fresh.feedUrl)).not.toThrow();
     } finally {
       database.close();
     }
@@ -417,7 +447,7 @@ describe("database migrations", () => {
   it("never assigns an old link to a replacement, including records removed before upgrade", () => {
     const sqlite = new Sqlite(":memory:");
     try {
-      migrateDatabase(sqlite, 180, 68);
+      migrateDatabase(sqlite, 68);
       // Delete the highest IDs with the original database's deletion tracking.
       function insertRecords(id: number | null) {
         const ids: number[] = [];
@@ -455,7 +485,7 @@ describe("database migrations", () => {
       }
       insertRecords(81);
       sqlite.exec("DELETE FROM users WHERE id=81; DELETE FROM feed_sources WHERE id=81;");
-      migrateDatabase(sqlite, 180);
+      migrateDatabase(sqlite);
       const next = insertRecords(null);
       expect(next.every((id) => id > 81)).toBe(true);
       sqlite.exec(
@@ -472,7 +502,7 @@ describe("database migrations", () => {
   it("leaves the old library usable if an invalid cross-account rule prevents the upgrade", () => {
     const sqlite = new Sqlite(":memory:");
     try {
-      migrateDatabase(sqlite, 180, 68);
+      migrateDatabase(sqlite, 68);
       sqlite.exec(`
         INSERT INTO users (id,username,password_hash,created_at,updated_at)
           VALUES (2,'neighbor','','2026-01-01','2026-01-01');
@@ -487,13 +517,13 @@ describe("database migrations", () => {
         INSERT INTO saved_articles(user_id,article_id,feed_title,is_read,saved_at)
           VALUES (1,1,'Original',1,'2026-01-03');
       `);
-      expect(() => migrateDatabase(sqlite, 180)).toThrow("foreign keys");
+      expect(() => migrateDatabase(sqlite)).toThrow("foreign keys");
       expect(sqlite.pragma("foreign_keys", { simple: true })).toBe(1);
       expect(
         sqlite.prepare("SELECT feed_title,is_saved,is_read FROM account_articles").all(),
       ).toEqual([{ feed_title: "Original", is_saved: 1, is_read: 1 }]);
       sqlite.exec("DELETE FROM rules");
-      migrateDatabase(sqlite, 180);
+      migrateDatabase(sqlite);
       expect(
         sqlite.prepare("SELECT saved_feed_title,saved_at,is_read FROM library_articles").get(),
       ).toEqual({ saved_feed_title: "Original", saved_at: "2026-01-03", is_read: 1 });
@@ -506,7 +536,7 @@ describe("database migrations", () => {
   it("keeps a publisher's posting rate after discarding old bodies, including with future posts", () => {
     const db = new Sqlite(":memory:");
     try {
-      migrateDatabase(db, 180, 68);
+      migrateDatabase(db, 68);
       db.exec(`
         INSERT INTO feed_sources (id,feed_url,source_kind,title,created_at,updated_at)
           VALUES (1,'https://example.test/updates','published','News','2026-01-01','2026-01-01');
@@ -521,7 +551,7 @@ describe("database migrations", () => {
       for (const minute of [-60, 0, ...Array.from({ length: 15 }, (_, i) => 1440 + i)]) {
         add.run(String(minute), at(0), at(minute));
       }
-      migrateDatabase(db, 180);
+      migrateDatabase(db);
       expect(db.prepare("SELECT count(*) FROM articles").pluck().get()).toBe(0);
       expect(sourcePollInterval(db, 1, 180, at(0))).toBe(10);
       expect(sourcePollInterval(db, 1, 10, at(240))).toBe(30);
@@ -534,14 +564,14 @@ describe("database migrations", () => {
   it("keeps explicit reading directions in nested folders when upgrading", () => {
     const db = new Sqlite(":memory:");
     try {
-      migrateDatabase(db, 180, 63);
+      migrateDatabase(db, 63);
       db.exec(`
         INSERT INTO folders (id, user_id, parent_id, name, sort_direction, created_at, updated_at)
         VALUES (10, 1, NULL, 'Default', 'newest', '2026-01-01', '2026-01-01'),
                (11, 1, 10, 'Social', 'oldest', '2026-01-01', '2026-01-01'),
                (12, 1, 11, 'News', 'newest', '2026-01-01', '2026-01-01');
       `);
-      migrateDatabase(db, 180);
+      migrateDatabase(db);
       expect(db.prepare("SELECT sort_direction FROM folders ORDER BY id").pluck().all()).toEqual([
         null,
         "oldest",
@@ -556,7 +586,7 @@ describe("database migrations", () => {
     const database = new Sqlite(":memory:");
     database.pragma("foreign_keys = ON");
     try {
-      migrateDatabase(database, 180, 55);
+      migrateDatabase(database, 55);
       database.exec(`
         INSERT INTO feed_sources (id, feed_url, source_kind, title, created_at, updated_at)
         VALUES (1, 'https://example.com/feed', 'published', 'Images',
@@ -574,7 +604,7 @@ describe("database migrations", () => {
       const original = database
         .prepare("SELECT feed_content_html FROM articles WHERE id = 1")
         .get();
-      migrateDatabase(database, 180);
+      migrateDatabase(database);
       expect(database.prepare("SELECT image_url FROM articles WHERE id = 1").get()).toEqual({
         image_url: "https://example.com/medium.jpg",
       });
@@ -653,7 +683,7 @@ describe("database migrations", () => {
     const sqlite = new Sqlite(":memory:");
     sqlite.pragma("foreign_keys = ON");
     try {
-      migrateDatabase(sqlite, 180, 57);
+      migrateDatabase(sqlite, 57);
       sqlite.exec(`
         INSERT INTO users (id, username, password_hash, enabled, created_at, updated_at, webauthn_user_id)
           VALUES (2, 'second-reader', '', 1, '2026-09-01', '2026-09-01', randomblob(32));
@@ -675,7 +705,7 @@ describe("database migrations", () => {
         .prepare(`SELECT user_id, article_id, feed_title, is_read, starred_at AS saved_at
                   FROM saved_articles ORDER BY user_id, article_id`)
         .all();
-      migrateDatabase(sqlite, 180);
+      migrateDatabase(sqlite);
       expect(
         sqlite
           .prepare(
@@ -742,7 +772,7 @@ describe("database migrations", () => {
           .pluck()
           .all(),
       ).toEqual([1, 0]);
-      migrateDatabase(sqlite, 180);
+      migrateDatabase(sqlite);
       expect(
         sqlite
           .prepare(
@@ -763,7 +793,7 @@ describe("database migrations", () => {
     const database = new Sqlite(":memory:");
     database.pragma("foreign_keys = ON");
     try {
-      migrateDatabase(database, 180, 54);
+      migrateDatabase(database, 54);
       database.exec(`
         INSERT INTO feed_sources (id, feed_url, source_kind, title, created_at, updated_at,
           request_origin, retry_after_at)
@@ -773,17 +803,14 @@ describe("database migrations", () => {
         INSERT INTO feeds (user_id, source_id, title, created_at, updated_at)
           SELECT 1, id, title, created_at, updated_at FROM feed_sources;
       `);
-      migrateDatabase(database, 180);
-      const policy = new FeedPollingPolicy(database).forSource(1);
-      expect(() => policy.beforeRequest("https://primary.example/reader/rss")).toThrow(
-        FeedRequestDeferred,
-      );
-      expect(() => policy.beforeRequest("https://fallback.example/reader/rss")).not.toThrow();
-      expect(() => policy.beforeRequest("https://primary.example/reader/rss")).toThrow(
-        FeedRequestDeferred,
-      );
+      migrateDatabase(database);
+      const policy = new FeedPollingPolicy(database);
+      const request = (url: string) => policy.startAttempt(1, url);
+      expect(() => request("https://primary.example/reader/rss")).toThrow(FeedRequestDeferred);
+      expect(() => request("https://fallback.example/reader/rss")).not.toThrow();
+      expect(() => request("https://primary.example/reader/rss")).toThrow(FeedRequestDeferred);
       vi.setSystemTime(new Date("2026-09-28T13:00:00.000Z"));
-      expect(() => policy.beforeRequest("https://primary.example/reader/rss")).not.toThrow();
+      expect(() => request("https://primary.example/reader/rss")).not.toThrow();
     } finally {
       database.close();
     }
@@ -795,7 +822,7 @@ describe("database migrations", () => {
     const database = new Sqlite(":memory:");
     database.pragma("foreign_keys = ON");
     try {
-      migrateDatabase(database, 60, 52);
+      migrateDatabase(database, 52);
       database.exec(`
         INSERT INTO feed_sources (id, feed_url, source_kind, title, poll_interval_minutes,
           last_attempt_at, last_success_at, created_at, updated_at)
@@ -816,7 +843,7 @@ describe("database migrations", () => {
         INSERT INTO feed_articles (feed_id, article_id, delivered_at)
           SELECT source_id, id, discovered_at FROM articles;
       `);
-      migrateDatabase(database, 180);
+      migrateDatabase(database);
       expect(
         database
           .prepare("SELECT poll_interval_minutes FROM settings WHERE user_id = 1")
@@ -846,7 +873,7 @@ describe("database migrations", () => {
   it("requires browser keys to be re-entered while retaining Mac-protected keys and AI preferences", () => {
     const database = new AppDatabase(":memory:");
     try {
-      database.ai.setAiFeatureSetting(1, "article_summary", {
+      database.ai.setModel(1, {
         provider: "openai",
         model: "chosen-model",
       });
@@ -864,13 +891,13 @@ describe("database migrations", () => {
         INSERT INTO ai_credentials VALUES (1, 'gemini', 'desktop-v1.mac-encrypted-key', '2026-09-10', '2026-09-10');
         DELETE FROM migrations WHERE version = 46;
       `);
-      migrateDatabase(database.connection, 20);
-      expect(database.ai.getEncryptedAiCredential(1, "openai")).toBeNull();
-      expect(database.ai.getEncryptedAiCredential(1, "gemini")).toBe(
+      migrateDatabase(database.connection);
+      expect(database.ai.getEncryptedAiCredential(1, "openai", "desktop")).toBeNull();
+      expect(database.ai.getEncryptedAiCredential(1, "gemini", "desktop")).toBe(
         "desktop-v1.mac-encrypted-key",
       );
       expect(database.ai.getEncryptedAiCredential(1, "gemini", crypto.randomUUID())).toBeNull();
-      expect(database.ai.getAiFeatureSetting(1, "article_summary")).toEqual({
+      expect(database.ai.selectedModel(1)).toEqual({
         provider: "openai",
         model: "chosen-model",
       });
@@ -886,7 +913,7 @@ describe("database migrations", () => {
       const { feeds, articles, connection } = database;
       const feed = feeds.createFeed(1, { feedUrl: "https://x.com/NASA/rss" });
       const refresh = (items: { externalId: string; url: string }[]) =>
-        completeFeedRefresh(feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: {
@@ -927,7 +954,7 @@ describe("database migrations", () => {
         .run("https://nitter.netbub.com/NASA/with_replies/rss", second.feedUrl);
       connection.prepare("DELETE FROM migrations WHERE version = 76").run();
 
-      migrateDatabase(connection, 180);
+      migrateDatabase(connection);
 
       expect(feeds.getFeed(1, feed.id)?.siteUrl).toBe("https://x.com/NASA");
       expect(feeds.getFeed(1, second.id)).toMatchObject({
@@ -962,7 +989,7 @@ describe("database migrations", () => {
       const feed = database.feeds.createFeed(1, { feedUrl: "https://x.com/newmichwill/rss" });
       const canonical = "https://x.com/Ikebillion_/status/2095202646969778335#m";
       const original = "https://nitter.xitter.cc/Ikebillion_/status/2095202646969778335#m";
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -990,7 +1017,7 @@ describe("database migrations", () => {
         .run(article.id);
       database.connection.prepare("DELETE FROM migrations WHERE version = 44").run();
 
-      migrateDatabase(database.connection, 180);
+      migrateDatabase(database.connection);
 
       const migrated = database.articles.getArticle(1, article.id);
       expect(migrated).toMatchObject({
@@ -1017,7 +1044,7 @@ describe("database migrations", () => {
       const feed = database.feeds.createFeed(1, { feedUrl: "https://x.com/VitalikButerin/rss" });
       const imageUrl =
         "https://nitter.xitter.cc/pic/card_img%2F2095563548252368896%2F8Ls6L-DN%3Fformat%3Dpng%26name%3D386x202";
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -1045,7 +1072,7 @@ describe("database migrations", () => {
         .run(article.id);
       database.connection.prepare("DELETE FROM migrations WHERE version = 43").run();
 
-      migrateDatabase(database.connection, 180);
+      migrateDatabase(database.connection);
 
       const directImageUrl =
         "https://pbs.twimg.com/card_img/2095563548252368896/8Ls6L-DN?format=png&name=386x202";
@@ -1069,12 +1096,10 @@ describe("database migrations", () => {
   });
 
   it("moves existing X subscriptions and stored media off Nitter without changing article state", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-nitter-"));
-    directories.push(directory);
-    const path = join(directory, "reader.db");
+    const path = temporaryPath("reader.db");
     const sqlite = new Sqlite(path);
     try {
-      migrateDatabase(sqlite, 180, 41);
+      migrateDatabase(sqlite, 41);
       sqlite.exec(`
         INSERT INTO feed_sources(id,feed_url,source_kind,title,site_url,etag,created_at,updated_at)
         VALUES(1,'https://nitter.net/person/rss','published','person / @person','https://nitter.net/person',
@@ -1122,7 +1147,7 @@ describe("database migrations", () => {
     const sqlite = new Sqlite(":memory:");
     sqlite.pragma("foreign_keys = ON");
     try {
-      migrateDatabase(sqlite, 60, 36);
+      migrateDatabase(sqlite, 36);
       sqlite
         .prepare(
           `INSERT INTO users (
@@ -1162,7 +1187,7 @@ describe("database migrations", () => {
         )
         .run();
 
-      migrateDatabase(sqlite, 60);
+      migrateDatabase(sqlite);
 
       expect(sqlite.prepare("SELECT COUNT(*) FROM feed_sources").pluck().get()).toBe(1);
       expect(sqlite.prepare("SELECT COUNT(*) FROM feeds").pluck().get()).toBe(2);
@@ -1245,7 +1270,8 @@ describe("database migrations", () => {
         SELECT id,id,id,'My releases',created_at,updated_at FROM feed_sources`);
     });
     try {
-      expect(database.feeds.getWebFeedConfig(1, 1)).toEqual(config);
+      const selection = database.feeds.webFeedSelection(1, 1);
+      expect(selection.config).toEqual(config);
       expect(database.feeds.getFeed(1, 1)?.lastMatchCount).toBe(3);
       const parsed = {
         title: "Releases",
@@ -1263,16 +1289,22 @@ describe("database migrations", () => {
           },
         ],
       };
-      const feed = database.feeds.updateWebFeedSelection(1, 1, config, parsed);
+      const feed = database.feeds.updateWebFeedSelection(1, 1, selection, {
+        parsed,
+        httpStatus: 200,
+      });
       expect(feed).toMatchObject({ title: "My releases", lastMatchCount: 1, totalCount: 1 });
-      expect(database.feeds.sourceIdForFeed(1)).toBe(1);
+      expect(database.sources.sourceIdForFeed(1)).toBe(1);
       expect(database.feeds.getFeed(2, 2)?.lastMatchCount).toBe(3);
-      database.feeds.updateWebFeedSelection(2, 2, config, parsed);
-      expect(database.feeds.sourceIdForFeed(2)).toBe(2);
+      database.feeds.updateWebFeedSelection(2, 2, database.feeds.webFeedSelection(2, 2), {
+        parsed,
+        httpStatus: 200,
+      });
+      expect(database.sources.sourceIdForFeed(2)).toBe(2);
       expect(() =>
         database.feeds.createWebFeed(2, {
+          httpStatus: 200,
           title: "Same releases",
-          pageUrl,
           folderId: null,
           config,
           parsed,
@@ -1351,19 +1383,19 @@ Return only the summary in plain text.`;
         decisions,
         ...DEFAULT_CUSTOM_PROMPTS,
       ]);
-      expect(database.ai.getAiFeatureSetting(reader, "article_summary")).toEqual({
+      expect(database.ai.selectedModel(reader)).toEqual({
         provider: "gemini",
         model: "gemini-3.6-flash",
       });
-      expect(database.ai.getAiFeatureSetting(feedReader, "article_summary")).toEqual({
+      expect(database.ai.selectedModel(feedReader)).toEqual({
         provider: "gemini",
         model: "gemini-3.6-flash",
       });
-      expect(database.ai.getAiFeatureSetting(partner, "article_summary")).toEqual({
+      expect(database.ai.selectedModel(partner)).toEqual({
         provider: "gemini",
         model: "gemini-custom-model",
       });
-      expect(database.ai.getAiFeatureSetting(claudeReader, "article_summary")).toEqual({
+      expect(database.ai.selectedModel(claudeReader)).toEqual({
         provider: "anthropic",
         model: "claude-haiku-4-5",
       });
@@ -1420,7 +1452,7 @@ Return only the summary in plain text.`;
     });
     const path = database.connection.name;
     try {
-      const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
+      const authService = createTestAuth(database, { maxAccounts: 100 });
       const registration = await authService.register("reader", "reader-password");
       expect(registration?.user).toMatchObject({ id: 1, username: "reader" });
       expect(database.settings.getSettings(1)).toMatchObject({
@@ -1514,7 +1546,7 @@ Return only the summary in plain text.`;
       expect(
         articleBody(post?.feedContentHtml ?? "").querySelector("blockquote")?.textContent,
       ).toContain("“Quoted (@quoted)");
-      expect(database.feeds.getRefreshCandidates([2])).toMatchObject([
+      expect(database.sources.getRefreshCandidates([2])).toMatchObject([
         { sourceKind: "published", webConfig: null, etag: null },
       ]);
       expect(database.folders.createFolder(1, { name: "Default order" })).toMatchObject({
@@ -1534,7 +1566,7 @@ Return only the summary in plain text.`;
 
     const reopened = new AppDatabase(path);
     try {
-      const authService = new AuthService(reopened.auth);
+      const authService = createTestAuth(reopened);
       expect((await authService.login("reader", "reader-password"))?.user).toMatchObject({
         id: 1,
         username: "reader",

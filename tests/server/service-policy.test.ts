@@ -1,11 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
+import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import {
   DEFAULT_SERVER_POLICY,
   DESKTOP_POLICY,
@@ -13,21 +8,28 @@ import {
   registrationMode,
   serverPolicy,
 } from "../../src/server/service-policy.js";
-import { createTestApp, registerReader } from "../helpers/app.js";
+import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { serve } from "../helpers/publisher.js";
+import { localFeedClients } from "../helpers/refresh.js";
+import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { createTestAuth, registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+async function publisher() {
+  const requests: string[] = [];
+  const origin = await serve((request, response) => {
+    requests.push(request.url ?? "");
+    response.writeHead(304).end();
+  });
+  return { origin, requests };
+}
 
 describe("service policy", () => {
   it("allows registration only when the mode and account cap permit it", () => {
-    const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
-    cleanups.push(() => database.close());
+    const database = openTestDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
     const available = (mode?: string, cap?: string) =>
-      new AuthService(database.auth, 20, {
+      createTestAuth(database, {
         registrationMode: registrationMode(mode),
         maxAccounts: registrationAccountCap(cap),
       }).registrationAvailable();
@@ -42,23 +44,22 @@ describe("service policy", () => {
   });
 
   it("limits registration to five attempts per address and twenty across the server each hour", () => {
-    const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
-    cleanups.push(() => database.close());
+    const database = openTestDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
     vi.useFakeTimers({ toFake: ["Date"] });
-    cleanups.push(() => {
+    afterTest(() => {
       vi.useRealTimers();
     });
-    const auth = new AuthService(database.auth);
+    const auth = createTestAuth(database);
     for (let address = 1; address <= 4; address++) {
       const ip = `192.0.2.${address}`;
       for (let attempt = 0; attempt < 5; attempt++) {
-        expect(auth.consumeRegistrationAttempt(ip)).toBeNull();
+        expect(auth.limits.registration(ip)).toBeNull();
       }
-      expect(auth.consumeRegistrationAttempt(ip)).toBe(3600);
+      expect(auth.limits.registration(ip)).toBe(3600);
     }
-    expect(auth.consumeRegistrationAttempt("192.0.2.5")).toBe(3600);
+    expect(auth.limits.registration("192.0.2.5")).toBe(3600);
     vi.setSystemTime(Date.now() + 3_600_000);
-    expect(auth.consumeRegistrationAttempt("192.0.2.1")).toBeNull();
+    expect(auth.limits.registration("192.0.2.1")).toBeNull();
   });
 
   it.each([7, 30, null])("schedules old subscriptions using a %s day activity window", (days) => {
@@ -74,7 +75,7 @@ describe("service policy", () => {
       database.connection
         .prepare("UPDATE feed_sources SET next_poll_at = '2026-08-01T00:00:00.000Z'")
         .run();
-      expect(database.feeds.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual(
+      expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual(
         days === 7 ? [] : [feed.id],
       );
     } finally {
@@ -101,8 +102,7 @@ describe("service policy", () => {
 
   it("allows unlimited feed discovery while enforcing the daily web analysis limit", () => {
     const policy = serverPolicy({ feedDiscoveriesPerDay: null, webAnalysesPerDay: 1 });
-    const database = new AppDatabase(":memory:", 20, policy);
-    cleanups.push(() => database.close());
+    const database = openTestDatabase(":memory:", 20, policy);
     for (let i = 0; i < 101; i++) database.quotas.consume("feed_discovery", 1);
     database.quotas.consume("web_analysis", 1);
     expect(() => database.quotas.consume("web_analysis", 1)).toThrow("web-page analysis limit");
@@ -124,24 +124,19 @@ describe("service policy", () => {
         )
         .run(feed.id);
 
-      expect(database.feeds.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([feed.id]);
-      expect(database.bootstrap.getBootstrap(1).capabilities.manualRefresh).toBe(true);
+      expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([feed.id]);
+      expect(database.getBootstrap(1).capabilities.manualRefresh).toBe(true);
     } finally {
       database.close();
     }
   });
 
   it("disables the default server manual refresh API and capability", async () => {
-    const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100, registrationMode: "open" });
-    const requests: string[] = [];
-    const { app, close } = await createTestApp(database, auth, {
-      fetchSource: async (url) => {
-        requests.push(url);
-        return new Response(null, { status: 304 });
-      },
-    });
-    cleanups.push(() => database.close(), close);
+    const database = openTestDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
+    const auth = createTestAuth(database, { maxAccounts: 100, registrationMode: "open" });
+    const { requests, origin } = await publisher();
+    const { app, refresh, close } = await createTestApp(database, auth, { fetchSource: fetch });
+    afterTest(close);
     const cookie = await registerReader(app, "public-reader");
     const bootstrap = await app.inject({
       method: "GET",
@@ -152,7 +147,7 @@ describe("service policy", () => {
     const registeredUser = database.auth.findEnabledUser("public-reader");
     if (!registeredUser) throw new Error("Registration did not create an account");
     const feed = database.feeds.createFeed(registeredUser.id, {
-      feedUrl: "https://publisher.example.test/paused.xml",
+      feedUrl: `${origin}/paused.xml`,
       paused: true,
     });
     const response = await app.inject({
@@ -171,11 +166,12 @@ describe("service policy", () => {
     });
     expect(perFeedResponse.statusCode).toBe(403);
     expect(perFeedResponse.json()).toEqual({ error: "Manual refresh is unavailable." });
+    await refresh.waitForIdle();
     expect(requests).toEqual([]);
   });
 
   it("returns clear API errors when discovery and web analysis daily quotas are exhausted", async () => {
-    const database = new AppDatabase(
+    const database = openTestDatabase(
       ":memory:",
       20,
       serverPolicy({
@@ -183,9 +179,9 @@ describe("service policy", () => {
         webAnalysesPerDay: 1,
       }),
     );
-    const auth = new AuthService(database.auth, 20, { registrationMode: "open" });
+    const auth = createTestAuth(database, { registrationMode: "open" });
     const { app, close } = await createTestApp(database, auth);
-    cleanups.push(() => database.close(), close);
+    afterTest(close);
     const cookie = await registerReader(app, "quota-reader");
 
     const requestTwice = async (url: string) => {
@@ -218,8 +214,7 @@ describe("service policy", () => {
   });
 
   it("skips paused subscriptions on refresh all and rejects mixed selections", () => {
-    const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
+    const database = openTestDatabase(":memory:");
     const active = database.feeds.createFeed(1, { feedUrl: "https://example.test/active.xml" });
     const paused = database.feeds.createFeed(1, {
       feedUrl: "https://example.test/paused.xml",
@@ -235,19 +230,14 @@ describe("service policy", () => {
   });
 
   it("never queues a paused feed from a configured user-facing refresh API", async () => {
-    const database = new AppDatabase(":memory:", 20, {
+    const database = openTestDatabase(":memory:", 20, {
       ...DEFAULT_SERVER_POLICY,
       manualRefresh: true,
     });
-    const auth = new AuthService(database.auth);
-    const requests: string[] = [];
-    const { app, close } = await createTestApp(database, auth, {
-      fetchSource: async (url) => {
-        requests.push(url);
-        return new Response(null, { status: 304 });
-      },
-    });
-    cleanups.push(() => database.close(), close);
+    const auth = createTestAuth(database);
+    const { requests, origin } = await publisher();
+    const { app, refresh, close } = await createTestApp(database, auth, { fetchSource: fetch });
+    afterTest(close);
     const cookie = await registerReader(app, "private-reader");
     const registeredUser = database.auth.findEnabledUser("private-reader");
     if (!registeredUser) throw new Error("Registration did not create an account");
@@ -255,7 +245,7 @@ describe("service policy", () => {
       database.feeds.deleteFeed(registeredUser.id, initialFeed.id);
     }
     const feed = database.feeds.createFeed(registeredUser.id, {
-      feedUrl: "https://publisher.example.test/paused-private.xml",
+      feedUrl: `${origin}/paused-private.xml`,
       paused: true,
     });
 
@@ -275,6 +265,7 @@ describe("service policy", () => {
     });
     expect(all.statusCode).toBe(200);
     expect(all.json()).toEqual({ requested: 0, refreshingFeedIds: [] });
+    await refresh.waitForIdle();
     expect(requests).toEqual([]);
   });
 
@@ -297,8 +288,8 @@ describe("service policy", () => {
       ).toThrow("This account can subscribe to up to 300 feeds.");
       expect(() =>
         serverDatabase.feeds.createWebFeed(1, {
+          httpStatus: 200,
           title: "Web over limit",
-          pageUrl: "https://publisher.example.test/releases",
           folderId: null,
           config: {
             pageUrl: "https://publisher.example.test/releases",
@@ -348,31 +339,19 @@ describe("service policy", () => {
       maxFeedsPerAccount: null,
       maxPendingRefreshes: 2,
     });
-    let requests = 0;
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        1_000,
-        undefined,
-        async () => {
-          requests += 1;
-          return new Response(null, { status: 304 });
-        },
-      ),
-      1,
-    );
+    const { requests, origin } = await publisher();
+    const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 1000), 1);
     try {
       const feedIds = Array.from(
         { length: 3 },
         (_, index) =>
           database.feeds.createFeed(1, {
-            feedUrl: `https://publisher.example.test/queue-${index}.xml`,
+            feedUrl: `${origin}/queue-${index}.xml`,
           }).id,
       );
       expect(refresh.requestScheduled(feedIds)).toMatchObject({ requested: 2 });
       await refresh.waitForIdle();
-      expect(requests).toBe(2);
+      expect(requests).toEqual(["/queue-0.xml", "/queue-1.xml"]);
       expect(database.feeds.listFeeds(1).every((feed) => !feed.refreshing)).toBe(true);
     } finally {
       await refresh.stop();
@@ -381,18 +360,14 @@ describe("service policy", () => {
   });
 
   it("shares durable daily and concurrency quotas across server instances", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "feedfold-quotas-"));
-    const path = join(directory, "feedfold.db");
+    const path = temporaryPath();
     const policy = serverPolicy({
       feedDiscoveriesPerDay: 1,
       chromiumConcurrent: 1,
       outboundRequestsPerDay: 1,
     });
-    const first = new AppDatabase(path, 20, policy);
-    const second = new AppDatabase(path, 20, policy);
-    cleanups.push(() => rmSync(directory, { force: true, recursive: true }));
-    cleanups.push(() => first.close());
-    cleanups.push(() => second.close());
+    const first = openTestDatabase(path, 20, policy);
+    const second = openTestDatabase(path, 20, policy);
 
     first.quotas.consume("feed_discovery", 1);
     expect(() => second.quotas.consume("feed_discovery", 1)).toThrow(
@@ -420,16 +395,14 @@ describe("service policy", () => {
   });
 
   it("waits for outbound capacity across server instances and cancels without spending quota", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "feedfold-outbound-"));
+    const path = temporaryPath();
     const policy = serverPolicy({
       outboundRequestsConcurrent: 1,
       outboundRequestsPerDay: 2,
     });
-    const first = new AppDatabase(join(directory, "feedfold.db"), 20, policy);
-    const second = new AppDatabase(join(directory, "feedfold.db"), 20, policy);
-    cleanups.push(() => rmSync(directory, { force: true, recursive: true }));
-    cleanups.push(() => first.close());
-    cleanups.push(() => second.close());
+    const first = openTestDatabase(path, 20, policy);
+    const second = openTestDatabase(path, 20, policy);
+
     const releaseFirst = await first.quotas.startOutboundRequest();
     const cancelled = new AbortController();
     const waiting = second.quotas.startOutboundRequest(cancelled.signal);
@@ -455,12 +428,11 @@ describe("service policy", () => {
   });
 
   it("keeps a concurrency slot for work that runs longer than the crash-recovery lease", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
-    cleanups.push(() => {
+    vi.useFakeTimers();
+    afterTest(() => {
       vi.useRealTimers();
     });
-    const database = new AppDatabase(":memory:", 20, serverPolicy({ chromiumConcurrent: 1 }));
-    cleanups.push(() => database.close());
+    const database = openTestDatabase(":memory:", 20, serverPolicy({ chromiumConcurrent: 1 }));
     let finishLongPage: (() => void) | undefined;
     const longPage = database.quotas.runChromium(
       () =>
@@ -517,7 +489,7 @@ describe("service policy", () => {
         feedUrl: "https://publisher.example.test/quota.xml",
       });
       expect(
-        completeFeedRefresh(database.feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: {
@@ -544,7 +516,7 @@ describe("service policy", () => {
 
       // A publisher's 304 can still retry an earlier delivery blocked by the quota.
       expect(
-        completeFeedRefresh(database.feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 304,
           etag: null,
         }),
@@ -562,7 +534,7 @@ describe("service policy", () => {
     try {
       const feed = database.feeds.createFeed(1, { feedUrl: "https://example.test/news" });
       const publish = (title: string) =>
-        completeFeedRefresh(database.feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: {
@@ -602,7 +574,7 @@ describe("service policy", () => {
         feedUrl: "https://publisher.example.test/bytes.xml",
       });
       expect(
-        completeFeedRefresh(storageDatabase.feeds, feed.id, {
+        completeFeedRefresh(storageDatabase, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: {
@@ -639,7 +611,7 @@ describe("service policy", () => {
       serverPolicy({ registeredAccounts: 1 }),
     );
     try {
-      const auth = new AuthService(accountDatabase.auth, 20, {
+      const auth = createTestAuth(accountDatabase, {
         maxAccounts: 2,
         registrationMode: "open",
       });
@@ -653,9 +625,7 @@ describe("service policy", () => {
 
     const fullDatabase = new AppDatabase(":memory:", 20, serverPolicy({ globalStoredBytes: 1 }));
     try {
-      expect(() => fullDatabase.quotas.assertGlobalStorage()).toThrow(
-        "server has reached its storage limit",
-      );
+      expect(() => fullDatabase.quotas.assertGlobalStorage()).toThrow(/storage limit/i);
     } finally {
       fullDatabase.close();
     }

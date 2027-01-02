@@ -2,10 +2,7 @@ import { ChevronDown } from "lucide-react";
 import type { Article } from "../../../../shared/types";
 import { Menu, MenuPopup } from "../../../ui/menu";
 import { xPostLabel } from "../../feeds/feed-format";
-import {
-    type FeedActionHandler,
-    FeedActionMenuItems,
-} from "../../feeds/feed-management";
+import { FeedActionMenuItems } from "../../feeds/feed-management";
 import { articleDate, mediaTypeLabel } from "./article-format";
 import { HiddenRules } from "./hidden-rules";
 
@@ -13,12 +10,10 @@ export function ArticleHeader({
     article,
     id,
     groupPositionId,
-    onFeedAction,
 }: {
     article: Article;
     id: string;
     groupPositionId?: string | undefined;
-    onFeedAction: FeedActionHandler<number>;
 }) {
     const feedId = article.feedId;
     const source =
@@ -41,10 +36,8 @@ export function ArticleHeader({
                     aria-label={`${article.feedTitle} feed actions`}
                 >
                     <FeedActionMenuItems
+                        feedId={feedId}
                         sourceKind={article.feedSourceKind}
-                        onAction={(action, origin) => {
-                            onFeedAction(feedId, action, origin);
-                        }}
                     />
                 </MenuPopup>
             </Menu.Root>

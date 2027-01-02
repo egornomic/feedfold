@@ -20,6 +20,9 @@ export default defineConfig({
     test: {
         // Each browser suite starts Vite, Chromium and a local API at the same time.
         maxWorkers: Math.min(8, Math.max(1, availableParallelism() - 1)),
+        // Vitest projects do not inherit --maxConcurrency from the command line.
+        // Limit simultaneous browser sessions when a suite runs concurrent tests.
+        maxConcurrency: 2,
         sequence: { sequencer: BrowserFirstSequencer },
         environment: "node",
         attachmentsDir: "test-results/attachments",
@@ -47,15 +50,15 @@ export default defineConfig({
             // The standalone browser suites exercise the lazy settings and editor screens.
             include: [
                 "src/client/**/*.ts",
-                "src/client/{app,ui}/**/*.tsx",
+                "src/client/{app,ui,library,session}/**/*.tsx",
                 "src/client/features/{auth,landing,navigation,onboarding,reader}/**/*.tsx",
-                "src/client/features/feeds/{feed-*,folder-form}.tsx",
-                "src/client/features/management/{context-dialog,feeds,shared,shortcut-help}.tsx",
+                "src/client/features/feeds/{feed-*,feeds,opml*}.tsx",
+                "src/client/features/settings/fields.tsx",
                 "src/client/features/rules/rule-presentation.tsx",
                 "src/server/**/*.ts",
                 "src/shared/**/*.ts",
-                "src/demo/store.ts",
-                "src/desktop/youtube-player.ts",
+                "src/demo/{api,client,store,data,articles,feeds,rules}.ts",
+                "src/desktop/{api,youtube-player}.ts",
             ],
             exclude: [
                 "**/*.d.ts",

@@ -1,52 +1,30 @@
-import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
-import { createApiClient } from "../../src/client/api/api-client.js";
-import { createBrowserRequest } from "../../src/client/api/browser-api.js";
+import { assert, describe, expect, it } from "vitest";
+import { ApiError } from "../../src/client/api/api-contract.js";
 import { AppDatabase } from "../../src/server/database.js";
-import { type AuthOptions, AuthService } from "../../src/server/features/auth/service.js";
-import { cookieFrom, createTestApp, registerReader } from "../helpers/app.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+import type { AuthOptions } from "../../src/server/features/auth/service.js";
+import { createTestApp } from "../helpers/app.js";
+import { webReader } from "../helpers/reader-api.js";
+import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { cookieFrom, createTestAuth, registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 async function authApp(publicOrigin?: string, options?: AuthOptions) {
-  const database = new AppDatabase(":memory:");
-  const authService = new AuthService(database.auth, 20, options);
+  const database = openTestDatabase(":memory:");
+  const authService = createTestAuth(database, options);
   const { app, close } = await createTestApp(
     database,
     authService,
     publicOrigin ? { publicOrigin } : {},
   );
-  cleanups.push(() => database.close(), close);
+  afterTest(close);
   return { app, database };
 }
 
 describe("hosted account authentication", () => {
   it("keeps reading and logout available when device key storage is unavailable", async () => {
     const { app, database } = await authApp();
-    await app.listen({ host: "127.0.0.1", port: 0 });
-    const base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
-    let cookie = "";
-    const request = createBrowserRequest(
-      async <T>(path: string, init?: RequestInit): Promise<T> => {
-        const headers = new Headers(init?.headers);
-        if (cookie) headers.set("cookie", cookie);
-        if (init?.body) headers.set("content-type", "application/json");
-        const response = await fetch(base + path, { ...init, headers });
-        if (response.headers.has("set-cookie"))
-          cookie = cookieFrom(response.headers.get("set-cookie") ?? undefined);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.status === 204 ? (undefined as T) : response.json();
-      },
-    );
-    const api = createApiClient({
-      request,
-      subscribeReaderDataInvalidations: () => () => {},
-      exportOpml: async () => {},
-    });
+    const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    const api = webReader(origin);
     await api.register("storage-unavailable", "reader-password");
     expect((await api.session()).username).toBe("storage-unavailable");
     expect((await api.bootstrap()).aiSettings.credentialStorageAvailable).toBe(false);
@@ -61,7 +39,29 @@ describe("hosted account authentication", () => {
       0,
     );
     await api.logout();
-    await expect(api.session()).rejects.toThrow("HTTP 401");
+    await expect(api.session()).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("reports key storage only on devices that can access provider keys", async () => {
+    const { app } = await authApp();
+    const cookie = await registerReader(app);
+    for (const device of [crypto.randomUUID(), null]) {
+      const headers = device ? { cookie, "x-feedfold-device": device } : { cookie };
+      const readKey = await app.inject({ url: "/api/ai/providers/openai/key", headers });
+      expect(readKey.statusCode).toBe(device ? 200 : 400);
+      const initial = await app.inject({ url: "/api/bootstrap", headers });
+      const selected = await app.inject({
+        method: "PATCH",
+        url: "/api/ai/features/article_summary",
+        headers,
+        payload: { provider: "openai" },
+      });
+      expect([initial.statusCode, selected.statusCode]).toEqual([200, 200]);
+      expect([
+        initial.json().aiSettings.credentialStorageAvailable,
+        selected.json().credentialStorageAvailable,
+      ]).toEqual([!!device, !!device]);
+    }
   });
 
   it("uses opaque public account IDs and atomically enforces the account cap", async () => {
@@ -134,13 +134,12 @@ describe("hosted account authentication", () => {
   });
 
   it("does not exceed the account cap across database connections", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-auth-cap-"));
-    const databasePath = join(directory, "feedfold.db");
+    const databasePath = temporaryPath();
     const firstDatabase = new AppDatabase(databasePath);
     const secondDatabase = new AppDatabase(databasePath);
     try {
-      const first = new AuthService(firstDatabase.auth, 20, { maxAccounts: 1 });
-      const second = new AuthService(secondDatabase.auth, 20, { maxAccounts: 1 });
+      const first = createTestAuth(firstDatabase, { maxAccounts: 1 });
+      const second = createTestAuth(secondDatabase, { maxAccounts: 1 });
       const registrations = await Promise.all([
         first.register("first-reader", "reader-password"),
         second.register("second-reader", "reader-password"),
@@ -155,13 +154,11 @@ describe("hosted account authentication", () => {
     } finally {
       secondDatabase.close();
       firstDatabase.close();
-      await rm(directory, { recursive: true, force: true });
     }
   });
 
   it("persists keyed login cooldowns across authentication service instances", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-auth-limit-"));
-    const databasePath = join(directory, "feedfold.db");
+    const databasePath = temporaryPath();
     const firstDatabase = new AppDatabase(databasePath);
     const secondDatabase = new AppDatabase(databasePath);
     const limits: AuthOptions = {
@@ -171,21 +168,20 @@ describe("hosted account authentication", () => {
       },
     };
     try {
-      const first = new AuthService(firstDatabase.auth, 20, limits);
-      expect(first.consumeLoginAttempt("192.0.2.15", "Reader")).toBeNull();
-      expect(first.consumeLoginAttempt("192.0.2.15", "reader")).toBeNull();
+      const first = createTestAuth(firstDatabase, limits);
+      expect(first.limits.login("192.0.2.15", "Reader")).toBeNull();
+      expect(first.limits.login("192.0.2.15", "reader")).toBeNull();
 
-      const afterRestart = new AuthService(secondDatabase.auth, 20, limits);
-      expect(afterRestart.consumeLoginAttempt("198.51.100.8", "READER")).toBeGreaterThan(0);
+      const afterRestart = createTestAuth(secondDatabase, limits);
+      expect(afterRestart.limits.login("198.51.100.8", "READER")).toBeGreaterThan(0);
     } finally {
       secondDatabase.close();
       firstDatabase.close();
-      await rm(directory, { recursive: true, force: true });
     }
   });
 
   it("limits bursts across account routes while keeping the reader and sign-out available", async () => {
-    const { app } = await authApp(undefined, {
+    const { app, database } = await authApp(undefined, {
       rateLimits: { requestsPerIp: { attempts: 3, windowMs: 60_000 } },
     });
     const payload = { username: "reader", password: "reader-password" };
@@ -202,6 +198,13 @@ describe("hosted account authentication", () => {
     expect(limited.statusCode).toBe(429);
     expect(Number(limited.headers["retry-after"])).toBeGreaterThan(0);
     expect((await app.inject({ url: "/api/auth/session", headers })).statusCode).toBe(429);
+    database.connection.prepare("UPDATE sessions SET recent_auth_at = '2000-01-01'").run();
+    const changeKey = await app.inject({
+      method: "DELETE",
+      url: "/api/ai/providers/openai/key",
+      headers,
+    });
+    expect(changeKey.statusCode).toBe(429);
     const otherLogin = await app.inject({
       method: "POST",
       url: "/api/auth/login",
@@ -217,6 +220,65 @@ describe("hosted account authentication", () => {
     expect(
       (await app.inject({ method: "POST", url: "/api/auth/logout", headers })).statusCode,
     ).toBe(204);
+  });
+
+  it("limits repeated reader requests without blocking account access or sign-out", async () => {
+    const { app } = await authApp();
+    const headers = { cookie: await registerReader(app) };
+    for (let i = 0; i < 1_000; i++) {
+      const status = await app.inject({ url: "/api/youtube", headers });
+      expect(status.statusCode).toBe(200);
+    }
+    const limited = await app.inject({ url: "/api/bootstrap", headers });
+    expect(limited.statusCode).toBe(429);
+    expect(Number(limited.headers["retry-after"])).toBeGreaterThan(0);
+    expect((await app.inject({ url: "/api/auth/session", headers })).statusCode).toBe(200);
+    const logout = await app.inject({ method: "POST", url: "/api/auth/logout", headers });
+    expect(logout.statusCode).toBe(204);
+  });
+
+  it("limits YouTube sign-in requests without consuming a pending return during cooldown", async () => {
+    const database = openTestDatabase(":memory:");
+    const auth = createTestAuth(database, {
+      rateLimits: { requestsPerIp: { attempts: 2, windowMs: 60_000 } },
+    });
+    const { app, close } = await createTestApp(database, auth, {
+      youtubeOrigin: "http://localhost",
+    });
+    afterTest(close);
+    const headers = { cookie: await registerReader(app) };
+    const connect = () => app.inject({ method: "POST", url: "/api/youtube/connect", headers });
+    const start = await connect();
+    expect(start.statusCode).toBe(200);
+    const state = new URL(start.json().url).searchParams.get("state");
+    const url = `/api/youtube/callback?state=${state}&error=access_denied`;
+    const callback = await app.inject({ url, headers });
+    expect(callback.statusCode).toBe(429);
+    expect(Number(callback.headers["retry-after"])).toBeGreaterThan(0);
+    expect((await connect()).statusCode).toBe(429);
+    const retry = await app.inject({ url, headers, remoteAddress: "192.0.2.3" });
+    expect(retry.headers.location).toBe("/settings/feeds?youtube=cancelled");
+  });
+
+  it("retains earlier failures at a shared address after a successful login", async () => {
+    const { app } = await authApp(undefined, {
+      rateLimits: { loginPerIp: { attempts: 2, windowMs: 60_000 } },
+    });
+    await registerReader(app);
+    const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    const login = async (username: string, password: string) => {
+      const response = await fetch(`${origin}/api/auth/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      await response.body?.cancel();
+      return response.status;
+    };
+    expect(await login("neighbor", "wrong-password")).toBe(401);
+    expect(await login("reader", "reader-password")).toBe(200);
+    expect(await login("neighbor", "wrong-password")).toBe(401);
+    expect(await login("neighbor", "wrong-password")).toBe(429);
   });
 
   it("returns an accurate retry window when a login cooldown is active", async () => {
@@ -264,17 +326,15 @@ describe("hosted account authentication", () => {
       .prepare("UPDATE sessions SET recent_auth_at = ?")
       .run("2000-01-01T00:00:00.000Z");
 
-    const blocked = await app.inject({
-      method: "POST",
-      url: "/api/auth/passkeys/options",
-      headers: { cookie },
-    });
-    expect(blocked.statusCode).toBe(428);
-    expect(blocked.json()).toMatchObject({
-      code: "RECENT_AUTH_REQUIRED",
-      operationId: expect.any(String),
-    });
-    const operationId = blocked.json<{ operationId: string }>().operationId;
+    const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+    const reader = webReader(origin, cookie);
+    const blocked = await reader.registerPasskey().catch((error: unknown) => error);
+    if (!(blocked instanceof ApiError))
+      throw new Error("Passkey enrollment did not require a fresh sign-in");
+    expect(blocked.status).toBe(428);
+    expect(blocked.code).toBe("RECENT_AUTH_REQUIRED");
+    const { operationId } = blocked;
+    assert(operationId, "The password check needs the operation that requested it");
     const blockedAiCredential = await app.inject({
       method: "PUT",
       url: "/api/ai/providers/openai/key",
@@ -284,35 +344,17 @@ describe("hosted account authentication", () => {
     expect(blockedAiCredential.statusCode).toBe(428);
     expect(blockedAiCredential.json()).toMatchObject({ code: "RECENT_AUTH_REQUIRED" });
 
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/auth/step-up/password",
-          headers: { cookie },
-          payload: { operationId, password: "wrong-password" },
-        })
-      ).statusCode,
-    ).toBe(401);
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/auth/step-up/password",
-          headers: { cookie },
-          payload: { operationId, password: "reader-password" },
-        })
-      ).statusCode,
-    ).toBe(204);
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/api/auth/passkeys/options",
-          headers: { cookie },
-        })
-      ).statusCode,
-    ).toBe(200);
+    await expect(reader.stepUpPassword(operationId, "wrong-password")).rejects.toMatchObject({
+      status: 401,
+    });
+    await reader.stepUpPassword(operationId, "reader-password");
+    const enrollment = await app.inject({
+      method: "POST",
+      url: "/api/auth/passkeys/options",
+      headers: { cookie },
+    });
+    expect(enrollment.statusCode).toBe(200);
+    expect(enrollment.json().options.user.name).toBe("reader");
   });
 
   it("requires recent authentication for encoded password-change URLs", async () => {
@@ -834,7 +876,3 @@ describe("hosted account authentication", () => {
     },
   );
 });
-
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";

@@ -1,34 +1,28 @@
 import { chromium, type Page } from "playwright-core";
-import { afterEach, describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
+import { describe, expect, it } from "vitest";
 import { createTestApp } from "../helpers/app.js";
 import { createPasskey, enableVirtualPasskeys } from "../helpers/passkeys.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+import { afterTest } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
+import { limitStorage, openTestDatabase } from "../helpers/storage.js";
 
 async function signup(registrationMode: "open" | "invite") {
-  const database = new AppDatabase(":memory:");
-  cleanups.push(() => database.close());
-  const auth = new AuthService(database.auth, 20, {
+  const database = openTestDatabase(":memory:");
+  const auth = createTestAuth(database, {
     registrationMode,
     maxAccounts: registrationMode === "invite" ? 2 : 1,
   });
   let inviteCode: string | undefined;
   if (registrationMode === "invite") {
-    const owner = await new AuthService(database.auth).register("owner", "reader-password");
+    const owner = await createTestAuth(database).register("owner", "reader-password");
     if (!owner) throw new Error("Owner setup failed");
-    inviteCode = auth.createInvitation(owner.user.id).code;
+    inviteCode = auth.invitations.create(owner.user.id).code;
   }
   const { app, close } = await createTestApp(database, auth);
-  cleanups.push(close);
+  afterTest(close);
   const origin = await app.listen({ host: "127.0.0.1", port: 0 });
   const browser = await chromium.launch({ headless: true });
-  cleanups.push(() => browser.close());
+  afterTest(() => browser.close());
   const page = await browser.newPage({ baseURL: origin.replace("127.0.0.1", "localhost") });
   const addAuthenticator = await enableVirtualPasskeys(page);
   await page.goto("/health");
@@ -94,6 +88,19 @@ describe("passkey authentication", () => {
     await logout();
     expect((await login()).status()).toBe(401);
     expect((await session()).status()).toBe(401);
+  });
+
+  it("reports full storage during passkey sign-in and accepts the same passkey once space is available", async () => {
+    const { page, database } = await signup("open");
+    const freeSpace = limitStorage(database.connection);
+    const signIn = async () => (await authenticate(page))();
+    let result = await signIn();
+    while (result.ok()) result = await signIn();
+    expect(result.status()).toBe(507);
+    expect(await result.json()).toMatchObject({ code: "quota_exceeded" });
+
+    freeSpace();
+    expect((await signIn()).status()).toBe(200);
   });
 
   it("requires a fresh passkey check to add another device and protects an invited reader's last way in", async () => {

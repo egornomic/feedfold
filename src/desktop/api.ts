@@ -1,0 +1,164 @@
+import { applicationError } from "../server/application-error.js";
+import { ApplicationApiError, requireResource } from "../server/errors.js";
+import {
+    bootstrap,
+    byId,
+    libraryOperations,
+    type Operations,
+} from "../server/library.js";
+import type { ApplicationServices } from "../server/runtime/application-runtime.js";
+import { resourceId as id, inputs } from "../shared/api/inputs.js";
+import type {
+    ApiOperation,
+    ApiOutput,
+    ApiRequest,
+} from "../shared/api/operations.js";
+import { DESKTOP_USER, type DesktopResponse } from "../shared/desktop.js";
+import {
+    localAccount,
+    localAccountOperations,
+} from "../shared/local-account.js";
+
+function macOsAuthentication(): never {
+    throw new ApplicationApiError(
+        400,
+        "Account authentication is managed by macOS.",
+    );
+}
+
+const LOCAL_USER_ID = 1;
+/** Only the operation is known until a transport's payload has been validated. */
+interface UntrustedApiRequest {
+    operation: ApiOperation;
+    payload?: unknown;
+}
+
+const xMediaId = byId.extend({ postId: inputs.xPostId });
+const summary = inputs.summarizeArticle.extend({ id });
+const translation = inputs.translateArticle.extend({ id });
+export function desktopError(error: unknown): DesktopResponse<never> {
+    const known = applicationError(error);
+    if (known) {
+        return { ok: false, error: known };
+    }
+    console.error("feedfold desktop request failed");
+    return {
+        ok: false,
+        error: {
+            message: "feedfold could not complete the request. Try again.",
+            status: 500,
+            code: null,
+        },
+    };
+}
+
+export class DesktopApi {
+    readonly #handlers: Operations;
+
+    constructor(private readonly services: ApplicationServices) {
+        const ai = services.aiService;
+        this.#handlers = {
+            ...libraryOperations(services),
+            ...localAccountOperations(
+                localAccount(DESKTOP_USER),
+                macOsAuthentication,
+            ),
+            bootstrap: ({ userId }) => bootstrap(services, userId),
+            telegramArticleMedia: async ({ userId }, payload) => {
+                const body = byId.parse(payload);
+                const items = await services.mediaService.telegramItems(
+                    userId,
+                    body.id,
+                );
+                return { items };
+            },
+            xArticleMedia: ({ userId }, payload) => {
+                const { id, postId } = xMediaId.parse(payload);
+                return services.mediaService.xMedia(userId, id, postId);
+            },
+
+            summarizeArticle: async ({ userId }, payload) => {
+                const { id, promptId, regenerate } = summary.parse(payload);
+                return requireResource(
+                    await ai.summarizeArticle(userId, id, promptId, regenerate),
+                    "Article",
+                );
+            },
+            translateArticle: async ({ userId }, payload) => {
+                const { id, sourceKind } = translation.parse(payload);
+                return requireResource(
+                    await ai.translateArticle(userId, id, sourceKind),
+                    "Article",
+                );
+            },
+            updateAiModel: ({ userId }, payload) => {
+                const { provider, model } = inputs.updateAiModel.parse(payload);
+                return ai.models.setModel(userId, provider, model);
+            },
+            saveAiProviderKey: ({ userId }, payload) => {
+                const { provider, apiKey } =
+                    inputs.saveAiProviderKey.parse(payload);
+                return ai.models.setApiKey(userId, provider, apiKey);
+            },
+            deleteAiProviderKey: ({ userId }, payload) =>
+                ai.models.deleteApiKey(
+                    userId,
+                    inputs.aiProvider.parse(payload).provider,
+                ),
+        };
+    }
+
+    onDataChanged(listener: () => void) {
+        return this.services.database.readers.subscribe(
+            LOCAL_USER_ID,
+            listener,
+        );
+    }
+
+    invoke<K extends ApiOperation>(
+        request: ApiRequest<K>,
+    ): Promise<DesktopResponse<ApiOutput<K>>>;
+    invoke(request: unknown): Promise<DesktopResponse>;
+    async invoke(request: unknown): Promise<DesktopResponse> {
+        if (!this.validRequest(request)) {
+            return desktopError(
+                new ApplicationApiError(400, "The desktop request is invalid."),
+            );
+        }
+        try {
+            const { database } = this.services;
+            database.activity.record(LOCAL_USER_ID);
+            const value = await this.#handlers[request.operation](
+                {
+                    userId: LOCAL_USER_ID,
+                    changed: () => database.readers.publish(LOCAL_USER_ID),
+                },
+                request.payload,
+            );
+            return { ok: true, value };
+        } catch (error) {
+            return desktopError(error);
+        }
+    }
+
+    private validRequest(value: unknown): value is UntrustedApiRequest {
+        return (
+            typeof value === "object" &&
+            value !== null &&
+            "operation" in value &&
+            typeof value.operation === "string" &&
+            Object.hasOwn(this.#handlers, value.operation)
+        );
+    }
+
+    snapshot(id: string): string {
+        return this.services.webFeedService.snapshot(LOCAL_USER_ID, id);
+    }
+
+    telegramPreviewUrl(articleId: number): Promise<string> {
+        return this.services.mediaService.telegramPreviewUrl(
+            LOCAL_USER_ID,
+            articleId,
+        );
+    }
+}

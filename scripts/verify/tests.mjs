@@ -1,4 +1,10 @@
-import { cpSync, existsSync, readFileSync, symlinkSync } from "node:fs";
+import {
+    cpSync,
+    existsSync,
+    readdirSync,
+    readFileSync,
+    symlinkSync,
+} from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { run } from "../run-command.mjs";
 import { changedLines, exportTree } from "./source.mjs";
@@ -15,6 +21,102 @@ export const critical = [
     "tests/client/reader-state.test.ts",
     "tests/shared/x.test.ts",
 ];
+
+const testFile = /\.test\.tsx?$/;
+
+// These tests run a script, start a worker or build a separate browser bundle.
+// Vitest sees the test, but cannot follow the import across that boundary.
+const externalInputs = {
+    "tests/demo/seed.test.ts": /^\.codex\/scripts\/seed-database\.ts$/,
+    "tests/server/manage-accounts.test.ts":
+        /^src\/server\/manage-accounts\.ts$/,
+    "tests/server/concurrent-workers.test.ts":
+        /^tests\/helpers\/(commit-edit|move-feed|publish-report)\.ts$/,
+    "tests/client/browser-ai-keys.test.ts": /^src\/client\/api\//,
+};
+
+// Vitest cannot follow imports through a separate Vite server and browser.
+// Each flow names the application paths that affect it. Run new flows on
+// application changes until their scope is known.
+const requests =
+    /client\/api\/(api[.-]|browser-|http-request)|shared\/api\/operations/;
+const account = [requests, /auth|session|account-(api|routes|actions)/];
+const library = /library\/(queries|cache|use-library)|server\/queries\//;
+const ordering =
+    /queue-refresh|ordering-options|reading\/ordering|reading-options/;
+const navigation = [
+    library,
+    ordering,
+    /navigation|shortcuts|sidebar|app-shell|reader-state|article-(queue|detail|search)|library-dialog|feed-actions|ui\/dialog|reader-toolbar|library\/(folders|edits)/,
+];
+const filters = [library, /content-filter|rules|rule-matching/];
+const ai = [requests, /\/ai[/.-]|prompt|settings\/(account|settings)/];
+
+const browserFlows = {
+    "reader-state": [
+        library,
+        /reader|shared\/reading|client\/(api|app|library|session)|server\/features\/articles/,
+    ],
+    "reader-content": [
+        /reader\/article\/|article-detail|reader\.css|overlays\.css|shared\/x\.ts|server\/content\//,
+    ],
+    "article-controls": [
+        /article-(images|html|media|body|document|preload|enrichment)|footnotes|image-lightbox|code-block|post-media|telegram|server\/content\/|platform\/clipboard|reader\/interaction\//,
+    ],
+    "reader-appearance": [
+        /preferences|appearance|browser-storage|(?:reader|ui|app)\/.*\.css|client\/styles\//,
+    ],
+    "reader-virtualization": [/reader\/views\/|reading-position|article-queue/],
+    "reader-download": [
+        /extraction|article-(content|detail|enrichment|action-bar|body)|shortcuts/,
+    ],
+    "reader-sync": [
+        ...filters,
+        /sync|delivery|reader-events|refresh|ingestion|library\/(article-state|article-edits)/,
+    ],
+    "reader-motion": [
+        /gesture|motion|transition|swipe|(?:navigation|reader)\/.*\.css/,
+    ],
+    "reader-navigation": navigation,
+    "library-navigation": navigation,
+    "keyboard-shortcuts": [
+        /shortcut|navigation\/jump|preferences|settings\/(reading|appearance)|reader-toolbar|article-(action-bar|group)|service-policy/,
+    ],
+    "sign-in": [...account, /landing|onboarding|feeds/],
+    onboarding: [...account, /onboarding|rules|youtube|use-library|opml/],
+    invitations: [
+        ...account,
+        /invitation|settings\/(account|settings)|library\/settings/,
+    ],
+    "account-session": [
+        ...account,
+        /onboarding|browser-storage|reader-events|sidebar|ai-vault|library\/settings|settings\/(account|security|passkeys)/,
+    ],
+    settings: [
+        /settings|library-dialog|(?:menus|dialog|pages|segmented-control)\.css/,
+    ],
+    "feed-drag": [
+        /feeds|folders|feed-drag|dropdown|(?:menus|overlays)\.css|sidebar/,
+    ],
+    "add-feed": [/feeds|onboarding|feed-(options|preview|identity)/],
+    "web-feed-repair": [/feeds|onboarding|web-feed|feed-status/],
+    "feed-settings": [
+        ordering,
+        /feeds|feed-(settings|status|options)|shared\/x\.ts/,
+    ],
+    opml: [requests, /opml|settings\/feeds|feeds\/feeds/],
+    "youtube-settings": [/youtube/],
+    "content-filters": filters,
+    "rule-editor": filters,
+    "reader-ai-actions": [
+        ...ai,
+        /article-(ai|enrichment|action-bar)|use-(summaries|translations|article-panels)/,
+    ],
+    "ai-prompts": [...ai, /library\/settings/],
+    "pwa-update": [
+        /client\/(worker|platform\/updates|app\/(entry|application-boundary))|static-files|vite\.config/,
+    ],
+};
 
 export async function fastTests(source, directory) {
     const list = join(directory, "affected.json");
@@ -36,10 +138,14 @@ export async function fastTests(source, directory) {
     // the import graph tells us which real browser flows use the helper.
     const helperChanged = source.changed.some(
         (file) =>
-            /^tests\/(browser|helpers)\//.test(file) &&
-            !file.endsWith(".test.ts"),
+            /^tests\/(browser|helpers)\//.test(file) && !testFile.test(file),
     );
     const files = new Set(global ? critical : []);
+    for (const [file, input] of Object.entries(externalInputs)) {
+        if (source.changed.some((path) => input.test(path))) {
+            files.add(file);
+        }
+    }
     for (const test of read(list)) {
         const file = relative(process.cwd(), test.file);
         if (
@@ -49,49 +155,18 @@ export async function fastTests(source, directory) {
             files.add(file);
         }
     }
-    // Vitest cannot trace imports across the Vite server and browser boundary.
-    const areas = [
-        [
-            /reader|client\/(api|app)|server\/features\/articles/,
-            ["reader-state"],
-        ],
-        [
-            /reader\/article\/|reader\.css|overlays\.css|shared\/x\.ts/,
-            ["reader-content"],
-        ],
-        [
-            /reader-preferences|reader\.css|client\/styles\//,
-            ["reader-appearance"],
-        ],
-        [
-            /reader\/views\/|reading-position|article-queue/,
-            ["reader-virtualization"],
-        ],
-        [/sync|delivery|reader-events|refresh/, ["reader-sync"]],
-        [/gesture|motion|transition|swipe/, ["reader-motion"]],
-        [/auth|session|onboarding/, ["sign-in"]],
-        [/navigation|sidebar/, ["reader-navigation"]],
-        [/settings|management/, ["settings"]],
-        [
-            /feeds|folders|feed-drag|dropdown|overlays\.css/,
-            ["feed-drag-sidebar", "feed-drag-folders"],
-        ],
-        [/web-feed/, ["web-feed-repair"]],
-        [/youtube/, ["youtube-settings"]],
-        [/content-filter|rules/, ["content-filters"]],
-        [/\/ai[/-]/, ["reader-ai-actions"]],
-        [/worker|static-files|vite\.config/, ["pwa-update"]],
-    ];
     const inputs = source.changed.filter(
-        (file) =>
-            file.startsWith("src/") ||
-            file === "vite.config.ts" ||
-            file.endsWith("-scenarios.ts"),
+        (file) => file.startsWith("src/") || file === "vite.config.ts",
     );
-    for (const [pattern, suites] of areas) {
-        if (inputs.some((file) => pattern.test(file))) {
-            for (const name of suites) {
-                files.add(`tests/browser/${name}.test.ts`);
+    if (inputs.length) {
+        const changed = (pattern) =>
+            inputs.some((input) => pattern.test(input));
+        for (const file of readdirSync("tests/browser").filter((name) =>
+            testFile.test(name),
+        )) {
+            const patterns = browserFlows[file.replace(testFile, "")];
+            if (!patterns || patterns.some(changed)) {
+                files.add(`tests/browser/${file}`);
             }
         }
     }
@@ -102,7 +177,7 @@ export async function regressionTests(source, files, pattern, directory) {
     const selected = files.length
         ? files
         : source.changed.filter(
-              (file) => file.endsWith(".test.ts") && existsSync(file),
+              (file) => testFile.test(file) && existsSync(file),
           );
     if (!selected.length) {
         throw new Error(
@@ -120,17 +195,30 @@ export async function regressionTests(source, files, pattern, directory) {
         vitest,
         "list",
         ...selected,
+        // Collect the cases Vitest actually runs. Static parsing can mistake
+        // helper calls for tests and misplace parameterized cases.
+        "--no-staticParse",
         "--includeTaskLocation",
         `--json=${list}`,
     ]);
+    // Reindenting a block can make Git pair repeated lines from different tests.
+    // Match the surrounding code before locating new test declarations.
     const added = new Map(
-        selected.map((file) => [file, changedLines(source, file)]),
+        selected.map((file) => [
+            file,
+            changedLines(source, file, { ignoreSpaceChange: true }),
+        ]),
     );
     const locations = new Set();
     for (const test of read(list)) {
         const file = relative(process.cwd(), test.file);
         if (added.get(file)?.has(test.location?.line)) {
-            locations.add(`${file}:${test.location.line}`);
+            // Vitest lists TSX source lines, but Chromium runs the transformed component.
+            locations.add(
+                file.endsWith(".browser.test.tsx")
+                    ? file
+                    : `${file}:${test.location.line}`,
+            );
         }
     }
     // A fix can also strengthen an existing expectation without adding a test.
@@ -219,9 +307,10 @@ export async function runTests({
                 test.failureMessages.every(
                     (message) =>
                         message.startsWith("AssertionError:") ||
-                        // Vitest wraps mismatches from expect.poll in a plain Error.
+                        // Vitest wraps poll and rejects mismatches in a plain Error.
                         (message.startsWith("Error: expected ") &&
-                            message.includes("__VITEST_POLL_CHAIN__")),
+                            (message.includes("__VITEST_POLL_CHAIN__") ||
+                                message.includes("__VITEST_REJECTS__"))),
                 );
         }
         if (!failed && suite.status === "failed") {

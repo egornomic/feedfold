@@ -1,48 +1,32 @@
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
-import {
-  anchor,
-  backlog,
-  bottom,
-  database,
-  desktop,
-  desktopAppPath,
-  open,
-  origin,
-  other,
-  readerApi,
-  settle,
-  surface,
-} from "./reader-browser-fixture.js";
+import { anchor, bottom, getReader, settle, surface } from "./reader-browser-fixture.js";
 
-describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a populated database`, () => {
+describe("Long article lists", () => {
   it("keeps grouped stories unread when scrolling even with automatic reading enabled", async () => {
+    const { database, expect, open, origin } = getReader();
     const sample = seedReaderBacklog(database, "Scroll past the feed name", 3);
     const page = await open("magazine");
-    try {
-      await page.goto(`${origin}feeds/${sample.feed.id}/all`);
-      await page.getByRole("button", { name: "Grouped view", exact: true }).click();
-      const first = page.locator(".mode-grouped .virtual-article-row").first();
-      const headline = await first.locator(".article-list-item").boundingBox();
-      const list = await surface(page).boundingBox();
-      if (!headline || !list) throw new Error("Missing grouped article");
-      const id = Number(await first.getAttribute("data-article-id"));
-      const read = () => database.articles.getArticle(1, id)?.isRead;
-      await page.mouse.move(list.x + list.width / 2, list.y + 200);
-      await page.mouse.wheel(0, headline.y - list.y);
-      await page.waitForTimeout(400);
-      expect(read()).toBe(false);
-      await page.mouse.wheel(0, headline.height + 5);
-      await expect
-        .poll(() => surface(page).evaluate((element) => element.scrollTop))
-        .toBeGreaterThan(headline.y + headline.height - list.y);
-      await page.waitForTimeout(400);
-      expect(read()).toBe(false);
-      await first.locator(".list-read-button").click();
-      await expect.poll(read).toBe(true);
-    } finally {
-      await page.close();
-    }
+    await page.goto(`${origin}feeds/${sample.feed.id}/all`);
+    await page.getByRole("button", { name: "Grouped view", exact: true }).click();
+    const first = page.locator(".mode-grouped .virtual-article-row").first();
+    const headline = await first.locator(".article-list-item").boundingBox();
+    const list = await surface(page).boundingBox();
+    if (!headline || !list) throw new Error("Missing grouped article");
+    const id = Number(await first.getAttribute("data-article-id"));
+    const read = () => database.articles.getArticle(1, id)?.isRead;
+    await page.mouse.move(list.x + list.width / 2, list.y + 200);
+    await page.mouse.wheel(0, headline.y - list.y);
+    await page.waitForTimeout(400);
+    expect(read()).toBe(false);
+    await page.mouse.wheel(0, headline.height + 5);
+    await expect
+      .poll(() => surface(page).evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(headline.y + headline.height - list.y);
+    await page.waitForTimeout(400);
+    expect(read()).toBe(false);
+    await first.locator(".list-read-button").click();
+    await expect.poll(read).toBe(true);
   });
 
   describe("Magazine", () => {
@@ -53,6 +37,7 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
     ])(
       "scrolls past the last of $count posts with automatic reading set to $markReadOnScroll",
       async ({ count, markReadOnScroll }) => {
+        const { database, expect, open, origin, readerApi } = getReader();
         const sample = seedReaderBacklog(
           database,
           `Short queue magazine ${count} ${markReadOnScroll}`,
@@ -67,266 +52,232 @@ describe(`${desktopAppPath ? "desktop" : "browser"} virtual reading with a popul
           expect(response.status()).toBe(200);
           return (await response.json()).articles.length;
         };
-        try {
-          await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
-          await page
-            .locator('.reading-workspace[aria-busy="false"] .virtual-article-row')
-            .first()
-            .waitFor();
-          await settle(page);
+        await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
+        await page
+          .locator('.reading-workspace[aria-busy="false"] .virtual-article-row')
+          .first()
+          .waitFor();
+        await settle(page);
+        expect(await unreadCount()).toBe(count);
+        if (count === 1) {
+          for (const view of ["Grouped view", "Magazine view"]) {
+            await page.getByRole("button", { name: view, exact: true }).click();
+            await page.getByRole("button", { name: view, pressed: true }).waitFor();
+          }
+          const readButton = page.locator(".list-read-button");
+          await readButton.click();
+          await expect.poll(unreadCount).toBe(0);
+          await readButton.click();
+          await expect.poll(unreadCount).toBe(1);
+        } else {
+          // Reaching the end without user input must not mark posts as read.
+          await bottom(page);
+          await page.waitForTimeout(400);
           expect(await unreadCount()).toBe(count);
-          if (count === 1) {
-            for (const view of ["Grouped view", "Magazine view"]) {
-              await page.getByRole("button", { name: view, exact: true }).click();
-              await page.getByRole("button", { name: view, pressed: true }).waitFor();
-            }
-            const readButton = page.locator(".list-read-button");
-            await readButton.click();
-            await expect.poll(unreadCount).toBe(0);
-            await readButton.click();
-            await expect.poll(unreadCount).toBe(1);
-          } else {
-            // Reaching the end without user input must not mark posts as read.
-            await bottom(page);
-            await page.waitForTimeout(400);
-            expect(await unreadCount()).toBe(count);
-            await surface(page).evaluate((element) => {
-              element.scrollTop = 0;
-            });
-          }
+          await surface(page).evaluate((element) => {
+            element.scrollTop = 0;
+          });
+        }
+        await settle(page);
+        const box = await surface(page).boundingBox();
+        if (!box) throw new Error("No scrolling surface");
+        const lastBottom = await page
+          .locator(".virtual-article-row")
+          .last()
+          .evaluate(
+            (element) =>
+              element.getBoundingClientRect().bottom -
+              (element.closest("[data-virtuoso-scroller]")?.getBoundingClientRect().top ?? 0),
+          );
+        await page.mouse.move(box.x + box.width / 2, box.y + 100);
+        await page.mouse.wheel(0, lastBottom - 2);
+        await settle(page);
+        for (let step = 0; step < 4; step++) {
+          await page.mouse.wheel(0, 1);
           await settle(page);
-          const box = await surface(page).boundingBox();
-          if (!box) throw new Error("No scrolling surface");
-          const lastBottom = await page
-            .locator(".virtual-article-row")
-            .last()
-            .evaluate(
-              (element) =>
-                element.getBoundingClientRect().bottom -
-                (element.closest("[data-virtuoso-scroller]")?.getBoundingClientRect().top ?? 0),
-            );
-          await page.mouse.move(box.x + box.width / 2, box.y + 100);
-          await page.mouse.wheel(0, lastBottom - 2);
-          await settle(page);
-          for (let step = 0; step < 4; step++) {
-            await page.mouse.wheel(0, 1);
-            await settle(page);
-          }
-          await expect
-            .poll(() => surface(page).evaluate((element) => element.scrollTop))
-            .toBeGreaterThanOrEqual(lastBottom);
-          if (markReadOnScroll) await expect.poll(unreadCount).toBe(0);
-          else {
-            await page.waitForTimeout(400);
-            expect(await unreadCount()).toBe(count);
-          }
-        } finally {
-          await page.close();
-          database.settings.updateSettings(1, { markReadOnScroll: true });
+        }
+        await expect
+          .poll(() => surface(page).evaluate((element) => element.scrollTop))
+          .toBeGreaterThanOrEqual(lastBottom);
+        if (markReadOnScroll) await expect.poll(unreadCount).toBe(0);
+        else {
+          await page.waitForTimeout(400);
+          expect(await unreadCount()).toBe(count);
         }
       },
     );
 
     it(`loads pages with bounded DOM, retries failure, and searches unmounted article bodies`, async () => {
+      const { expect, open } = getReader();
       const page = await open("magazine");
-      try {
-        expect(await page.locator(".virtual-article-row").count()).toBeLessThan(25);
-        const scrolling = await surface(page).evaluate(async (element) => {
-          const frames: Array<{ elapsed: number; rows: number; visible: boolean }> = [];
-          let detachedFrames = 0;
-          let previous = performance.now();
-          for (let index = 0; index < 60; index++) {
-            await new Promise(requestAnimationFrame);
-            const now = performance.now();
-            if (!element.isConnected) detachedFrames++;
-            const viewport = element.getBoundingClientRect();
-            const rows = [...element.querySelectorAll(".virtual-article-row")];
-            frames.push({
-              elapsed: now - previous,
-              rows: rows.length,
-              visible: rows.some((row) => {
-                const bounds = row.getBoundingClientRect();
-                return bounds.bottom > viewport.top && bounds.top < viewport.bottom;
-              }),
-            });
-            element.scrollTop += 80;
-            previous = now;
-          }
-          element.scrollTop = 0;
-          return {
-            detachedFrames,
-            blankFrames: frames.filter((frame) => !frame.visible).length,
-            maxRows: Math.max(...frames.map((frame) => frame.rows)),
-            p95Milliseconds: frames.map((frame) => frame.elapsed).sort((a, b) => a - b)[56],
-          };
-        });
-        expect(scrolling).toMatchObject({ blankFrames: 0, detachedFrames: 0 });
-        expect(scrolling.maxRows).toBeLessThan(25);
-        if (process.env.FEEDFOLD_READER_METRICS) console.info(scrolling);
-        if (desktop) {
-          const window = await desktop.browserWindow(page);
-          await window.evaluate(({ webContents }) => {
-            webContents.ipc.handleOnce("feedfold:invoke", () => ({
-              ok: false,
-              error: { status: 400, message: "Invalid article cursor", code: null },
-            }));
+      expect(await page.locator(".virtual-article-row").count()).toBeLessThan(25);
+      const scrolling = await surface(page).evaluate(async (element) => {
+        const frames: Array<{ elapsed: number; rows: number; visible: boolean }> = [];
+        let detachedFrames = 0;
+        let previous = performance.now();
+        for (let index = 0; index < 60; index++) {
+          await new Promise(requestAnimationFrame);
+          const now = performance.now();
+          if (!element.isConnected) detachedFrames++;
+          const viewport = element.getBoundingClientRect();
+          const rows = [...element.querySelectorAll(".virtual-article-row")];
+          frames.push({
+            elapsed: now - previous,
+            rows: rows.length,
+            visible: rows.some((row) => {
+              const bounds = row.getBoundingClientRect();
+              return bounds.bottom > viewport.top && bounds.top < viewport.bottom;
+            }),
           });
-        } else {
-          await page.route(
-            /\/api\/articles\?.*cursor=/,
-            async (route) => {
-              const url = new URL(route.request().url());
-              url.searchParams.set("cursor", "invalid-test-cursor");
-              await route.continue({ url: url.href });
-            },
-            { times: 1 },
-          );
+          element.scrollTop += 80;
+          previous = now;
         }
-        await bottom(page);
-        await page.getByRole("button", { name: "Try loading more articles again" }).click();
-        await page
-          .getByRole("button", { name: "Open Virtualization backlog 0100", exact: true })
-          .waitFor();
-        expect(await page.locator(".virtual-article-row").count()).toBeLessThan(25);
-        await page.keyboard.press("ControlOrMeta+f");
-        await page.getByRole("searchbox", { name: "Search articles" }).fill("bodyneedle1199");
-        await page.getByRole("searchbox", { name: "Search articles" }).press("Enter");
-        await page
-          .locator(".article-list-title")
-          .filter({ hasText: "Virtualization backlog 1199" })
-          .waitFor();
-        expect(await page.locator(".virtual-article-row").count()).toBe(1);
-      } finally {
-        await page.close();
-      }
+        element.scrollTop = 0;
+        return {
+          detachedFrames,
+          blankFrames: frames.filter((frame) => !frame.visible).length,
+          maxRows: Math.max(...frames.map((frame) => frame.rows)),
+          p95Milliseconds: frames.map((frame) => frame.elapsed).sort((a, b) => a - b)[56],
+        };
+      });
+      expect(scrolling).toMatchObject({ blankFrames: 0, detachedFrames: 0 });
+      expect(scrolling.maxRows).toBeLessThan(25);
+      if (process.env.FEEDFOLD_READER_METRICS) console.info(scrolling);
+      await page.route(
+        /\/api\/articles\?.*cursor=/,
+        async (route) => {
+          const url = new URL(route.request().url());
+          url.searchParams.set("cursor", "invalid-test-cursor");
+          await route.continue({ url: url.href });
+        },
+        { times: 1 },
+      );
+      await bottom(page);
+      await page.getByRole("button", { name: "Try loading more articles again" }).click();
+      await page
+        .getByRole("button", { name: "Open Virtualization backlog 0100", exact: true })
+        .waitFor();
+      expect(await page.locator(".virtual-article-row").count()).toBeLessThan(25);
+      await page.keyboard.press("ControlOrMeta+f");
+      await page.getByRole("searchbox", { name: "Search articles" }).fill("bodyneedle1199");
+      await page.getByRole("searchbox", { name: "Search articles" }).press("Enter");
+      await page
+        .locator(".article-list-title")
+        .filter({ hasText: "Virtualization backlog 1199" })
+        .waitFor();
+      expect(await page.locator(".virtual-article-row").count()).toBe(1);
     }, 20_000);
 
     it(`starts at the top without a selection after visiting another feed`, async () => {
+      const { backlog, expect, open, other } = getReader();
       const page = await open("magazine");
-      try {
-        await surface(page).evaluate((element) => {
-          element.scrollTop = 3500;
-        });
-        await settle(page);
-        expect(await surface(page).evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-        await page
-          .getByRole("button", { name: new RegExp(`Feed health: Paused ${other.feed.title}`) })
-          .click();
-        await page.getByRole("heading", { name: other.feed.title, exact: true }).waitFor();
-        expect(await page.locator(".virtual-article-row .is-active").count()).toBe(0);
-        expect(await surface(page).evaluate((element) => element.scrollTop)).toBe(0);
-        await page.goBack();
-        await page.getByRole("heading", { name: backlog.feed.title, exact: true }).waitFor();
-        await settle(page);
-        expect(await page.locator(".virtual-article-row .is-active").count()).toBe(0);
-        expect(await surface(page).evaluate((element) => element.scrollTop)).toBe(0);
-      } finally {
-        await page.close();
-      }
+      await surface(page).evaluate((element) => {
+        element.scrollTop = 3500;
+      });
+      await settle(page);
+      expect(await surface(page).evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+      await page
+        .getByRole("button", { name: new RegExp(`Feed health: Paused ${other.feed.title}`) })
+        .click();
+      await page.getByRole("heading", { name: other.feed.title, exact: true }).waitFor();
+      expect(await page.locator(".virtual-article-row .is-active").count()).toBe(0);
+      expect(await surface(page).evaluate((element) => element.scrollTop)).toBe(0);
+      await page.goBack();
+      await page.getByRole("heading", { name: backlog.feed.title, exact: true }).waitFor();
+      await settle(page);
+      expect(await page.locator(".virtual-article-row .is-active").count()).toBe(0);
+      expect(await surface(page).evaluate((element) => element.scrollTop)).toBe(0);
     });
 
     it.each([true, false])(
       "marks only visible articles after a large wheel scroll (restore position first: %s)",
       async (restore) => {
+        const { backlog, database, expect, open } = getReader();
         database.connection
           .prepare(
             "UPDATE library_articles SET is_read = 0 WHERE user_id=1 AND article_id IN (SELECT article_id FROM feed_articles WHERE feed_id = ?)",
           )
           .run(backlog.feed.id);
         const page = await open("magazine");
-        try {
-          const first = Number(
-            await page.locator(".virtual-article-row").first().getAttribute("data-article-id"),
-          );
-          if (restore) {
-            await surface(page).evaluate((element) => {
-              element.scrollTop = 4000;
-            });
-            await settle(page);
-            expect(database.articles.getArticle(1, first)?.isRead).toBe(false);
-            await surface(page).evaluate((element) => {
-              element.scrollTop = 0;
-            });
-          }
+        const first = Number(
+          await page.locator(".virtual-article-row").first().getAttribute("data-article-id"),
+        );
+        if (restore) {
+          await surface(page).evaluate((element) => {
+            element.scrollTop = 4000;
+          });
           await settle(page);
-          const box = await surface(page).boundingBox();
-          if (!box) throw new Error("No scrolling surface");
-          const skipped = Number(
-            await page.locator(".virtual-article-row").last().getAttribute("data-article-id"),
-          );
-          await page.mouse.move(box.x + box.width / 2, box.y + 200);
-          await page.mouse.wheel(0, 4000);
-          await settle(page);
-          await expect.poll(() => database.articles.getArticle(1, first)?.isRead).toBe(true);
-          expect(database.articles.getArticle(1, skipped)?.isRead).toBe(false);
-        } finally {
-          await page.close();
+          expect(database.articles.getArticle(1, first)?.isRead).toBe(false);
+          await surface(page).evaluate((element) => {
+            element.scrollTop = 0;
+          });
         }
+        await settle(page);
+        const box = await surface(page).boundingBox();
+        if (!box) throw new Error("No scrolling surface");
+        const skipped = Number(
+          await page.locator(".virtual-article-row").last().getAttribute("data-article-id"),
+        );
+        await page.mouse.move(box.x + box.width / 2, box.y + 200);
+        await page.mouse.wheel(0, 4000);
+        await settle(page);
+        await expect.poll(() => database.articles.getArticle(1, first)?.isRead).toBe(true);
+        expect(database.articles.getArticle(1, skipped)?.isRead).toBe(false);
       },
     );
 
     it(`preserves the viewport during delivery and shows new articles at the top after feed switches`, async () => {
+      const { backlog, database, expect, open, other } = getReader();
       const page = await open("magazine");
-      try {
-        await surface(page).evaluate((element) => {
-          element.scrollTop = 3500;
-        });
-        await settle(page);
-        const before = await anchor(page);
-        database.articles.updateArticleState(1, Number(before.id), { isSaved: true });
-        database.feeds.updateFeed(1, backlog.feed.id, { paused: false });
-        const firstArticle = backlog.articles[0];
-        if (!firstArticle) throw new Error("The populated backlog must have an article");
-        database.feeds.completeSourceRefresh(backlog.sourceId, {
-          ...backlog.refresh,
-          parsed: {
-            title: backlog.feed.title,
-            siteUrl: null,
-            articles: [
-              {
-                ...firstArticle,
-                externalId: `new-magazine`,
-                title: `New delivery magazine`,
-                url: `https://example.test/new-magazine`,
-                publishedAt: new Date().toISOString(),
-              },
-            ],
-          },
-        });
-        database.feeds.updateFeed(1, backlog.feed.id, { paused: true });
-        await page.evaluate(() => window.dispatchEvent(new Event("online")));
-        await expect
-          .poll(() =>
-            page.locator(`[data-article-id="${before.id}"] [aria-pressed="true"]`).count(),
-          )
-          .toBeGreaterThan(0);
-        const after = await anchor(page);
-        expect(after.id).toBe(before.id);
-        expect(Math.abs(after.top - before.top)).toBeLessThan(2);
-        for (let i = 0; i < 3; i++) {
-          await page
-            .getByRole("button", { name: new RegExp(`Feed health: Paused ${other.feed.title}`) })
-            .click();
-          await page
-            .getByRole("button", { name: new RegExp(`Feed health: Paused ${backlog.feed.title}`) })
-            .click();
-        }
-        await page.getByRole("heading", { name: backlog.feed.title, exact: true }).waitFor();
-        const first = page.getByRole("button", { name: "Open New delivery magazine", exact: true });
-        await first.waitFor();
-        expect(await page.locator(".article-open-button").first().textContent()).toBe(
-          "Open New delivery magazine",
-        );
-        expect(await surface(page).evaluate((element) => element.scrollTop)).toBe(0);
-        expect(await page.locator(".virtual-article-row .is-active").count()).toBe(0);
-      } finally {
-        await page.close();
-        database.connection
-          .prepare(`DELETE FROM feed_articles WHERE feed_id = ? AND article_id = (
-            SELECT id FROM articles WHERE source_id = ? AND external_id = ?
-          )`)
-          .run(backlog.feed.id, backlog.sourceId, `new-magazine`);
+      await surface(page).evaluate((element) => {
+        element.scrollTop = 3500;
+      });
+      await settle(page);
+      const before = await anchor(page);
+      database.articles.updateArticleState(1, Number(before.id), { isSaved: true });
+      database.feeds.updateFeed(1, backlog.feed.id, { paused: false });
+      const firstArticle = backlog.articles[0];
+      if (!firstArticle) throw new Error("The populated backlog must have an article");
+      database.ingestion.completeRefresh(backlog.sourceId, {
+        ...backlog.refresh,
+        parsed: {
+          title: backlog.feed.title,
+          siteUrl: null,
+          articles: [
+            {
+              ...firstArticle,
+              externalId: `new-magazine`,
+              title: `New delivery magazine`,
+              url: `https://example.test/new-magazine`,
+              publishedAt: new Date().toISOString(),
+            },
+          ],
+        },
+      });
+      database.feeds.updateFeed(1, backlog.feed.id, { paused: true });
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await expect
+        .poll(() => page.locator(`[data-article-id="${before.id}"] [aria-pressed="true"]`).count())
+        .toBeGreaterThan(0);
+      const after = await anchor(page);
+      expect(after.id).toBe(before.id);
+      expect(Math.abs(after.top - before.top)).toBeLessThan(2);
+      for (let i = 0; i < 3; i++) {
+        await page
+          .getByRole("button", { name: new RegExp(`Feed health: Paused ${other.feed.title}`) })
+          .click();
+        await page
+          .getByRole("button", { name: new RegExp(`Feed health: Paused ${backlog.feed.title}`) })
+          .click();
       }
+      await page.getByRole("heading", { name: backlog.feed.title, exact: true }).waitFor();
+      const first = page.getByRole("button", { name: "Open New delivery magazine", exact: true });
+      await first.waitFor();
+      expect(await page.locator(".article-open-button").first().textContent()).toBe(
+        "Open New delivery magazine",
+      );
+      expect(await surface(page).evaluate((element) => element.scrollTop)).toBe(0);
+      expect(await page.locator(".virtual-article-row .is-active").count()).toBe(0);
     });
   });
 });

@@ -1,7 +1,6 @@
 import { assert } from "../../../../shared/assert";
 import { interactionMotionIsInstant } from "../../../ui/motion";
 import type { ReadingProgress } from "../newspaper/reading";
-import { stories } from "../newspaper/stories";
 import { type FlockReason, SceneAudio } from "./audio";
 import { Birds } from "./birds";
 import { Umbrella } from "./canopy";
@@ -17,10 +16,12 @@ import {
     tau,
 } from "./drawing";
 import { listenToGestures } from "./gestures";
+import { Letters } from "./letters";
 import { annotations } from "./notes";
 import { Poster, PosterImage } from "./poster";
-import { Rain, type Strip } from "./rain";
+import { Rain } from "./rain";
 import { grain } from "./sky";
+import type { Strip } from "./strip";
 import { Water } from "./water";
 
 export interface SceneState {
@@ -76,6 +77,7 @@ export function mountScene(
         c: Drawing,
         umbrella: Umbrella,
         rain: Rain,
+        letters: Letters,
         water: Water,
         birds: Birds,
         poster: Poster;
@@ -140,7 +142,8 @@ export function mountScene(
         }
         umbrella = new Umbrella(g);
         water = new Water(g, poster, reader);
-        rain = new Rain(g, c, poster, water, state.progress.unread);
+        letters = new Letters(g, water);
+        rain = new Rain(g, poster, letters, state.progress);
         birds = new Birds(g);
         change = null;
         ribbon.hidden = true;
@@ -159,6 +162,7 @@ export function mountScene(
             const step = elapsed / steps;
             umbrella.flex(step);
             if (!progress.finished) {
+                letters.move(step, umbrella, rain.opacity);
                 rain.tick(step, time, umbrella);
             }
         }
@@ -168,14 +172,14 @@ export function mountScene(
             art.style.cursor = "default";
         }
         if (!progress.finished) {
-            rain.paint();
+            rain.paint(c);
         }
         poster.draw(c, dt, time, paused);
         water.surface(c, dt, time);
         poster.fold(c);
         umbrella.paint(c, time, night);
         if (!progress.finished) {
-            rain.letters.paint(c, night, rain.opacity);
+            letters.paint(c, night, rain.opacity);
         }
         water.paint(c, dt, time);
         birds.draw(c, dt, time, night);
@@ -208,7 +212,7 @@ export function mountScene(
         audio.update(
             state.sound && visible && !state.blocked,
             state.night,
-            state.paused ? 0 : state.progress.unread.length / stories.length,
+            state.paused ? 0 : state.progress.unreadFraction,
         );
         if (state.paused || !visible) {
             cancelAnimationFrame(frame);
@@ -241,7 +245,7 @@ export function mountScene(
         if (!state.paused) {
             const x = at ?? panel.m;
             umbrella.note(panel);
-            rain.note(x, umbrella.surface(x));
+            letters.note(x, umbrella.surface(x));
         }
         audio.note(index);
         played.add(index);
@@ -278,12 +282,12 @@ export function mountScene(
         if (instant || prev.poster !== state.poster) {
             change = null;
         }
-        const { finished, reading, page, unread } = state.progress;
+        const { finished, reading, page } = state.progress;
         if (prev.progress !== state.progress) {
             if (delivery && (!reading || !delivery.receive(page))) {
                 stopDelivery();
             }
-            rain.setUnread(unread);
+            rain.setProgress(state.progress);
             ribbon.hidden = true;
         }
         playback();

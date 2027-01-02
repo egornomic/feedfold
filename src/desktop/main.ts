@@ -1,37 +1,29 @@
 import { mkdirSync } from "node:fs";
-import { readFile, rename, writeFile } from "node:fs/promises";
-import { dirname, extname, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import {
     app,
-    BrowserWindow,
+    type BrowserWindow,
     dialog,
     type IpcMainInvokeEvent,
     ipcMain,
     Menu,
-    net,
     protocol,
-    type Rectangle,
     safeStorage,
-    screen,
-    shell,
 } from "electron";
-import { chromium } from "playwright-core";
-import { ApplicationApi, LOCAL_USER_ID } from "../server/application-api.js";
-import { applicationError } from "../server/application-error.js";
 import { ApplicationApiError } from "../server/errors.js";
+import { launchWebFeedBrowser } from "../server/features/feeds/web/browser.js";
 import { createApplicationRuntime } from "../server/runtime/application-runtime.js";
 import { DESKTOP_POLICY } from "../server/service-policy.js";
-import {
-    API_OPERATIONS,
-    type UntrustedApiRequest,
-} from "../shared/api/operations.js";
 import {
     DESKTOP_DATA_CHANGED_CHANNEL,
     type DesktopResponse,
 } from "../shared/desktop.js";
+import { OPML_FILENAME } from "../shared/opml.js";
+import { DesktopApi, desktopError } from "./api.js";
 import { DesktopCredentialCipher } from "./credential-cipher.js";
-import { youtubeEmbedRequestHeaders } from "./youtube-player.js";
+import { registerClientProtocol } from "./protocol.js";
+import { createReaderWindow, readerUrl, trustedRenderer } from "./window.js";
 
 const PRODUCT_NAME = "feedfold";
 const configuredUserDataPath = process.env.FEEDFOLD_DESKTOP_USER_DATA;
@@ -57,21 +49,7 @@ protocol.registerSchemesAsPrivileged([
     },
 ]);
 
-const DESKTOP_ORIGIN = "feedfold://app";
-const APP_URL = `${DESKTOP_ORIGIN}/`;
-const DEFAULT_WINDOW_BOUNDS = { width: 1440, height: 940 };
-const MIN_WINDOW_WIDTH = 900;
-const MIN_WINDOW_HEIGHT = 620;
-const WINDOW_STATE_SAVE_DELAY_MS = 250;
-const developmentUrl = process.env.FEEDFOLD_DESKTOP_DEV_URL;
 const smokeTest = process.env.FEEDFOLD_DESKTOP_SMOKE === "1";
-const moduleDirectory = dirname(fileURLToPath(import.meta.url));
-
-type WindowState = {
-    bounds: Rectangle;
-    mode: "normal" | "maximized" | "fullscreen";
-};
-
 function desktopBrowserExecutable(): string {
     return join(
         app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "dist"),
@@ -95,21 +73,11 @@ function createDesktopRuntime() {
                 process.env.FEEDFOLD_DESKTOP_SMOKE_ALLOW_PRIVATE_NETWORKS ===
                     "1",
             browserFactory: () =>
-                chromium.launch({
-                    executablePath: desktopBrowserExecutable(),
-                    args: [
-                        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-                    ],
-                    headless: true,
-                    chromiumSandbox: process.platform === "linux",
-                }),
+                launchWebFeedBrowser(desktopBrowserExecutable()),
         },
     });
-    const application = new ApplicationApi(shared.services);
-    const unsubscribe = shared.services.refreshService.subscribe(
-        LOCAL_USER_ID,
-        notifyRendererDataChanged,
-    );
+    const application = new DesktopApi(shared);
+    const unsubscribe = application.onDataChanged(notifyRendererDataChanged);
     return {
         application,
         start: shared.start,
@@ -124,139 +92,6 @@ let runtime: ReturnType<typeof createDesktopRuntime> | null = null;
 let mainWindow: BrowserWindow | null = null;
 let flushWindowState: (() => Promise<void>) | null = null;
 let shuttingDown = false;
-
-function windowStatePath(): string {
-    return join(app.getPath("userData"), "window-state.json");
-}
-
-async function readWindowState(): Promise<WindowState | null> {
-    try {
-        return JSON.parse(
-            await readFile(windowStatePath(), "utf8"),
-        ) as WindowState;
-    } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-            return null;
-        }
-        throw error;
-    }
-}
-
-function restoreWindowBounds(bounds: Rectangle): Rectangle {
-    const { workArea } = screen.getDisplayMatching(bounds);
-    const width = Math.min(
-        Math.max(bounds.width, MIN_WINDOW_WIDTH),
-        workArea.width,
-    );
-    const height = Math.min(
-        Math.max(bounds.height, MIN_WINDOW_HEIGHT),
-        workArea.height,
-    );
-    return {
-        x: Math.min(
-            Math.max(bounds.x, workArea.x),
-            workArea.x + workArea.width - width,
-        ),
-        y: Math.min(
-            Math.max(bounds.y, workArea.y),
-            workArea.y + workArea.height - height,
-        ),
-        width,
-        height,
-    };
-}
-
-function trackWindowState(
-    window: BrowserWindow,
-    initialState: WindowState,
-): () => Promise<void> {
-    let latestState = initialState;
-    let saveTimer: NodeJS.Timeout | null = null;
-    let pendingWrite = Promise.resolve();
-
-    const capture = () => {
-        const mode = window.isFullScreen()
-            ? "fullscreen"
-            : window.isMaximized()
-              ? "maximized"
-              : "normal";
-        latestState = {
-            bounds: mode === "normal" ? window.getBounds() : latestState.bounds,
-            mode,
-        };
-    };
-    const persist = () => {
-        const path = windowStatePath();
-        const temporaryPath = `${path}.tmp`;
-        const contents = `${JSON.stringify(latestState, null, 2)}\n`;
-        pendingWrite = pendingWrite.then(async () => {
-            await writeFile(temporaryPath, contents, "utf8");
-            await rename(temporaryPath, path);
-        });
-        return pendingWrite;
-    };
-    const scheduleSave = () => {
-        capture();
-        if (saveTimer) {
-            clearTimeout(saveTimer);
-        }
-        saveTimer = setTimeout(() => {
-            saveTimer = null;
-            void persist().catch(() =>
-                console.error("feedfold could not save its window state"),
-            );
-        }, WINDOW_STATE_SAVE_DELAY_MS);
-    };
-
-    window.on("move", scheduleSave);
-    window.on("resize", scheduleSave);
-    window.on("maximize", scheduleSave);
-    window.on("unmaximize", scheduleSave);
-    window.on("enter-full-screen", scheduleSave);
-    window.on("leave-full-screen", scheduleSave);
-    window.on("close", scheduleSave);
-
-    return async () => {
-        if (!window.isDestroyed()) {
-            capture();
-        }
-        if (saveTimer) {
-            clearTimeout(saveTimer);
-            saveTimer = null;
-        }
-        await persist();
-    };
-}
-
-function errorResponse(error: unknown): DesktopResponse {
-    const known = applicationError(error);
-    if (known) {
-        return { ok: false, error: known };
-    }
-    console.error("feedfold desktop request failed");
-    return {
-        ok: false,
-        error: {
-            message: "feedfold could not complete the request. Try again.",
-            status: 500,
-            code: null,
-        },
-    };
-}
-
-function trustedRenderer(url: string): boolean {
-    if (url.startsWith(`${DESKTOP_ORIGIN}/`)) {
-        return true;
-    }
-    if (!developmentUrl) {
-        return false;
-    }
-    try {
-        return new URL(url).origin === new URL(developmentUrl).origin;
-    } catch {
-        return false;
-    }
-}
 
 function trustedIpcSender(event: IpcMainInvokeEvent): boolean {
     const frame = event.senderFrame;
@@ -280,237 +115,34 @@ function notifyRendererDataChanged(): void {
     frame.send(DESKTOP_DATA_CHANGED_CHANNEL);
 }
 
-function validUntrustedApiRequest(
-    value: unknown,
-): value is UntrustedApiRequest {
-    if (!value || typeof value !== "object") {
-        return false;
+async function invoke(
+    event: IpcMainInvokeEvent,
+    request: unknown,
+): Promise<DesktopResponse> {
+    if (!trustedIpcSender(event)) {
+        return desktopError(
+            new ApplicationApiError(403, "This request is not allowed."),
+        );
     }
-    const operation = (value as { operation?: unknown }).operation;
-    return (
-        typeof operation === "string" &&
-        (API_OPERATIONS as readonly string[]).includes(operation)
-    );
-}
-
-async function invoke(request: UntrustedApiRequest): Promise<DesktopResponse> {
     if (!runtime) {
-        return {
-            ok: false,
-            error: {
-                message: "feedfold is still starting.",
-                status: 503,
-                code: null,
-            },
-        };
+        return desktopError(
+            new ApplicationApiError(503, "feedfold is still starting."),
+        );
     }
-    try {
-        return { ok: true, value: await runtime.application.invoke(request) };
-    } catch (error) {
-        return errorResponse(error);
-    }
-}
-
-const contentTypes: Record<string, string> = {
-    ".css": "text/css; charset=utf-8",
-    ".html": "text/html; charset=utf-8",
-    ".js": "text/javascript; charset=utf-8",
-    ".json": "application/json; charset=utf-8",
-    ".png": "image/png",
-    ".svg": "image/svg+xml",
-    ".woff": "font/woff",
-    ".woff2": "font/woff2",
-};
-
-const appCsp = [
-    "default-src 'self'",
-    "script-src 'self'",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: http: https:",
-    "media-src 'self' blob: http: https:",
-    "font-src 'self' data:",
-    "connect-src 'self'",
-    "frame-src 'self' https://www.youtube.com",
-    "object-src 'none'",
-    "base-uri 'none'",
-    "form-action 'self'",
-].join("; ");
-
-const snapshotCsp = [
-    "default-src 'none'",
-    "script-src 'unsafe-inline'",
-    "style-src 'unsafe-inline'",
-    "img-src data: blob:",
-    "font-src data:",
-    "media-src 'none'",
-    "connect-src 'none'",
-    "frame-src 'none'",
-    "object-src 'none'",
-    "base-uri 'none'",
-    "form-action 'none'",
-    "frame-ancestors 'self'",
-].join("; ");
-
-function htmlResponse(body: string, csp: string): Response {
-    return new Response(body, {
-        headers: {
-            "Content-Type": "text/html; charset=utf-8",
-            "Content-Security-Policy": csp,
-            "Referrer-Policy": "no-referrer",
-            "X-Content-Type-Options": "nosniff",
-        },
-    });
-}
-
-async function applicationResource(
-    pathname: string,
-    request: Request,
-): Promise<Response | null> {
-    if (!runtime) {
-        return new Response("feedfold is still starting", { status: 503 });
-    }
-    const snapshotId = pathname.match(
-        /^\/api\/web-feed-snapshots\/([^/]+)$/,
-    )?.[1];
-    if (snapshotId) {
-        try {
-            return htmlResponse(
-                runtime.application.snapshot(decodeURIComponent(snapshotId)),
-                snapshotCsp,
-            );
-        } catch {
-            return new Response("This page preview has expired.", {
-                status: 404,
-            });
-        }
-    }
-    const telegramPreviewMatch = pathname.match(
-        /^\/api\/articles\/(\d+)\/telegram-media-preview$/,
-    );
-    if (telegramPreviewMatch) {
-        try {
-            const url = await runtime.application.telegramPreviewUrl(
-                Number(telegramPreviewMatch[1]),
-            );
-            return net.fetch(url, { headers: request.headers });
-        } catch {
-            return new Response("Telegram media was not found.", {
-                status: 404,
-            });
-        }
-    }
-    return null;
-}
-
-function safeClientPath(clientRoot: string, pathname: string): string | null {
-    const relativePath = pathname.replace(/^\/+/, "") || "index.html";
-    const candidate = join(clientRoot, relativePath);
-    const outside = relative(clientRoot, candidate);
-    if (outside.startsWith("..") || outside.includes(`..${sep}`)) {
-        return null;
-    }
-    return candidate;
+    return runtime.application.invoke(request);
 }
 
 async function createWindow(): Promise<void> {
     await flushWindowState?.();
-    const savedState = await readWindowState();
-    const window = new BrowserWindow({
-        ...(savedState
-            ? restoreWindowBounds(savedState.bounds)
-            : DEFAULT_WINDOW_BOUNDS),
-        minWidth: MIN_WINDOW_WIDTH,
-        minHeight: MIN_WINDOW_HEIGHT,
-        show: false,
-        backgroundColor: "#0e0f0e",
-        title: "feedfold",
-        webPreferences: {
-            preload: join(moduleDirectory, "preload.cjs"),
-            contextIsolation: true,
-            nodeIntegration: false,
-            sandbox: true,
-        },
-    });
+    const { window, flush } = await createReaderWindow(smokeTest);
     mainWindow = window;
-    flushWindowState = trackWindowState(window, {
-        bounds: window.getBounds(),
-        mode: savedState?.mode ?? "normal",
-    });
+    flushWindowState = flush;
     window.on("closed", () => {
         if (mainWindow === window) {
             mainWindow = null;
         }
     });
-    window.webContents.setWindowOpenHandler(({ url }) => {
-        if (url.startsWith("http://") || url.startsWith("https://")) {
-            void shell.openExternal(url);
-        }
-        return { action: "deny" };
-    });
-    window.webContents.session.webRequest.onBeforeSendHeaders(
-        { urls: ["https://www.youtube.com/embed/*"] },
-        (details, callback) => {
-            callback({
-                requestHeaders: youtubeEmbedRequestHeaders(
-                    details,
-                    window.webContents.id,
-                ),
-            });
-        },
-    );
-    window.webContents.on("will-navigate", (event, url) => {
-        if (trustedRenderer(url)) {
-            return;
-        }
-        event.preventDefault();
-        if (url.startsWith("http://") || url.startsWith("https://")) {
-            void shell.openExternal(url);
-        }
-    });
-    window.once("ready-to-show", () => {
-        if (savedState?.mode === "maximized") {
-            window.maximize();
-        }
-        if (savedState?.mode === "fullscreen") {
-            window.setFullScreen(true);
-        }
-        if (!smokeTest) {
-            window.show();
-        }
-    });
-    await window.loadURL(developmentUrl ?? APP_URL);
-
-    if (smokeTest) {
-        const result = (await window.webContents.executeJavaScript(
-            `window.feedfoldDesktop.invoke({ operation: "bootstrap" })`,
-            true,
-        )) as DesktopResponse;
-        if (!result.ok) {
-            throw new Error(result.error.message);
-        }
-        const webFeedUrl = process.env.FEEDFOLD_DESKTOP_SMOKE_WEB_FEED_URL;
-        if (webFeedUrl) {
-            const analysis = (await window.webContents.executeJavaScript(
-                "window.feedfoldDesktop.invoke({ operation: " +
-                    '"analyzeWebPage", payload: { url: ' +
-                    `${JSON.stringify(webFeedUrl)} } })`,
-                true,
-            )) as DesktopResponse;
-            if (!analysis.ok) {
-                throw new Error(analysis.error.message);
-            }
-            const candidates = (analysis.value as { candidates?: unknown[] })
-                .candidates;
-            if (!Array.isArray(candidates) || candidates.length === 0) {
-                throw new Error(
-                    "The packaged web-feed browser did not find the rendered entries.",
-                );
-            }
-            console.log("FEEDFOLD_DESKTOP_WEB_FEED_SMOKE_OK");
-        }
-        console.log("FEEDFOLD_DESKTOP_SMOKE_OK");
-        app.quit();
-    }
+    await window.loadURL(readerUrl);
 }
 
 const hasInstanceLock = app.requestSingleInstanceLock();
@@ -557,45 +189,17 @@ if (!hasInstanceLock) {
         .then(async () => {
             runtime = createDesktopRuntime();
             runtime.start();
-            ipcMain.handle(
-                "feedfold:invoke",
-                async (event, request: unknown) => {
-                    if (!trustedIpcSender(event)) {
-                        return errorResponse(
-                            new ApplicationApiError(
-                                403,
-                                "This request is not allowed.",
-                            ),
-                        );
-                    }
-                    if (!validUntrustedApiRequest(request)) {
-                        return errorResponse(
-                            new ApplicationApiError(
-                                400,
-                                "The desktop request is invalid.",
-                            ),
-                        );
-                    }
-                    return invoke(request);
-                },
-            );
-
+            ipcMain.handle("feedfold:invoke", invoke);
             ipcMain.handle("feedfold:export-opml", async (event) => {
-                if (!trustedIpcSender(event)) {
-                    return errorResponse(
-                        new ApplicationApiError(
-                            403,
-                            "This request is not allowed.",
-                        ),
-                    );
-                }
-                const response = await invoke({ operation: "exportOpml" });
+                const response = await invoke(event, {
+                    operation: "exportOpml",
+                });
                 if (!response.ok || typeof response.value !== "string") {
                     return response;
                 }
                 const options = {
                     title: "Export subscriptions",
-                    defaultPath: "feedfold-subscriptions.opml",
+                    defaultPath: OPML_FILENAME,
                     filters: [{ name: "OPML", extensions: ["opml", "xml"] }],
                 };
                 const result = mainWindow
@@ -606,57 +210,7 @@ if (!hasInstanceLock) {
                 }
                 return { ok: true, value: undefined } satisfies DesktopResponse;
             });
-            const clientRoot = join(app.getAppPath(), "dist", "client");
-            await protocol.handle("feedfold", async (request) => {
-                try {
-                    const url = new URL(request.url);
-                    if (url.host !== "app") {
-                        return new Response("Not found", { status: 404 });
-                    }
-                    const resource = await applicationResource(
-                        url.pathname,
-                        request,
-                    );
-                    if (resource) {
-                        return resource;
-                    }
-
-                    const requestedPath = safeClientPath(
-                        clientRoot,
-                        decodeURIComponent(url.pathname),
-                    );
-                    if (!requestedPath) {
-                        return new Response("Not found", { status: 404 });
-                    }
-                    let path = requestedPath;
-                    try {
-                        const body = await readFile(path);
-                        return new Response(body, {
-                            headers: {
-                                "Content-Type":
-                                    contentTypes[extname(path)] ??
-                                    "application/octet-stream",
-                                "Content-Security-Policy": appCsp,
-                                "X-Content-Type-Options": "nosniff",
-                            },
-                        });
-                    } catch {
-                        if (extname(path)) {
-                            return new Response("Not found", { status: 404 });
-                        }
-                        path = join(clientRoot, "index.html");
-                        return htmlResponse(
-                            await readFile(path, "utf8"),
-                            appCsp,
-                        );
-                    }
-                } catch {
-                    console.error("feedfold desktop resource request failed");
-                    return new Response("Could not load feedfold", {
-                        status: 500,
-                    });
-                }
-            });
+            registerClientProtocol(() => runtime?.application);
             app.setAboutPanelOptions({ applicationName: PRODUCT_NAME });
             Menu.setApplicationMenu(
                 Menu.buildFromTemplate([

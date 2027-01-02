@@ -1,16 +1,16 @@
 import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
+import type { WebFeedCandidate } from "../../../shared/api/web-feeds";
 import {
     type FeedChoices,
+    type FeedPreview,
+    type FeedPreviewArticle,
     selectedPreview,
 } from "../../../shared/feed-preview";
-import type {
-    FeedPreview,
-    FeedPreviewArticle,
-    WebFeedCandidate,
-} from "../../../shared/types";
-import { articleImageUrl } from "../reader/article/article-image-url";
-import { ArticleThumbnailPlaceholder } from "../reader/article/article-thumbnail-placeholder";
+import {
+    ArticleThumbnailPlaceholder,
+    articleImageUrl,
+} from "../../ui/article-image";
 import { xPostLabel } from "./feed-format";
 import "./feed-entries-preview.css";
 
@@ -106,11 +106,14 @@ function PreviewEntry({
             )}
             <div>
                 {url ? (
-                    <FeedLink className="feed-preview-article-title" href={url}>
+                    <FeedLink
+                        className="feed-preview-article-title with-inline-icon"
+                        href={url}
+                    >
                         {heading}
                     </FeedLink>
                 ) : (
-                    <strong className="feed-preview-article-title">
+                    <strong className="feed-preview-article-title with-inline-icon">
                         {heading}
                     </strong>
                 )}

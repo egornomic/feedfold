@@ -1,44 +1,25 @@
+import type { AiArticleSourceKind, AiProvider } from "../../shared/ai.js";
 import type {
-    AuthenticationResponseJSON,
-    RegistrationResponseJSON,
-} from "@simplewebauthn/browser";
-import type {
-    ApiInput,
-    ApiOperation,
-    ApiOutput,
-    PasskeySummary,
-} from "../../shared/api/operations.js";
-import type {
-    AiArticleSourceKind,
-    AiFeature,
-    AiProvider,
     ArticlePageRequest,
-    ImportResult,
-    Rule,
-    SessionUser,
-    WebFeedConfig,
-} from "../../shared/types.js";
-import type {
     FeedInput,
     FeedUpdateInput,
     FolderInput,
     RuleInput,
-} from "./api-contract.js";
+    WebFeedSelectionInput,
+} from "../../shared/api/inputs.js";
+import type { ApiInput } from "../../shared/api/operations.js";
+import type { SessionUser } from "../../shared/auth.js";
+import type { ImportResult } from "../../shared/opml.js";
+import type { Rule } from "../../shared/rules.js";
+import { accountApi } from "./account-api.js";
+import type { SendRequest } from "./api-contract.js";
 
 export type ReaderDataInvalidation =
     "connected" | "change" | ApiInput<"updateArticleState">;
 
-export interface ApiRequestOptions {
-    signal?: AbortSignal | null;
-    aiProvider?: AiProvider | null;
-}
-
 export interface ApiRuntime {
-    request<K extends ApiOperation>(
-        operation: K,
-        payload: ApiInput<NoInfer<K>>,
-        options?: ApiRequestOptions,
-    ): Promise<ApiOutput<K>>;
+    request: SendRequest;
+    startupAccountId: () => string | null;
     startupReader?: (session: Promise<SessionUser>) => {
         accountId: string;
         reader: ReturnType<typeof readerApi>;
@@ -49,20 +30,20 @@ export interface ApiRuntime {
     exportOpml(): Promise<void>;
 }
 
-export function readerApi(request: ApiRuntime["request"]) {
+export function readerApi(request: SendRequest) {
     return {
         bootstrap: (signal?: AbortSignal) =>
-            request("bootstrap", undefined, { signal: signal ?? null }),
+            request("bootstrap", undefined, { signal }),
 
         articles: (query: ArticlePageRequest, signal?: AbortSignal) =>
-            request("articles", query, { signal: signal ?? null }),
+            request("articles", query, { signal }),
 
         article: (id: number, signal?: AbortSignal) =>
-            request("article", { id }, { signal: signal ?? null }),
+            request("article", { id }, { signal }),
 
         async rules(signal?: AbortSignal): Promise<Rule[]> {
             const body = await request("rules", undefined, {
-                signal: signal ?? null,
+                signal,
             });
             return body.rules;
         },
@@ -72,121 +53,27 @@ export function readerApi(request: ApiRuntime["request"]) {
 export function createApiClient(runtime: ApiRuntime) {
     const { request } = runtime;
     return {
-        async session(): Promise<SessionUser> {
-            const body = await request("session", undefined);
-            return body.user;
-        },
+        ...accountApi(request),
+        youtubeStatus: (signal: AbortSignal) =>
+            request("youtubeStatus", undefined, { signal }),
 
-        async login(username: string, password: string): Promise<SessionUser> {
-            const body = await request("login", { username, password });
-            return body.user;
-        },
+        connectYouTube: (filterShorts: boolean) =>
+            request("connectYouTube", { filterShorts }),
 
-        async register(
-            username: string,
-            password: string,
-            inviteCode?: string,
-        ): Promise<SessionUser> {
-            const body = await request("register", {
-                username,
-                password,
-                inviteCode,
-            });
-            return body.user;
-        },
-
-        passkeySignupOptions: (username: string, inviteCode?: string) =>
-            request("passkeySignupOptions", { username, inviteCode }),
-
-        async completePasskeySignup(
-            registrationId: string,
-            response: RegistrationResponseJSON,
-        ): Promise<SessionUser> {
-            const body = await request("completePasskeySignup", {
-                registrationId,
-                response,
-            });
-            return body.user;
-        },
-
-        logout: () => request("logout", undefined),
-
-        authConfig: () => request("authConfig", undefined),
-
-        invitations: () => request("invitations", undefined),
-        createInvitation: (replaceId?: string) =>
-            request(
-                "createInvitation",
-                replaceId === undefined ? {} : { replaceId },
-            ),
-        revokeInvitation: (id: string) => request("revokeInvitation", { id }),
-
-        changePassword: (password: string) =>
-            request("changePassword", { password }),
-
-        removePassword: () => request("removePassword", undefined),
-
-        deleteAccount: () => request("deleteAccount", undefined),
-
-        async passkeys(): Promise<{
-            passkeys: PasskeySummary[];
-            hasPassword: boolean;
-        }> {
-            return request("passkeys", undefined);
-        },
-
-        passkeyRegistrationOptions: () =>
-            request("passkeyRegistrationOptions", undefined),
-
-        registerPasskey: (
-            ceremonyId: string,
-            response: RegistrationResponseJSON,
-        ) => request("registerPasskey", { ceremonyId, response }),
-
-        renamePasskey: (id: string, name: string) =>
-            request("renamePasskey", { id, name }),
-
-        deletePasskey: (id: string) => request("deletePasskey", { id }),
-
-        stepUpPassword: (operationId: string, password: string) =>
-            request("stepUpPassword", { operationId, password }),
-
-        stepUpPasskeyOptions: (operationId: string) =>
-            request("stepUpPasskeyOptions", { operationId }),
-
-        stepUpPasskey: (
-            ceremonyId: string,
-            response: AuthenticationResponseJSON,
-        ) => request("stepUpPasskey", { ceremonyId, response }),
-
-        passkeyAuthenticationOptions: () =>
-            request("passkeyAuthenticationOptions", undefined),
-
-        async passkeyLogin(
-            ceremonyId: string,
-            response: AuthenticationResponseJSON,
-        ): Promise<SessionUser> {
-            const body = await request("passkeyLogin", {
-                ceremonyId,
-                response,
-            });
-            return body.user;
-        },
+        disconnectYouTube: (removeFeeds: boolean) =>
+            request("disconnectYouTube", { removeFeeds }),
 
         ...readerApi(request),
+        startupAccountId: runtime.startupAccountId,
         startupReader: runtime.startupReader,
         subscribeReaderDataInvalidations:
             runtime.subscribeReaderDataInvalidations,
 
         telegramArticleMedia: (id: number, signal?: AbortSignal) =>
-            request("telegramArticleMedia", { id }, { signal: signal ?? null }),
+            request("telegramArticleMedia", { id }, { signal }),
 
         xArticleMedia: (id: number, postId: string, signal?: AbortSignal) =>
-            request(
-                "xArticleMedia",
-                { id, postId },
-                { signal: signal ?? null },
-            ),
+            request("xArticleMedia", { id, postId }, { signal }),
 
         loadFullContent: (id: number) => request("loadFullContent", { id }),
 
@@ -199,7 +86,7 @@ export function createApiClient(runtime: ApiRuntime) {
             request(
                 "summarizeArticle",
                 { id, promptId, regenerate },
-                { aiProvider: provider ?? null },
+                { aiProvider: provider },
             ),
 
         translateArticle: (
@@ -210,7 +97,7 @@ export function createApiClient(runtime: ApiRuntime) {
             request(
                 "translateArticle",
                 { id, sourceKind },
-                { aiProvider: provider ?? null },
+                { aiProvider: provider },
             ),
 
         updateArticleState: (
@@ -241,8 +128,8 @@ export function createApiClient(runtime: ApiRuntime) {
 
         analyzeWebFeed: (id: number) => request("analyzeWebFeed", { id }),
 
-        updateWebFeedSelection: (id: number, config: WebFeedConfig) =>
-            request("updateWebFeedSelection", { id, config }),
+        updateWebFeedSelection: (id: number, input: WebFeedSelectionInput) =>
+            request("updateWebFeedSelection", { id, input }),
 
         createFolder: (input: FolderInput) => request("createFolder", input),
 
@@ -252,9 +139,10 @@ export function createApiClient(runtime: ApiRuntime) {
         deleteFolder: (id: number) => request("deleteFolder", { id }),
 
         previewRule: (input: ApiInput<"previewRule">, signal?: AbortSignal) =>
-            request("previewRule", input, { signal: signal ?? null }),
+            request("previewRule", input, { signal }),
 
-        createRule: (input: RuleInput) => request("createRule", input),
+        createRule: (input: ApiInput<"createRule">) =>
+            request("createRule", input),
 
         updateRule: (id: number, input: Partial<RuleInput>) =>
             request("updateRule", { id, input }),
@@ -264,10 +152,8 @@ export function createApiClient(runtime: ApiRuntime) {
         updateSettings: (input: ApiInput<"updateSettings">) =>
             request("updateSettings", input),
 
-        updateAiFeature: (
-            feature: AiFeature,
-            input: { provider: AiProvider; model?: string },
-        ) => request("updateAiFeature", { feature, input }),
+        updateAiModel: (input: ApiInput<"updateAiModel">) =>
+            request("updateAiModel", input),
 
         saveAiProviderKey: (provider: AiProvider, apiKey: string) =>
             request("saveAiProviderKey", { provider, apiKey }),

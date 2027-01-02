@@ -1,5 +1,11 @@
 import type { ApiOperation, ApiOutput, ApiRequest } from "./api/operations.js";
 
+export const DESKTOP_USER = {
+    id: "local",
+    username: "On this Mac",
+    hasPassword: false,
+} as const;
+
 export const DESKTOP_DATA_CHANGED_CHANNEL = "feedfold:data-changed";
 
 export type DesktopResponse<T = ApiOutput<ApiOperation>> =
@@ -14,7 +20,6 @@ export type DesktopResponse<T = ApiOutput<ApiOperation>> =
       };
 
 export interface FeedfoldDesktopBridge {
-    readonly platform: "desktop";
     invoke<K extends ApiOperation>(
         request: ApiRequest<K>,
     ): Promise<DesktopResponse<ApiOutput<K>>>;

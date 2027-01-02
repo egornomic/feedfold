@@ -2,12 +2,13 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import Sqlite from "better-sqlite3";
-import { isValidUsername } from "../shared/auth.js";
-import { AppDatabase } from "./database.js";
-import { setInvitationOwner } from "./features/auth/repository.js";
-import { AuthService } from "./features/auth/service.js";
-import { WEB_FEED_POLL_INTERVAL_MINUTES } from "./features/shared.js";
-import { migrateDatabase } from "./migrations.js";
+import { isValidUsername, USERNAME_REQUIREMENTS } from "../shared/auth.js";
+import { DEFAULT_FEED_POLL_INTERVAL_MINUTES } from "../shared/feed-options.js";
+
+import { setInvitationOwner } from "./features/auth/invitation-repository.js";
+import { hashPassword } from "./features/auth/password.js";
+import { accountCounts, createUser } from "./features/auth/users.js";
+import { now, writeTransaction } from "./sqlite.js";
 
 const USAGE =
     "Usage: node dist/server/manage-accounts.js list | set-owner " +
@@ -35,57 +36,53 @@ function parseCommand(args: string[]): AccountCommand {
     throw new Error(USAGE);
 }
 
+function requireEmptyServer(connection: Sqlite.Database) {
+    if (accountCounts(connection).active > 0) {
+        throw new Error(
+            "Owner setup requires an empty server. Use list and set-owner for an existing account.",
+        );
+    }
+}
+
 async function createOwner(
     connection: Sqlite.Database,
-    databasePath: string,
     username: string,
 ): Promise<void> {
     if (!isValidUsername(username)) {
-        throw new Error(
-            "Use a username of 3–32 letters, numbers, dots, hyphens, or " +
-                "underscores; start and end with a letter or number.",
-        );
+        throw new Error(USERNAME_REQUIREMENTS);
     }
     const usersTableExists = connection
         .prepare(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'",
         )
         .get();
-    if (
-        usersTableExists &&
-        connection.prepare("SELECT 1 FROM users WHERE enabled = 1").get()
-    ) {
-        throw new Error(
-            "Owner setup requires an empty server. Use list and set-owner for an existing account.",
-        );
+    if (usersTableExists) {
+        requireEmptyServer(connection);
     }
 
-    const database = new AppDatabase(databasePath);
-    try {
-        const password = randomBytes(24).toString("base64url");
-        const auth = new AuthService(database.auth, 20, {
-            maxAccounts: 1,
-            registrationMode: "open",
+    const { initializeDatabase } = await import("./migrations.js");
+    initializeDatabase(connection);
+    const password = randomBytes(24).toString("base64url");
+    const passwordHash = await hashPassword(password);
+    writeTransaction(connection, () => {
+        // A regular signup or another owner command may have finished during hashing.
+        requireEmptyServer(connection);
+        const user = createUser(connection, {
+            username,
+            passwordHash,
+            hasPassword: true,
+            pollIntervalMinutes: DEFAULT_FEED_POLL_INTERVAL_MINUTES,
+            at: now(),
         });
-        const session = await auth.register(username, password);
-        if (!session) {
-            throw new Error(
-                "Owner setup requires an empty server. Use list and " +
-                    "set-owner for an existing account.",
-            );
-        }
-        setInvitationOwner(database.connection, session.user.publicId);
-        auth.endSession(session.token);
-        console.log(
-            `Owner created: ${username}` +
-                "\nPassword: " +
-                `${password}` +
-                "\nSign in and add a passkey or change this password in " +
-                "Account settings.",
-        );
-    } finally {
-        database.close();
-    }
+        setInvitationOwner(connection, user.publicId);
+    });
+    console.log(
+        `Owner created: ${username}` +
+            "\nPassword: " +
+            `${password}` +
+            "\nSign in and add a passkey or change this password in " +
+            "Account settings.",
+    );
 }
 
 try {
@@ -93,16 +90,16 @@ try {
     const databasePath = resolve(
         process.env.DATABASE_PATH ?? "./data/feedfold.db",
     );
-    mkdirSync(dirname(databasePath), { recursive: true });
+    if (command.name === "create-owner") {
+        mkdirSync(dirname(databasePath), { recursive: true });
+    }
     const connection = new Sqlite(databasePath, {
+        readonly: command.name === "list",
         fileMustExist: command.name !== "create-owner",
     });
     connection.pragma("busy_timeout = 5000");
     connection.pragma("foreign_keys = ON");
     try {
-        if (command.name !== "create-owner") {
-            migrateDatabase(connection, WEB_FEED_POLL_INTERVAL_MINUTES);
-        }
         switch (command.name) {
             case "list":
                 console.table(
@@ -120,7 +117,7 @@ try {
                 console.log("The selected account is now the invite owner.");
                 break;
             case "create-owner":
-                await createOwner(connection, databasePath, command.username);
+                await createOwner(connection, command.username);
                 break;
         }
     } finally {

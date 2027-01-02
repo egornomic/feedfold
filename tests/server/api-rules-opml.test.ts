@@ -1,28 +1,14 @@
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import { afterEach, assert, describe, expect, it } from "vitest";
-import { createApp } from "../../src/server/app.js";
-import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
-import type { Article, BootstrapData, ImportResult, Rule } from "../../src/shared/types.js";
-import { createTestApp, registerReader } from "../helpers/app.js";
+import { assert, describe, expect, it } from "vitest";
+import type { ImportResult } from "../../src/shared/opml.js";
+import type { Rule } from "../../src/shared/rules.js";
+import type { Article, BootstrapData } from "../../src/shared/types.js";
+import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { replacePrompts } from "../helpers/prompts.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
-async function listen(server: Server): Promise<string> {
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-}
+import { fetchFrom, serve } from "../helpers/publisher.js";
+import { afterTest } from "../helpers/resources.js";
+import { createTestAuth, registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
@@ -36,19 +22,18 @@ describe("live API, OPML, and filtering rules", () => {
   it.each(["create", "update"] as const)(
     "rolls back a failed rule %s and commits its article changes on retry",
     async (operation) => {
-      const database = new AppDatabase(":memory:");
-      cleanups.push(() => database.close());
-      const auth = new AuthService(database.auth);
+      const database = openTestDatabase(":memory:");
+      const auth = createTestAuth(database);
       const session = await auth.register("rule-reader", "reader-password");
       if (!session) throw new Error("Account was not created");
       const server = await createTestApp(database, auth);
-      cleanups.push(() => server.close());
+      afterTest(() => server.close());
       const origin = await server.app.listen({ host: "127.0.0.1", port: 0 });
       const feed = database.feeds.createFeed(session.user.id, {
         title: "Rule save feed",
         feedUrl: "https://rules.example.test/feed",
       });
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -141,23 +126,41 @@ describe("live API, OPML, and filtering rules", () => {
     },
   );
 
-  async function twoReaders() {
-    const database = new AppDatabase(":memory:");
-    const { app, close } = await createTestApp(
+  async function twoReaders(publisher?: string) {
+    const database = openTestDatabase(":memory:");
+    const { app, close, refresh } = await createTestApp(
       database,
-      new AuthService(database.auth, 20, { maxAccounts: 2 }),
+      createTestAuth(database, { maxAccounts: 2 }),
+      publisher ? { fetchSource: fetchFrom(publisher) } : {},
     );
-    cleanups.push(() => database.close(), close);
+    afterTest(close);
     async function signUp(username: string) {
       const cookie = await registerReader(app, username);
       return (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, payload?: object) =>
         app.inject({ method, url, headers: { cookie }, ...(payload && { payload }) });
     }
-    return { database, reader: await signUp("reader"), partner: await signUp("partner") };
+    return { database, refresh, reader: await signUp("reader"), partner: await signUp("partner") };
   }
 
   it("keeps subscriptions, read state and folder actions private on a shared feed", async () => {
-    const { database, reader, partner } = await twoReaders();
+    const publisher = await serve((_, response) => {
+      response.writeHead(200, { "Content-Type": "application/feed+json" });
+      response.end(
+        JSON.stringify({
+          version: "https://jsonfeed.org/version/1.1",
+          title: "Shared news",
+          items: [
+            { title: "Shared story" },
+            {
+              title: "Stale update",
+              date_published: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+            },
+            { title: "Fresh update", date_published: new Date().toISOString() },
+          ].map((item) => ({ ...item, id: item.title, content_text: "News from the publisher." })),
+        }),
+      );
+    });
+    const { refresh, reader, partner } = await twoReaders(publisher);
     const folder = (await reader("POST", "/api/folders", { name: "Reader folder" })).json();
     const source = { sourceKind: "published", feedUrl: "https://shared.example.test/feed" };
     const readerFeed = (
@@ -171,30 +174,7 @@ describe("live API, OPML, and filtering rules", () => {
       await partner("POST", "/api/feeds", { ...source, title: "Partner copy" })
     ).json();
 
-    completeFeedRefresh(database.feeds, readerFeed.id, {
-      httpStatus: 200,
-      etag: null,
-      parsed: {
-        title: "Reader copy",
-        siteUrl: null,
-        articles: [
-          { title: "Shared story", publishedAt: null },
-          {
-            title: "Stale update",
-            publishedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
-          },
-          { title: "Fresh update", publishedAt: new Date().toISOString() },
-        ].map((item) => ({
-          ...item,
-          externalId: item.title,
-          url: null,
-          author: null,
-          summary: "News from the publisher.",
-          imageUrl: null,
-          feedContentHtml: null,
-        })),
-      },
-    });
+    await refresh.waitForIdle();
     const readList = async () =>
       (await reader("GET", "/api/articles?state=unread")).json<{ articles: Article[] }>().articles;
     const story = (await readList()).find((article) => article.title === "Shared story");
@@ -306,59 +286,15 @@ describe("live API, OPML, and filtering rules", () => {
     }
   });
 
-  it("uses the folder title and feed URL when OPML omits text labels", async () => {
-    const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
-    const auth = new AuthService(database.auth);
-    const session = await auth.register("reader", "reader-password");
-    assert(session);
-    const server = await createTestApp(database, auth);
-    cleanups.push(() => server.close());
-    const response = await server.app.inject({
-      method: "POST",
-      url: "/api/opml/import",
-      headers: { cookie: `feedfold_session=${session.token}` },
-      payload: {
-        opml: `<opml version="2.0"><body>
-          <outline title="News"><outline xmlUrl="https://example.test/feed"/></outline>
-        </body></opml>`,
-      },
-    });
-    expect(response.statusCode).toBe(200);
-    expect(response.json<ImportResult>().imported).toBe(1);
-    const { feeds, folders } = database.bootstrap.getBootstrap(session.user.id);
-    expect(folders).toMatchObject([{ name: "News" }]);
-    expect(feeds).toMatchObject([{ title: "https://example.test/feed", folderId: folders[0]?.id }]);
-  });
-
-  it("keeps usable subscriptions when OPML contains invalid optional website links", () => {
-    const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
-    const result = database.opml.import(
-      1,
-      `<opml version="2.0"><body>
-      <outline text="News"><outline text="One" xmlUrl="https://example.test/one" htmlUrl="not a link"/></outline>
-      <outline text="News"><outline text="Two" xmlUrl="https://example.test/two" htmlUrl="https://example.test/"/></outline>
-    </body></opml>`,
-    );
-    expect(result.imported).toBe(2);
-    const { feeds, folders } = database.bootstrap.getBootstrap(1);
-    expect(folders).toHaveLength(1);
-    expect(feeds).toMatchObject([
-      { title: "One", folderId: folders[0]?.id, siteUrl: null },
-      { title: "Two", folderId: folders[0]?.id, siteUrl: "https://example.test/" },
-    ]);
-  });
-
   it("imports nested folders, refreshes subscriptions, applies parent-folder rules, and exports OPML", async () => {
-    let feedBase = "";
-    const feedServer = createServer((request, response) => {
+    let edition = 1;
+    const feedBase = await serve((request, response) => {
       if (request.url === "/feed") {
         response.writeHead(200, { "Content-Type": "application/rss+xml" });
         response.end(`<?xml version="1.0"?><rss version="2.0"><channel>
           <title>Remote feed title</title><link>${feedBase}</link><description>Example</description>
           <item><guid>noise</guid><title>Noisy weekly roundup</title><link>${feedBase}/missing-noise</link>
-            <description><![CDATA[<p>Feed fallback for noise.</p>]]></description></item>
+            <description><![CDATA[<p>Roundup edition ${edition}.</p>]]></description></item>
           <item><guid>keep</guid><title>Keep this story</title><link>${feedBase}/missing-keep</link>
             <description><![CDATA[<p>Feed fallback worth reading.</p><img src="/keep.jpg" alt="Keep">]]></description></item>
         </channel></rss>`);
@@ -366,36 +302,14 @@ describe("live API, OPML, and filtering rules", () => {
       }
       response.writeHead(503).end("article unavailable");
     });
-    feedBase = await listen(feedServer);
 
-    const database = new AppDatabase(":memory:");
-    const authService = new AuthService(database.auth);
-    const extraction = new ExtractionQueue(database.extractions, 2, 2_000, fetch);
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        2_000,
-        undefined,
-        fetch,
-      ),
-      2,
-    );
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue: extraction,
-        refreshService: refresh,
-      }),
-      authService,
+    const database = openTestDatabase(":memory:");
+    const authService = createTestAuth(database);
+    const { app, refresh, extraction, close } = await createTestApp(database, authService, {
+      fetchSource: fetch,
     });
     const apiBase = await app.listen({ host: "127.0.0.1", port: 0 });
-    cleanups.push(async () => {
-      await app.close();
-      await Promise.all([refresh.stop(), extraction.stop()]);
-      database.close();
-    });
+    afterTest(close);
 
     expect(await json(`${apiBase}/health`)).toEqual({ status: "ok" });
     expect((await fetch(`${apiBase}/api/bootstrap`)).status).toBe(401);
@@ -488,18 +402,17 @@ describe("live API, OPML, and filtering rules", () => {
     });
     expect(rule.matchedCount).toBe(1);
     expect(await preview()).toMatchObject({ total: 2, matchedCount: 1 });
-    database.rules.recomputeRulesForArticle(
-      database.connection
-        .prepare("SELECT id FROM articles WHERE external_id = 'noise'")
-        .pluck()
-        .get() as number,
-    );
-    database.rules.recomputeRulesForArticle(
-      database.connection
-        .prepare("SELECT id FROM articles WHERE external_id = 'noise'")
-        .pluck()
-        .get() as number,
-    );
+    const subscription = bootstrap.feeds[0];
+    if (!subscription) throw new Error("Missing subscription");
+    for (const issue of [2, 3]) {
+      edition = issue;
+      refresh.request([subscription.id]);
+      await refresh.waitForIdle();
+      const page = await asReader<{ articles: Article[] }>("/api/articles?state=hidden");
+      expect(page.articles).toMatchObject([
+        { summary: `Roundup edition ${issue}.`, hiddenByRuleIds: [rule.id] },
+      ]);
+    }
     const rules = await asReader<{ rules: Rule[] }>("/api/rules");
     expect(rules.rules[0]?.matchedCount).toBe(1);
     const hidden = (filter = "") =>

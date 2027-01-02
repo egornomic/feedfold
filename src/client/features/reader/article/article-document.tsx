@@ -13,15 +13,15 @@ import {
     useRef,
     useState,
 } from "react";
-import type { AiCustomPrompt, Article } from "../../../../shared/types";
-import { useInterfaceState } from "../../../app/session-state";
+import type { AppSettings, Article } from "../../../../shared/types";
+import { useInterfaceState } from "../../../session/provider";
 import {
     type AnimationOrigin,
     surfaceTransition,
     triggerCenter,
 } from "../../../ui/motion";
 import { PassageFold } from "../../../ui/passage-fold";
-import type { FeedActionHandler } from "../../feeds/feed-management";
+import type { ArticleView } from "../interaction/article-transition";
 import { useReadingProgress } from "../interaction/reading-progress";
 import {
     captureTextSelection,
@@ -33,13 +33,7 @@ import {
     ArticleSummaryPanel,
     ArticleTranslationNotice,
 } from "./article-ai-panels";
-import type {
-    ArticleSummaryViewState,
-    ArticleTranslationViewState,
-} from "./article-ai-state";
 import { ArticleBody } from "./article-body";
-import { articleContentView } from "./article-content";
-import type { StoryGroup } from "./article-format";
 import { ArticleHeader } from "./article-header";
 import { ArticleMediaPlayer } from "./article-media";
 import { useFilteredContent } from "./content-rules";
@@ -51,25 +45,12 @@ interface SelectionMenuState {
     bounds: DOMRect;
 }
 
-export interface ArticleView {
-    article: Article;
-    story: StoryGroup | undefined;
-    contentLoaded: boolean;
-    contentError: string | null;
-    fullContentVisible: boolean;
-    summaryState: ArticleSummaryViewState;
-    translationState: ArticleTranslationViewState;
-}
-
 export function ArticleDocument({
     article,
     view,
     active,
     contentPlaceholder,
-    translationLanguage,
-    customPrompts,
-    showYouTubeDescriptions,
-    onFeedAction,
+    settings: { translationLanguage, customPrompts, showYouTubeDescriptions },
     onToggleFullContent,
     onRegenerateSummary,
     onOpenAiSettings,
@@ -80,10 +61,7 @@ export function ArticleDocument({
     view: ArticleView | undefined;
     active: boolean;
     contentPlaceholder?: React.ReactNode;
-    translationLanguage: string;
-    customPrompts: AiCustomPrompt[];
-    showYouTubeDescriptions: boolean;
-    onFeedAction: FeedActionHandler<number>;
+    settings: AppSettings;
     onToggleFullContent: (article: Article) => void;
     onRegenerateSummary: (article: Article) => void;
     onOpenAiSettings: () => void;
@@ -94,12 +72,11 @@ export function ArticleDocument({
         origin: AnimationOrigin,
     ) => void;
 }) {
-    const fullContentVisible = view?.fullContentVisible ?? false;
     const documentRef = useRef<HTMLDivElement>(null);
     const setManagementRequest = useInterfaceState(
         (state) => state.setManagementRequest,
     );
-    const full = articleContentView(article, fullContentVisible) === "full";
+    const full = view?.text.source === "full";
     const { loading, filtered } = useFilteredContent(article, full);
     const placeholder =
         contentPlaceholder ?? (loading ? <ArticleContentSkeleton /> : null);
@@ -107,7 +84,7 @@ export function ArticleDocument({
         documentRef,
         active && !!view?.contentLoaded,
         article,
-        fullContentVisible,
+        view?.text,
         onToggleFullContent,
     );
     useLayoutEffect(() => {
@@ -224,7 +201,6 @@ export function ArticleDocument({
                         groupPositionId={
                             view.story && `article-${article.id}-group-position`
                         }
-                        onFeedAction={onFeedAction}
                     />
                 )}
                 {groupNavigation}
@@ -268,7 +244,7 @@ export function ArticleDocument({
                                     <ArticleBody
                                         article={article}
                                         filteredHtml={filtered}
-                                        fullContentVisible={fullContentVisible}
+                                        text={view.text}
                                         translationState={view.translationState}
                                         showYouTubeDescriptions={
                                             showYouTubeDescriptions
@@ -308,7 +284,7 @@ export function ArticleDocument({
                         >
                             <Popover.Popup
                                 ref={menuRef}
-                                className="overlay-menu article-selection-menu"
+                                className="overlay-menu dropdown-menu-surface article-selection-menu"
                                 role="toolbar"
                                 aria-orientation="vertical"
                                 aria-label="Selected text actions"

@@ -2,23 +2,27 @@ import { stories } from "./stories";
 
 export type PageAction = "close" | "previous" | "next";
 
-export const initialProgress = {
-    page: 0,
-    reading: false,
-    finished: false,
-    read: [] as readonly number[],
-    unread: stories.map((_, index) => index),
-};
-export type ReadingProgress = typeof initialProgress;
+const pages = stories.map((_, index) => index);
 
-export function openStory({ read, unread }: ReadingProgress, page: number) {
+// The guide uses the order of discovery. The remaining headlines and
+// the sound of the rain both follow that same reading history.
+function progress(page: number, reading: boolean, read: readonly number[]) {
+    const unread = pages.filter((index) => !read.includes(index));
     return {
         page,
-        reading: true,
-        finished: false,
-        read: read.includes(page) ? read : [...read, page],
-        unread: unread.filter((index) => index !== page),
+        reading,
+        read,
+        unread,
+        unreadFraction: unread.length / pages.length,
+        finished: !reading && unread.length === 0,
     };
+}
+
+export const initialProgress = progress(0, false, []);
+export type ReadingProgress = ReturnType<typeof progress>;
+
+export function openStory({ read }: ReadingProgress, page: number) {
+    return progress(page, true, read.includes(page) ? read : [...read, page]);
 }
 
 export function turnPage(current: ReadingProgress, action: PageAction) {
@@ -30,9 +34,9 @@ export function turnPage(current: ReadingProgress, action: PageAction) {
     }
     if (action === "close" || (action === "next" && !unread.length)) {
         // Keep the page in place until the newspaper fades out.
-        return { ...current, reading: false, finished: !unread.length };
+        return progress(page, false, current.read);
     }
     const offset = action === "previous" ? -1 : 1;
-    const count = stories.length;
+    const count = pages.length;
     return openStory(current, (page + offset + count) % count);
 }

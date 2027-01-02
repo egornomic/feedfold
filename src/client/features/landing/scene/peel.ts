@@ -11,7 +11,10 @@ export class Peel {
     private flight: { y: number; angle: number; time: number } | null = null;
     private travel = 0;
 
-    constructor(private readonly source: Source) {
+    constructor(
+        private readonly source: Source,
+        private readonly width: number,
+    ) {
         const { sheet, x, y, radius } = source;
         const center = position(sheet, x + radius, y);
         this.x = center.x;
@@ -66,7 +69,7 @@ export class Peel {
         return this.travel === 1;
     }
 
-    pose(target: number, tilt: number, width: number) {
+    pose(target: number, tilt: number) {
         const { sheet, direction, release, headline } = this.source;
         const angle = this.angle;
         const lean = tilt * smoothstep(this.travel);
@@ -80,7 +83,7 @@ export class Peel {
             x: clamp(
                 lerp(this.x, target, smoothstep(drift)),
                 extent,
-                width - extent,
+                this.width - extent,
             ),
             y: this.y,
             angle,

@@ -1,49 +1,37 @@
 import type {
-    AuthenticationResponseJSON,
     PublicKeyCredentialCreationOptionsJSON,
     PublicKeyCredentialRequestOptionsJSON,
-    RegistrationResponseJSON,
 } from "@simplewebauthn/browser";
 import type { z } from "zod";
 import type {
     AiSettings,
-    AppSettings,
-    Article,
     ArticleAiSummary,
     ArticleAiTranslation,
+} from "../ai.js";
+import type {
+    AuthConfig,
+    InvitationOverview,
+    PasskeySummary,
+    SessionResponse,
+} from "../auth.js";
+import type { FeedDiscoveryResult } from "../feed-preview.js";
+import type { ImportResult } from "../opml.js";
+import type { Rule, RulePreview } from "../rules.js";
+import type { TelegramArticleMedia } from "../telegram.js";
+import type {
+    AppSettings,
+    Article,
     ArticlePage,
     BootstrapData,
     Feed,
-    FeedDiscoveryResult,
     Folder,
-    ImportResult,
-    InvitationOverview,
+    PostMedia,
     RefreshResult,
-    RegistrationMode,
-    Rule,
-    RulePreview,
-    SessionUser,
-    TelegramArticleMedia,
-    WebFeedAnalysis,
-    XArticleMedia,
 } from "../types.js";
+import type { YouTubeSyncStatus } from "../youtube-sync.js";
 import type { authInputs } from "./auth-inputs.js";
 import type { inputs } from "./inputs.js";
-
-interface AuthConfig {
-    registrationMode: RegistrationMode;
-    registrationAvailable: boolean;
-    passkeysAvailable: boolean;
-}
-
-export interface PasskeySummary {
-    id: string;
-    name: string;
-    createdAt: string;
-    lastUsedAt: string | null;
-    deviceType: string;
-    backedUp: boolean;
-}
+import type { WebFeedAnalysis } from "./web-feeds.js";
 
 type Input<K extends keyof typeof inputs> = z.input<(typeof inputs)[K]>;
 type AuthInput<K extends keyof typeof authInputs> = z.input<
@@ -51,8 +39,6 @@ type AuthInput<K extends keyof typeof authInputs> = z.input<
 >;
 type ResourceId = { id: number };
 type Operation<Payload, Result> = { input: Payload; output: Result };
-
-type SessionResponse = { user: SessionUser; readerVersion?: string };
 
 interface ApiOperations {
     session: Operation<undefined, SessionResponse>;
@@ -66,17 +52,17 @@ interface ApiOperations {
         }
     >;
     completePasskeySignup: Operation<
-        { registrationId: string; response: RegistrationResponseJSON },
+        AuthInput<"passkeySignupCeremony">,
         SessionResponse
     >;
     logout: Operation<undefined, void>;
     authConfig: Operation<undefined, AuthConfig>;
     invitations: Operation<undefined, InvitationOverview>;
     createInvitation: Operation<
-        { replaceId?: string },
+        AuthInput<"createInvitation">,
         { id: string; number: number; code: string }
     >;
-    revokeInvitation: Operation<{ id: string }, void>;
+    revokeInvitation: Operation<AuthInput<"invitation">, void>;
     changePassword: Operation<AuthInput<"passwordCredential">, void>;
     removePassword: Operation<undefined, void>;
     deleteAccount: Operation<undefined, void>;
@@ -88,10 +74,7 @@ interface ApiOperations {
             options: PublicKeyCredentialRequestOptionsJSON;
         }
     >;
-    stepUpPasskey: Operation<
-        { ceremonyId: string; response: AuthenticationResponseJSON },
-        void
-    >;
+    stepUpPasskey: Operation<AuthInput<"passkeyAuthentication">, void>;
     passkeys: Operation<
         undefined,
         { passkeys: PasskeySummary[]; hasPassword: boolean }
@@ -104,14 +87,14 @@ interface ApiOperations {
         }
     >;
     registerPasskey: Operation<
-        { ceremonyId: string; response: RegistrationResponseJSON },
+        AuthInput<"passkeyRegistration">,
         { passkey: PasskeySummary }
     >;
     renamePasskey: Operation<
-        { id: string; name: string },
+        AuthInput<"passkey"> & AuthInput<"passkeyRename">,
         { passkey: PasskeySummary }
     >;
-    deletePasskey: Operation<{ id: string }, void>;
+    deletePasskey: Operation<AuthInput<"passkey">, void>;
     passkeyAuthenticationOptions: Operation<
         undefined,
         {
@@ -120,14 +103,17 @@ interface ApiOperations {
         }
     >;
     passkeyLogin: Operation<
-        { ceremonyId: string; response: AuthenticationResponseJSON },
+        AuthInput<"passkeyAuthentication">,
         SessionResponse
     >;
+    youtubeStatus: Operation<undefined, YouTubeSyncStatus>;
+    connectYouTube: Operation<Input<"connectYouTube">, { url: string }>;
+    disconnectYouTube: Operation<Input<"disconnectYouTube">, void>;
     bootstrap: Operation<undefined, BootstrapData>;
     articles: Operation<Input<"articles">, ArticlePage>;
     article: Operation<ResourceId, Article>;
     telegramArticleMedia: Operation<ResourceId, TelegramArticleMedia>;
-    xArticleMedia: Operation<ResourceId & { postId: string }, XArticleMedia>;
+    xArticleMedia: Operation<ResourceId & { postId: string }, PostMedia>;
     loadFullContent: Operation<ResourceId, Article>;
     summarizeArticle: Operation<
         ResourceId & Input<"summarizeArticle">,
@@ -153,9 +139,12 @@ interface ApiOperations {
     feed: Operation<ResourceId, Feed>;
     updateFeed: Operation<ResourceId & { input: Input<"updateFeed"> }, Feed>;
     deleteFeed: Operation<ResourceId, void>;
-    analyzeWebFeed: Operation<ResourceId, WebFeedAnalysis>;
+    analyzeWebFeed: Operation<
+        ResourceId,
+        WebFeedAnalysis & { savedSelectionId: string }
+    >;
     updateWebFeedSelection: Operation<
-        ResourceId & Input<"updateWebFeedSelection">,
+        ResourceId & { input: Input<"updateWebFeedSelection"> },
         Feed
     >;
     createFolder: Operation<Input<"createFolder">, Folder>;
@@ -170,18 +159,9 @@ interface ApiOperations {
     updateRule: Operation<ResourceId & { input: Input<"updateRule"> }, Rule>;
     deleteRule: Operation<ResourceId, void>;
     updateSettings: Operation<Input<"updateSettings">, AppSettings>;
-    updateAiFeature: Operation<
-        { feature: Input<"aiFeature">; input: Input<"updateAiFeature"> },
-        AiSettings
-    >;
-    saveAiProviderKey: Operation<
-        Input<"saveAiProviderKey"> & { provider: Input<"aiProvider"> },
-        AiSettings
-    >;
-    deleteAiProviderKey: Operation<
-        { provider: Input<"aiProvider"> },
-        AiSettings
-    >;
+    updateAiModel: Operation<Input<"updateAiModel">, AiSettings>;
+    saveAiProviderKey: Operation<Input<"saveAiProviderKey">, AiSettings>;
+    deleteAiProviderKey: Operation<Input<"aiProvider">, AiSettings>;
     importOpml: Operation<Input<"importOpml">, ImportResult>;
     exportOpml: Operation<undefined, string>;
 }
@@ -195,69 +175,3 @@ export type ApiRequest<K extends ApiOperation = ApiOperation> = {
         ? { payload?: ApiInput<P> }
         : { payload: ApiInput<P> });
 }[K];
-
-/** Only the operation is known until a transport's payload has been validated. */
-export interface UntrustedApiRequest {
-    operation: ApiOperation;
-    payload?: unknown;
-}
-
-export const API_OPERATIONS = [
-    "session",
-    "login",
-    "register",
-    "passkeySignupOptions",
-    "completePasskeySignup",
-    "logout",
-    "authConfig",
-    "invitations",
-    "createInvitation",
-    "revokeInvitation",
-    "changePassword",
-    "removePassword",
-    "deleteAccount",
-    "stepUpPassword",
-    "stepUpPasskeyOptions",
-    "stepUpPasskey",
-    "passkeys",
-    "passkeyRegistrationOptions",
-    "registerPasskey",
-    "renamePasskey",
-    "deletePasskey",
-    "passkeyAuthenticationOptions",
-    "passkeyLogin",
-    "bootstrap",
-    "articles",
-    "article",
-    "telegramArticleMedia",
-    "xArticleMedia",
-    "loadFullContent",
-    "summarizeArticle",
-    "translateArticle",
-    "updateArticleState",
-    "previewMarkRead",
-    "markRead",
-    "refresh",
-    "discoverFeed",
-    "analyzeWebPage",
-    "createFeed",
-    "feed",
-    "updateFeed",
-    "deleteFeed",
-    "analyzeWebFeed",
-    "updateWebFeedSelection",
-    "createFolder",
-    "updateFolder",
-    "deleteFolder",
-    "rules",
-    "previewRule",
-    "createRule",
-    "updateRule",
-    "deleteRule",
-    "updateSettings",
-    "updateAiFeature",
-    "saveAiProviderKey",
-    "deleteAiProviderKey",
-    "importOpml",
-    "exportOpml",
-] as const satisfies readonly ApiOperation[];

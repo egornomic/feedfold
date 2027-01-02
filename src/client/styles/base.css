@@ -514,3 +514,9 @@ kbd .command-key {
         transform: none;
     }
 }
+
+@media (forced-colors: active) {
+    .unread-dot {
+        background: CanvasText;
+    }
+}

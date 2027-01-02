@@ -1,77 +1,46 @@
-import type { AiArticleSourceKind, Article } from "../../../../shared/types.js";
+import type { Article } from "../../../../shared/types.js";
 
-export type ArticleContentView =
-    "feed" | "summary" | "empty" | "loading" | "full" | "failed";
-export type FullContentToggleAction = "hide" | "show" | "load" | "wait";
+export type FullTextRequest = "sending" | "requested";
 
-function feedContentView(article: Article): ArticleContentView {
-    if (article.feedContentHtml) {
-        return "feed";
-    }
-    if (article.summary) {
-        return "summary";
-    }
-    return "empty";
-}
+export type ArticleText =
+    | { source: "full"; fullContent: "visible" }
+    | {
+          source: "feed" | "excerpt";
+          fullContent:
+              | "unavailable"
+              | "available"
+              | "loading"
+              | "failed"
+              | "cached";
+      };
 
-export function articleContentView(
+// A download in progress or a failed one leaves the feed text readable and translatable.
+export function articleText(
     article: Article,
-    fullContentVisible: boolean,
-): ArticleContentView {
-    if (!fullContentVisible) {
-        return feedContentView(article);
+    request: FullTextRequest | undefined,
+): ArticleText {
+    const source = article.feedContentHtml ? "feed" : "excerpt";
+    if (!article.url || article.media) {
+        return { source, fullContent: "unavailable" };
+    }
+    const { extractionStatus } = article;
+    if (extractionStatus === "complete" && article.contentHtml) {
+        return request
+            ? { source: "full", fullContent: "visible" }
+            : { source, fullContent: "cached" };
     }
     if (
-        article.extractionStatus === "pending" ||
-        article.extractionStatus === "processing"
+        request === "sending" ||
+        (request &&
+            (extractionStatus === "pending" ||
+                extractionStatus === "processing"))
     ) {
-        return "loading";
+        return { source, fullContent: "loading" };
     }
-    if (article.extractionStatus === "complete" && article.contentHtml) {
-        return "full";
+    if (request && extractionStatus === "failed") {
+        return { source, fullContent: "failed" };
     }
-    if (article.extractionStatus === "failed") {
-        return "failed";
-    }
-    return feedContentView(article);
-}
-
-export function fullContentToggleAction(
-    article: Article,
-    fullContentVisible: boolean,
-): FullContentToggleAction {
-    if (fullContentVisible) {
-        if (
-            article.extractionStatus === "pending" ||
-            article.extractionStatus === "processing"
-        ) {
-            return "wait";
-        }
-        if (article.extractionStatus === "complete" && article.contentHtml) {
-            return "hide";
-        }
-    }
-    if (article.extractionStatus === "complete" && article.contentHtml) {
-        return "show";
-    }
-    return "load";
-}
-
-export function articleTranslationSourceKind(
-    article: Article,
-    fullContentVisible: boolean,
-): AiArticleSourceKind {
-    if (
-        fullContentVisible &&
-        article.extractionStatus === "complete" &&
-        article.contentHtml
-    ) {
-        return "full";
-    }
-    if (article.feedContentHtml) {
-        return "feed";
-    }
-    return "excerpt";
+    return { source, fullContent: "available" };
 }
 
 export function shouldShowArticleDescription(

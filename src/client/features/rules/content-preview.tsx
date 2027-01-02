@@ -7,8 +7,8 @@ import {
     type matchContent,
 } from "../../../shared/content-filter";
 import type { Article } from "../../../shared/types";
-import { articleQuery } from "../../api/query";
-import { routeUrl } from "../../app/route";
+import { articleQuery } from "../../library/queries";
+import { routeUrl } from "../../platform/app-url";
 import { isDesktopApp } from "../../platform/desktop";
 import { PassageToggle } from "../../ui/passage-fold";
 import { RuleSwitch } from "./rule-switch";
@@ -225,7 +225,7 @@ function ContentExample({
                 key={`${index}:${filtered}:${filter.target}`}
             >
                 <h4 dir="auto" title={article.title}>
-                    {isDesktopApp() || sourceLine ? (
+                    {isDesktopApp || sourceLine ? (
                         title
                     ) : (
                         <a

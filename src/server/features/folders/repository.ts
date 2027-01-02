@@ -1,17 +1,25 @@
 import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
 import type { FolderInput } from "../../../shared/api/inputs.js";
-import { validFolderParent } from "../../../shared/folder-tree.js";
+import {
+    changedFolderScopes,
+    validFolderParent,
+} from "../../../shared/folder-tree.js";
 import type { Folder } from "../../../shared/types.js";
 import { InvalidRequestError } from "../../errors.js";
-import { folderBranchSql, now, visibleClause } from "../shared.js";
+import { unreadInFolder } from "../../queries/counts.js";
+import { now, writeTransaction } from "../../sqlite.js";
+import type { RuleMatches } from "../rules/matches.js";
 
 type FolderDetails = Omit<Folder, "unreadCount">;
 const folderColumns =
     "id, parent_id AS parentId, name, position, ordering, sort_direction AS sortDirection";
 
 export class FolderRepository {
-    constructor(private readonly sqlite: Sqlite.Database) {}
+    constructor(
+        private readonly sqlite: Sqlite.Database,
+        private readonly matches: RuleMatches,
+    ) {}
 
     listFolders(userId: number, counts: ReadonlyMap<number, number>): Folder[] {
         const details = this.sqlite
@@ -35,22 +43,14 @@ export class FolderRepository {
         if (!folder) {
             return null;
         }
-        const unreadCount = Number(
-            this.sqlite
-                .prepare(
-                    `SELECT count(DISTINCT feed_articles.article_id) FROM feeds
-                 JOIN feed_articles ON feed_articles.feed_id = feeds.id
-                 JOIN library_articles library ON library.user_id = feeds.user_id AND library.article_id = feed_articles.article_id
-                 WHERE feeds.user_id = @userId AND feeds.folder_id IN (${folderBranchSql})
-                   AND library.is_read = 0 AND ${visibleClause}`,
-                )
-                .pluck()
-                .get({ userId }, id, userId, userId),
-        );
+        const unreadCount = unreadInFolder(this.sqlite, userId, id);
         return { ...folder, unreadCount };
     }
 
-    getFolderDetails(userId: number, id: number): FolderDetails | undefined {
+    private getFolderDetails(
+        userId: number,
+        id: number,
+    ): FolderDetails | undefined {
         return this.sqlite
             .prepare(
                 `SELECT ${folderColumns} FROM folders WHERE user_id = ? AND id = ?`,
@@ -114,6 +114,31 @@ export class FolderRepository {
 
     updateFolder(
         userId: number,
+        id: number,
+        input: Partial<FolderInput>,
+    ): Folder | null {
+        return writeTransaction(this.sqlite, () => {
+            const existing = this.getFolderDetails(userId, id);
+            if (!existing) {
+                return null;
+            }
+            this.saveFolder(userId, existing, input);
+            if (
+                input.parentId !== undefined &&
+                input.parentId !== existing.parentId
+            ) {
+                this.updateRuleScopes(
+                    userId,
+                    existing.parentId,
+                    input.parentId,
+                );
+            }
+            return this.getFolder(userId, id);
+        });
+    }
+
+    private saveFolder(
+        userId: number,
         existing: FolderDetails,
         input: Partial<FolderInput>,
     ): void {
@@ -121,7 +146,7 @@ export class FolderRepository {
         this.assertFolderExists(userId, input.parentId);
         if (
             input.parentId !== undefined &&
-            !validFolderParent(id, input.parentId, this.listOpmlFolders(userId))
+            !validFolderParent(id, input.parentId, this.folderTree(userId))
         ) {
             throw new InvalidRequestError(
                 "Choose a parent outside this folder.",
@@ -152,14 +177,38 @@ export class FolderRepository {
     }
 
     deleteFolder(userId: number, id: number): boolean {
-        return (
-            this.sqlite
-                .prepare("DELETE FROM folders WHERE id = ? AND user_id = ?")
-                .run(id, userId).changes > 0
-        );
+        return writeTransaction(this.sqlite, () => {
+            const deleted = this.sqlite
+                .prepare<[number, number], { parentId: number | null }>(
+                    "DELETE FROM folders WHERE id = ? AND user_id = ? RETURNING parent_id AS parentId",
+                )
+                .get(id, userId);
+            if (!deleted) {
+                return false;
+            }
+            // Direct rules are removed by the foreign key. Children return to the root.
+            if (deleted.parentId !== null) {
+                this.updateRuleScopes(userId, deleted.parentId, null);
+            }
+            return true;
+        });
     }
 
-    listOpmlFolders(
+    updateRuleScopes(
+        userId: number,
+        before: number | null,
+        after: number | null,
+        feedId?: number,
+    ) {
+        const { entered, left } = changedFolderScopes(
+            before,
+            after,
+            this.folderTree(userId),
+        );
+        this.matches.updateFolderRules(userId, [...entered, ...left], feedId);
+    }
+
+    folderTree(
         userId: number,
     ): Array<{ id: number; name: string; parentId: number | null }> {
         return this.sqlite

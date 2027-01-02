@@ -1,49 +1,60 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { youtubeMediaFromUrl } from "../../src/server/article-media.js";
-import { AppDatabase } from "../../src/server/database.js";
+import { describe, expect, it } from "vitest";
+import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
-import { createReaderFeed } from "../helpers/reader-backlog.js";
+import { backlogArticles, createReaderFeed, subscribeToFeed } from "../helpers/reader-backlog.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
-let db: AppDatabase;
-beforeEach(() => {
-  db = new AppDatabase(":memory:");
+function balancedReader() {
+  const db = openTestDatabase(":memory:");
   db.settings.updateSettings(1, { ordering: "balanced" });
-});
-afterEach(() => db.close());
 
-function deliver(
-  feed: string,
-  items: { title: string; url?: string; hours?: number; summary?: string }[],
-  folderId?: number,
-) {
-  const { id } = createReaderFeed(db, feed, `https://example.test/${feed}.xml`);
-  if (folderId) db.feeds.updateFeed(1, id, { folderId });
-  completeFeedRefresh(db.feeds, id, {
-    httpStatus: 200,
-    etag: null,
-    parsed: {
-      title: feed,
-      siteUrl: null,
-      articles: items.map(({ title, url, summary, hours = 0 }, index) => ({
-        title,
-        url: url ?? null,
-        media: url ? youtubeMediaFromUrl(url) : null,
-        publishedAt: new Date(Date.now() - hours * 3_600_000).toISOString(),
-        externalId: String(index),
-        summary: summary ?? "",
-        author: null,
-        imageUrl: null,
-        feedContentHtml: null,
-      })),
-    },
-  });
-  return db.articles.listArticlePage(1, { state: "all", feedId: id }).articles;
+  function deliver(
+    feed: string,
+    items: { title: string; url?: string; hours?: number; summary?: string }[],
+    folderId?: number,
+  ) {
+    const { id } = createReaderFeed(db, feed, `https://example.test/${feed}.xml`);
+    if (folderId) db.feeds.updateFeed(1, id, { folderId });
+    completeFeedRefresh(db, id, {
+      httpStatus: 200,
+      etag: null,
+      parsed: {
+        title: feed,
+        siteUrl: null,
+        articles: items.map(({ title, url, summary, hours = 0 }, index) => ({
+          title,
+          url: url ?? null,
+          media: url ? youtubeMediaFromUrl(url) : null,
+          publishedAt: new Date(Date.now() - hours * 3_600_000).toISOString(),
+          externalId: String(index),
+          summary: summary ?? "",
+          author: null,
+          imageUrl: null,
+          feedContentHtml: null,
+        })),
+      },
+    });
+    return db.articles.listArticlePage(1, { state: "all", feedId: id }).articles;
+  }
+
+  const unread = () => db.articles.listArticlePage(1, { state: "unread" }).articles;
+
+  return { db, deliver, unread };
 }
 
-const unread = () => db.articles.listArticlePage(1, { state: "unread" }).articles;
+async function previewLibrary(items: { title: string; publishedAt: string }[]) {
+  const { db } = balancedReader();
+  await subscribeToFeed(db, "https://example.test/news.xml", {
+    title: "News",
+    siteUrl: null,
+    articles: backlogArticles("News", items),
+  });
+  return db;
+}
 
 describe("balanced unread stories", () => {
   it("ranks individual reports against recent reads when grouping is off", () => {
+    const { db, deliver, unread } = balancedReader();
     const [prior] = deliver("morning", [
       { title: "NASA releases first images from Nancy Grace Roman Space Telescope", hours: 6 },
     ]);
@@ -65,6 +76,7 @@ describe("balanced unread stories", () => {
   });
 
   it("keeps all coverage across page boundaries, even after reading the lead", () => {
+    const { db, deliver, unread } = balancedReader();
     const [lead] = deliver("news", [{ title: "Tesla and SpaceX end merger talks" }]);
     const [related] = deliver("analysis", [
       { title: "Tesla, SpaceX call off merger talks", hours: 2 },
@@ -93,6 +105,7 @@ describe("balanced unread stories", () => {
   });
 
   it("keeps reports from different feeds separate in Grouped and leaves other filters uncollapsed", () => {
+    const { db, deliver, unread } = balancedReader();
     const [first] = deliver("one", [{ title: "Mistral 5 Nano and Flash" }]);
     const [second] = deliver("two", [{ title: "Mistral 5 Flash and Nano", hours: 2 }]);
     const [other] = deliver("three", [{ title: "A weekend on the river", hours: 1 }]);
@@ -117,6 +130,7 @@ describe("balanced unread stories", () => {
   });
 
   it("previews two stories per feed and keeps every related article in reading order", () => {
+    const { db, deliver } = balancedReader();
     const [lead, update, second, third, followUp] = deliver("news", [
       { title: "Tesla and SpaceX end merger talks" },
       { title: "Tesla, SpaceX call off merger talks", hours: 2 },
@@ -159,6 +173,7 @@ describe("balanced unread stories", () => {
   });
 
   it("keeps a better match for a third story out of the preview", () => {
+    const { db, deliver } = balancedReader();
     const [first, second, third, update] = deliver("space", [
       { title: "Mars mission Orion lands" },
       { title: "Stock markets close higher", hours: 1 },
@@ -176,7 +191,77 @@ describe("balanced unread stories", () => {
     ]);
   });
 
+  it("uses older headlines to distinguish recurring phrases in a two-story preview", async () => {
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    const db = await previewLibrary([
+      { title: "Oxford council approves library", publishedAt: hoursAgo(0) },
+      { title: "Weekend weather forecast", publishedAt: hoursAgo(1) },
+      { title: "Oxford council approves transit", publishedAt: hoursAgo(2) },
+      { title: "Oxford council approves playground", publishedAt: hoursAgo(72) },
+      { title: "Oxford council approves budget", publishedAt: hoursAgo(80) },
+      { title: "Oxford council approves housing", publishedAt: hoursAgo(90) },
+      { title: "Oxford council approves bridge", publishedAt: hoursAgo(100) },
+    ]);
+    const [library, weather] = db.articles.listArticlePage(1, { state: "all" }).articles;
+    const preview = db.articles.listArticlePage(1, { state: "unread", groupBy: "feed" });
+    expect(preview.articles).toEqual([library, weather]);
+  });
+
+  it("includes the full 48 hours after the second lead and keeps the cutoff article unread", async () => {
+    const cutoff = "2026-09-20T12:00:00.001Z";
+    const db = await previewLibrary([
+      { title: "Weather forecast", publishedAt: "2026-09-23T12:00:00.000Z" },
+      { title: "Orion crew capsule lands", publishedAt: "2026-09-22T12:00:00.001Z" },
+      { title: "Orion crew capsule lands safely", publishedAt: cutoff },
+      { title: "Orion crew capsule lands offshore", publishedAt: "2026-09-20T12:00:00.000Z" },
+    ]);
+    const query = { state: "unread", groupBy: "feed" } as const;
+    const preview = db.articles.listArticlePage(1, query);
+    expect(preview.articles.map((article) => article.title)).toEqual([
+      "Weather forecast",
+      "Orion crew capsule lands",
+      "Orion crew capsule lands safely",
+    ]);
+    const marked = db.articles.markArticlesRead(1, {
+      state: "unread",
+      olderThan: cutoff,
+      confirmedCount: 1,
+    });
+    expect(marked).toBe(1);
+    expect(db.articles.listArticlePage(1, { state: "unread" }).articles).toEqual(preview.articles);
+  });
+
+  it("reports a removed story member even when another article takes its place", async () => {
+    const db = await previewLibrary([
+      { title: "Budget vote", publishedAt: "2026-09-22T13:00:00.000Z" },
+      { title: "Orion crew capsule lands", publishedAt: "2026-09-22T12:00:00.000Z" },
+      { title: "Orion crew capsule lands safely", publishedAt: "2026-09-22T11:00:00.000Z" },
+      { title: "Weather forecast", publishedAt: "2026-09-22T10:00:00.000Z" },
+    ]);
+    const [budget, lead, member] = db.articles.listArticlePage(1, { state: "all" }).articles;
+    if (!budget || !lead || !member) throw new Error("Missing articles");
+    db.articles.updateArticleState(1, budget.id, { isRead: true });
+    const query = { state: "unread", limit: 1 } as const;
+    const first = db.articles.listArticlePage(1, query);
+    expect(first.continuesStory).toBe(true);
+    if (!first.snapshotId) throw new Error("Missing reading list");
+
+    // On another device, the reader puts one item back and finishes another.
+    db.articles.updateArticleState(1, budget.id, { isRead: false });
+    db.articles.updateArticleState(1, member.id, { isRead: true });
+    const refreshed = db.articles.listArticlePage(1, {
+      ...query,
+      previousSnapshot: first.snapshotId,
+    });
+    expect(refreshed.removedIds).toEqual([member.id]);
+    expect(refreshed.articles).toEqual([budget]);
+    if (!refreshed.nextCursor) throw new Error("Missing next page");
+    const next = db.articles.listArticlePage(1, { cursor: refreshed.nextCursor });
+    expect(next.articles).toEqual([lead]);
+  });
+
   it("keeps a linked story together and limits only Balanced Unread previews by story", () => {
+    const { db, deliver } = balancedReader();
     const [first, second, lead, member, earlier] = deliver("project", [
       { title: "Project preview" },
       { title: "Project roadmap", hours: 1 },
@@ -219,6 +304,7 @@ describe("balanced unread stories", () => {
   });
 
   it("uses a folder's Balanced setting only inside that folder when the inbox is chronological", () => {
+    const { db, deliver } = balancedReader();
     const folder = db.folders.createFolder(1, { name: "Updates" });
     const rows = deliver(
       "news",
@@ -245,6 +331,7 @@ describe("balanced unread stories", () => {
   });
 
   it("gives a fresh third source a turn before a second article from a busy folder", () => {
+    const { db, deliver, unread } = balancedReader();
     const folder = db.folders.createFolder(1, { name: "News" });
     const [first, next] = deliver(
       "news",
@@ -257,6 +344,7 @@ describe("balanced unread stories", () => {
   });
 
   it("lets a fresh update precede a stale first story from another folder", () => {
+    const { db, deliver, unread } = balancedReader();
     const folder = db.folders.createFolder(1, { name: "Archive" });
     const [stale] = deliver("archive", [{ title: "Weekend preview", hours: 96 }], folder.id);
     const fresh = deliver("news", [{ title: "Final score" }, { title: "Match report", hours: 3 }]);
@@ -264,6 +352,7 @@ describe("balanced unread stories", () => {
   });
 
   it("uses the selected folder's oldest-first direction even with a newest-first inbox", () => {
+    const { db, deliver } = balancedReader();
     const { id } = db.folders.createFolder(1, { name: "Backlog" });
     db.folders.updateFolder(1, id, { sortDirection: "oldest" });
     const [early] = deliver("weekly", [{ title: "Season preview", hours: 72 }], id);
@@ -275,6 +364,7 @@ describe("balanced unread stories", () => {
   });
 
   it("collects translated coverage and leaves posts that quote it in their own rows", () => {
+    const { deliver, unread } = balancedReader();
     const [lead] = deliver("en", [{ title: "Spotify Wrapped 2026 introduces Audio Twins" }]);
     const [translation] = deliver("de", [
       { title: "Spotify Wrapped 2026 ist da, die Highlights im Überblick", hours: 2 },
@@ -299,6 +389,7 @@ describe("balanced unread stories", () => {
   });
 
   it("collects broadcasts by title, ignores sponsorship text and keeps today's event fresh", () => {
+    const { db, deliver, unread } = balancedReader();
     const broadcast = (i: number) => ({
       title: `K${(i % 5) + 1} D${i < 5 ? 2 : 1} | Open | Polish Squash Tour Open - Legionowo`,
       hours: i,
@@ -328,6 +419,7 @@ describe("balanced unread stories", () => {
   });
 
   it("collects one repository's commit burst without folding releases or the previous day", () => {
+    const { deliver, unread } = balancedReader();
     const repo = "https://github.com/example/project/";
     const rows = deliver("changes", [
       { title: "Fix keyboard shortcuts", url: `${repo}commit/abc` },
@@ -346,6 +438,7 @@ describe("balanced unread stories", () => {
   });
 
   it("moves a second report down after an individual read, but not after a bulk clear", () => {
+    const { db, deliver, unread } = balancedReader();
     const [prior] = deliver("morning", [
       { title: "NASA releases first images from Nancy Grace Roman Space Telescope", hours: 8 },
     ]);
@@ -372,6 +465,7 @@ describe("balanced unread stories", () => {
   });
 
   it("keeps a new version ahead of unrelated older news", () => {
+    const { db, deliver, unread } = balancedReader();
     const release = (version: string) => `Android 17 QPR3 Beta ${version} rolling out for Pixel`;
     const [prior] = deliver("yesterday", [{ title: release("5"), hours: 21 }]);
     const [update] = deliver("today", [{ title: release("6") }]);
@@ -384,10 +478,11 @@ describe("balanced unread stories", () => {
   });
 
   it("recognizes a short headline linking to the same page and ignores older history", () => {
+    const { db, deliver, unread } = balancedReader();
     const url = "https://example.test/guides";
     const [post] = deliver("author", [{ title: "UI style guides", url, hours: 88 }]);
     const [link] = deliver("links", [
-      { title: "Collection of preserved UI style guides", url: `${url}/`, hours: 118 },
+      { title: "Collection de références graphiques", url: `${url}/`, hours: 118 },
     ]);
     const [other] = deliver("news", [{ title: "City guide to Warsaw", hours: 90 }]);
     if (!post || !link || !other) throw new Error("Missing delivery");

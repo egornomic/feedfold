@@ -1,34 +1,27 @@
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
 import Sqlite from "better-sqlite3";
 import { chromium } from "playwright-core";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { HIDE_SHORTS_RULE } from "../../src/client/features/onboarding/onboarding-state.js";
+import { beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../src/server/app.js";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
 import { youtubeConfiguration } from "../../src/server/features/youtube/config.js";
-import { digest } from "../../src/server/features/youtube/crypto.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
+import { sessionCookie } from "../../src/server/http/session.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { DESKTOP_POLICY } from "../../src/server/service-policy.js";
 import { inputs } from "../../src/shared/api/inputs.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
-import type { Rule } from "../../src/shared/types.js";
-import { cookieFrom } from "../helpers/app.js";
-import { completeFeedRefresh, previewFeed, refreshYouTube } from "../helpers/feeds.js";
-import { createTestYouTube, startRevocationProvider } from "../helpers/youtube.js";
+import type { Rule } from "../../src/shared/rules.js";
+import { completeFeedRefresh, refreshYouTube } from "../helpers/feeds.js";
+import { serve } from "../helpers/publisher.js";
+import { previewFeed } from "../helpers/refresh.js";
+import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { cookieFrom, createTestAuth } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
+import { createTestYouTube } from "../helpers/youtube.js";
+import { startRevocationProvider } from "../helpers/youtube-provider.js";
 
-const cleanups: Array<() => void> = [];
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
-});
 const first = { id: `UC${"a".repeat(22)}`, title: "First channel" };
 const second = { id: `UC${"b".repeat(22)}`, title: "Second channel" };
 const third = { id: `UC${"c".repeat(22)}`, title: "Third channel" };
@@ -36,9 +29,7 @@ const url = (id: string) => `https://www.youtube.com/feeds/videos.xml?channel_id
 
 describe("YouTube configuration", () => {
   it("loads local credentials or a complete secrets file without mixing their keys", () => {
-    const directory = mkdtempSync(join(tmpdir(), "youtube-config-"));
-    cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-    const file = join(directory, "secrets.json");
+    const file = temporaryPath("secrets.json");
     const key = randomBytes(32);
     const environment = {
       FEEDFOLD_YOUTUBE_CLIENT_ID: "local-client",
@@ -75,16 +66,11 @@ describe("YouTube configuration", () => {
 });
 
 function setup(limit: number | null = null, origin = "http://localhost:45173") {
-  const database = new AppDatabase(":memory:", 20, {
+  const database = openTestDatabase(":memory:", 20, {
     ...DESKTOP_POLICY,
     maxFeedsPerAccount: limit,
   });
-  cleanups.push(() => database.close());
-  const refresh = new FeedRefreshService(
-    database.feeds,
-    new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 1000),
-  );
-  const youtube = createTestYouTube(database, refresh, origin);
+  const youtube = createTestYouTube(database, origin);
   youtube.connect(1);
   return { database, ...youtube };
 }
@@ -92,13 +78,13 @@ function setup(limit: number | null = null, origin = "http://localhost:45173") {
 describe("individual YouTube channels", () => {
   it("fills the first page with regular videos by default and keeps each reader's choice", async () => {
     const { database } = setup();
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+    const auth = createTestAuth(database, { maxAccounts: 2 });
     await auth.register("videos", "reader-password");
     await auth.register("all-uploads", "reader-password");
     const feedUrl = url(first.id);
     const input = inputs.createFeed.parse({ sourceKind: "published", feedUrl });
     const feed = database.feeds.createFeed(1, input);
-    const refresh = (...paths: string[]) => refreshYouTube(database.feeds, feed, ...paths);
+    const refresh = (...paths: string[]) => refreshYouTube(database, feed, ...paths);
     const titles = (userId: number) =>
       database.articles.listArticlePage(userId, { state: "all" }).articles.map((a) => a.title);
     const videos = Array.from({ length: 11 }, (_, i) => `video${i}`);
@@ -144,13 +130,13 @@ describe("individual YouTube channels", () => {
     const preview = (rule: Rule) =>
       database.rules.previewRule(1, { ...rule, ruleId: rule.id }).matches.map((item) => item.title);
     const folder = database.folders.createFolder(1, { name: "YouTube" });
-    const setupRule = database.rules.createRule(1, HIDE_SHORTS_RULE);
+    const setupRule = database.rules.ensureShortsRule(1, null);
     const feed = database.feeds.createFeed(1, {
       feedUrl: url(first.id),
       folderId: folder.id,
       includeShorts: true,
     });
-    refreshYouTube(database.feeds, feed, "shorts/one");
+    refreshYouTube(database, feed, "shorts/one");
     const visible = () => database.articles.listArticlePage(1, { state: "all" }).articles;
     expect(visible()).toHaveLength(1);
     service.createShortsRule(1);
@@ -161,8 +147,7 @@ describe("individual YouTube channels", () => {
     const defaults = database.rules.listRules(1);
     expect(defaults.map((rule) => rule.matchedCount)).toEqual([0, 0]);
     for (const rule of defaults) expect(preview(rule)).toHaveLength(rule.matchedCount);
-    const { shortsDefault, ...personal } = HIDE_SHORTS_RULE;
-    const rule = database.rules.createRule(1, personal);
+    const rule = database.rules.createRule(1, setupRule);
     expect(preview(rule)).toEqual(["one"]);
     expect(visible()).toHaveLength(0);
     database.rules.deleteRule(1, rule.id);
@@ -175,7 +160,7 @@ describe("individual YouTube channels", () => {
 describe("YouTube subscription sync", () => {
   it("uses the connection's Shorts choice without changing the default for OPML imports", () => {
     const { database, service } = setup();
-    database.rules.createRule(1, HIDE_SHORTS_RULE);
+    database.rules.ensureShortsRule(1, null);
     service.reconcile(1, [first]);
     const [synced] = database.feeds.listFeeds(1);
     if (!synced) throw new Error("Missing synced feed");
@@ -188,7 +173,7 @@ describe("YouTube subscription sync", () => {
     );
     expect(imported.imported).toBe(1);
     for (const feed of database.feeds.listFeeds(1)) {
-      refreshYouTube(database.feeds, feed, `shorts/clip${feed.id}`, `watch?v=video${feed.id}`);
+      refreshYouTube(database, feed, `shorts/clip${feed.id}`, `watch?v=video${feed.id}`);
     }
     const titles = () =>
       database.articles
@@ -209,7 +194,7 @@ describe("YouTube subscription sync", () => {
     const outside = database.feeds.createFeed(1, { feedUrl: "https://example.com/feed" });
     for (const source of [feed, outside]) {
       refreshYouTube(
-        database.feeds,
+        database,
         source,
         `shorts/short123${source.id}`,
         `watch?v=video123${source.id}`,
@@ -227,79 +212,53 @@ describe("YouTube subscription sync", () => {
     expect(visible.filter((article) => article.media?.type === "video")).toHaveLength(2);
   });
 
-  it.each([false, true])(
-    "carries the Shorts preference %s through authorization without creating a rule early",
-    async (filterShorts) => {
-      const { database, service } = setup();
-      const auth = new AuthService(database.auth, 20);
-      const session = await auth.register("shorts-reader", "test-password-long");
-      if (!session) throw new Error("Registration failed");
-      const authorization = new URL(service.authorize(1, session.token, filterShorts));
-      const state = authorization.searchParams.get("state") as string;
-      expect(service.consumeState(1, session.token, state).filterShorts).toBe(filterShorts);
-      expect(database.rules.listRules(1)).toHaveLength(0);
-      expect(database.bootstrap.getBootstrap(1).folders).toHaveLength(0);
-    },
-  );
-
   it("keeps an existing login when returning from another site after starting YouTube connect", async () => {
     const { database, service } = setup();
     database.connection.prepare("DELETE FROM youtube_connections").run();
-    const auth = new AuthService(database.auth, 20, { registrationMode: "open" });
+    const auth = createTestAuth(database, { registrationMode: "open" });
     const session = await auth.register("oauth-reader", "test-password-long");
     if (!session) throw new Error("Registration failed");
     const services = createApplicationServices({ database, credentialCipher: null });
     const app = await createApp({ ...services, authService: auth, youtubeService: service });
-    const provider = createServer((_request, response) => {
+    afterTest(() => app.close());
+    const provider = await serve((_request, response) => {
       response.setHeader("Content-Type", "text/html");
       response.end("<html><body>OAuth provider</body></html>");
     });
-    await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
     const browser = await chromium.launch({ headless: true });
-    try {
-      const origin = await app.listen({ host: "0.0.0.0", port: 0 });
-      const local = origin.replace("0.0.0.0", "127.0.0.1");
-      const external = `http://localhost:${(provider.address() as AddressInfo).port}`;
-      const context = await browser.newContext();
-      await context.addCookies([
-        {
-          name: "feedfold_session",
-          value: session.token,
-          url: local,
-          httpOnly: true,
-          sameSite: "Strict",
-        },
-      ]);
-      const page = await context.newPage();
-      await page.goto(`${local}/health`);
-      const authorization = await page.evaluate(async () => {
-        const response = await fetch("/api/youtube/connect", { method: "POST" });
-        return response.json() as Promise<{ url: string }>;
-      });
-      const params = new URL(authorization.url).searchParams;
-      expect(params.get("redirect_uri")).toBe("http://localhost:45173/api/youtube/callback");
-      const state = params.get("state");
-      await page.goto(`${external}/health`);
-      const responsePromise = page.waitForResponse((response) =>
-        response.url().includes("/api/youtube/callback"),
-      );
-      await page.evaluate((url) => {
-        window.location.href = url;
-      }, `${local}/api/youtube/callback?state=${state}&error=access_denied`);
-      const response = await responsePromise;
-      expect(response.status()).toBe(303);
-      expect(response.headers().location).toBe("/settings/feeds?youtube=cancelled");
-      expect(auth.userForToken(session.token)?.id).toBe(session.user.id);
-    } finally {
-      await browser.close();
-      await new Promise<void>((resolve, reject) =>
-        provider.close((error) => (error ? reject(error) : resolve())),
-      );
-      await app.close();
-      await services.refreshService.stop();
-      await services.extractionQueue.stop();
-      await services.webFeedService.close();
-    }
+    afterTest(() => browser.close());
+    const local = await app.listen({ host: "127.0.0.1", port: 0 });
+    const external = provider.replace("127.0.0.1", "localhost");
+    const context = await browser.newContext();
+    await context.addCookies([
+      {
+        name: "feedfold_session",
+        value: session.token,
+        url: local,
+        httpOnly: true,
+        sameSite: "Strict",
+      },
+    ]);
+    const page = await context.newPage();
+    await page.goto(`${local}/health`);
+    const authorization = await page.evaluate(async () => {
+      const response = await fetch("/api/youtube/connect", { method: "POST" });
+      return response.json() as Promise<{ url: string }>;
+    });
+    const params = new URL(authorization.url).searchParams;
+    expect(params.get("redirect_uri")).toBe("http://localhost:45173/api/youtube/callback");
+    const state = params.get("state");
+    await page.goto(`${external}/health`);
+    const responsePromise = page.waitForResponse((response) =>
+      response.url().includes("/api/youtube/callback"),
+    );
+    await page.evaluate((url) => {
+      window.location.href = url;
+    }, `${local}/api/youtube/callback?state=${state}&error=access_denied`);
+    const response = await responsePromise;
+    expect(response.status()).toBe(303);
+    expect(response.headers().location).toBe("/settings/feeds?youtube=cancelled");
+    expect(auth.sessions.verify(session.token)?.user?.id).toBe(session.user.id);
   });
 
   it("adds channels once, adopts matching feeds, preserves organization, and removes unsubscribed feeds", () => {
@@ -322,8 +281,15 @@ describe("YouTube subscription sync", () => {
     const nextSync = Date.parse(service.status(1).nextSyncAt as string);
     expect(nextSync - Date.now()).toBeGreaterThan(23 * 60 * 60_000);
     expect(nextSync - Date.now()).toBeLessThanOrEqual(24 * 60 * 60_000);
+    refreshYouTube(database, manual, "watch?v=video123");
+    const [video] = database.articles.listArticlePage(1, { state: "all" }).articles;
+    if (!video) throw new Error("Missing video");
+    database.articles.updateArticleState(1, video.id, { isSaved: true });
     service.reconcile(1, [second]);
     expect(database.feeds.getFeed(1, manual.id)).toBeNull();
+    expect(database.articles.listArticlePage(1, { state: "saved" }).articles).toMatchObject([
+      { id: video.id, isSaved: true },
+    ]);
     expect(database.feeds.getFeed(1, unrelated.id)).not.toBeNull();
     service.reconcile(1, []);
     expect(service.status(1).feedCount).toBe(0);
@@ -394,36 +360,10 @@ describe("YouTube subscription sync", () => {
     modified[modified.length - 1] = (modified[modified.length - 1] ?? 0) ^ 1;
     expect(() => cipher.decrypt(1, modified.toString("base64"))).toThrow();
   });
-
-  it("binds authorization to its account and login session and accepts each callback only once", async () => {
-    const { database, service } = setup();
-    const auth = new AuthService(database.auth, 20);
-    const session = await auth.register("youtube-reader", "test-password-long");
-    if (!session) throw new Error("Registration failed");
-    // The authorized user id comes from the same session lookup used by HTTP authentication.
-    const user = auth.userForToken(session.token);
-    if (!user) throw new Error("Session not found");
-    const authorization = new URL(service.authorize(user.id, session.token));
-    const state = authorization.searchParams.get("state") as string;
-    expect(authorization.searchParams.get("scope")).toBe(
-      "https://www.googleapis.com/auth/youtube.readonly",
-    );
-    expect(() => service.consumeState(user.id + 1, session.token, state)).toThrow("expired");
-    expect(() => service.consumeState(user.id, "another-session", state)).toThrow("expired");
-    const { verifier, filterShorts } = service.consumeState(user.id, session.token, state);
-    expect(filterShorts).toBe(false);
-    expect(digest(verifier)).toBe(authorization.searchParams.get("code_challenge"));
-    expect(() => service.consumeState(user.id, session.token, state)).toThrow("expired");
-    const expired = new URL(service.authorize(user.id, session.token));
-    database.connection.prepare("UPDATE youtube_oauth_states SET expires_at = '2000-01-01'").run();
-    expect(() =>
-      service.consumeState(user.id, session.token, expired.searchParams.get("state") as string),
-    ).toThrow("expired");
-  });
 });
 
 describe("YouTube data retention", () => {
-  beforeAll(startRevocationProvider);
+  beforeAll(() => startRevocationProvider());
 
   it("keeps the connection, feeds and Shorts rule when revocation fails", async () => {
     const { database, service, connect } = setup();
@@ -440,31 +380,40 @@ describe("YouTube data retention", () => {
   });
 
   it("migrates existing generated-rule ownership without claiming personal rules", async () => {
-    const { database, service, connect } = setup();
-    service.reconcile(1, [first]);
-    service.createShortsRule(1);
-    const generated = database.rules.listRules(1)[0];
-    if (!generated) throw new Error("Missing generated rule");
-    const personal = database.rules.createRule(1, {
-      name: "My own filter",
-      conditions: [{ field: "title", pattern: "advertisement" }],
-      conditionOperator: "and",
-      action: "hide",
-    });
-    database.connection.exec(`
-      ALTER TABLE rules DROP COLUMN youtube_generated;
-      ALTER TABLE youtube_connections ADD COLUMN shorts_rule_id INTEGER REFERENCES rules(id) ON DELETE SET NULL;
-      DELETE FROM migrations WHERE version = 52;
-    `);
-    database.connection
-      .prepare("UPDATE youtube_connections SET shorts_rule_id = ? WHERE user_id = 1")
-      .run(generated.id);
-    migrateDatabase(database.connection, 20);
+    const path = temporaryPath("library.db");
+    const previous = new Sqlite(path);
+    try {
+      migrateDatabase(previous, 51);
+      previous.exec(`
+        INSERT INTO folders(id,user_id,name,created_at,updated_at) VALUES (1,1,'YouTube','2026','2026');
+        INSERT INTO rules(id,user_id,folder_id,name,conditions_json,condition_operator,action,created_at,updated_at)
+        VALUES (1,1,1,'Generated','[{"field":"media","pattern":"short"}]','and','hide','2026','2026'),
+               (2,1,1,'Personal','[{"field":"media","pattern":"short"}]','and','hide','2026','2026');
+        INSERT INTO youtube_connections(user_id,channel_id,channel_title,refresh_token,next_sync_at,shorts_rule_id)
+        VALUES (1,'test','Channel','fixture','2026',1);
+      `);
+      migrateDatabase(previous, 78);
+      // A filter edited before this upgrade still carries the old generation flag.
+      previous.exec(`
+        INSERT INTO rules(user_id,name,conditions_json,condition_operator,action,created_at,updated_at,youtube_generated,shorts_default)
+        VALUES (1,'Repurposed','[{"field":"title","pattern":"ad"}]','and','hide','2026','2026',1,0);
+      `);
+    } finally {
+      previous.close();
+    }
+    const database = openTestDatabase(path);
+    const { service, connect } = createTestYouTube(database, "http://localhost");
+    connect(1);
     await service.disconnect(1, false);
     connect(1);
     service.reconcile(1, [first]);
     await service.disconnect(1, true);
-    expect(database.rules.listRules(1).map((rule) => rule.id)).toEqual([personal.id]);
+    expect(
+      database.rules
+        .listRules(1)
+        .map((rule) => rule.name)
+        .sort(),
+    ).toEqual(["Personal", "Repurposed"]);
     expect(database.connection.pragma("foreign_key_check")).toEqual([]);
   });
 
@@ -493,7 +442,7 @@ describe("YouTube data retention", () => {
   it("preserves a pre-existing Shorts rule that the user created", async () => {
     const { database, service } = setup();
     service.reconcile(1, [first]);
-    const folder = database.bootstrap.getBootstrap(1).folders[0];
+    const folder = database.getBootstrap(1).folders[0];
     if (!folder) throw new Error("Missing YouTube folder");
     const personal = database.rules.createRule(1, {
       name: "My Shorts filter",
@@ -503,6 +452,11 @@ describe("YouTube data retention", () => {
       action: "hide",
     });
     service.createShortsRule(1);
+    expect(database.rules.listRules(1)).toEqual([personal]);
+    const disabled = database.rules.updateRule(1, personal.id, { enabled: false });
+    service.createShortsRule(1);
+    expect(database.rules.listRules(1)).toHaveLength(2);
+    expect(database.rules.getRule(1, personal.id)).toEqual(disabled);
     await service.disconnect(1, true);
     expect(database.rules.listRules(1).map((rule) => rule.id)).toEqual([personal.id]);
   });
@@ -528,7 +482,7 @@ describe("YouTube data retention", () => {
       const feed = database.feeds.listFeeds(1)[0];
       if (!feed) throw new Error("Missing synced feed");
       const ordinary = database.feeds.createFeed(1, { feedUrl: "https://example.com/feed" });
-      refreshYouTube(database.feeds, feed, "watch?v=video123");
+      refreshYouTube(database, feed, "watch?v=video123");
       const article = database.articles.listArticlePage(1, { state: "all" }).articles[0];
       if (!article) throw new Error("Missing video");
       database.articles.updateArticleState(1, article.id, { isRead: true, isSaved: true });
@@ -537,6 +491,9 @@ describe("YouTube data retention", () => {
       await service.disconnect(1, removeFeeds);
       expect(service.status(1)).toMatchObject({ connected: false, feedCount: 0 });
       expect(database.feeds.getFeed(1, ordinary.id)).not.toBeNull();
+      expect(database.articles.listArticlePage(1, { state: "saved" }).articles).toMatchObject([
+        { id: article.id, isRead: true, isSaved: true },
+      ]);
       if (removeFeeds) {
         expect(database.feeds.getFeed(1, feed.id)).toBeNull();
         expect(database.articles.listArticlePage(1, { state: "all" }).articles).toEqual([]);
@@ -570,13 +527,26 @@ describe("YouTube data retention", () => {
         conditionOperator: "and",
         action: "hide",
       });
+      const generated = database.rules.listRules(1).find((rule) => rule.id !== personal.id);
+      if (!generated) throw new Error("Missing Shorts filter");
+      database.rules.updateRule(1, generated.id, { name: "Skip short clips", enabled: false });
       const retained = database.rules.listRules(1);
       await service.disconnect(1, false);
       expect(database.rules.listRules(1)).toEqual(retained);
       connect(1);
       service.reconcile(1, [first]);
       if (filterShorts) service.createShortsRule(1);
-      expect(database.rules.listRules(1)).toEqual(retained);
+      expect(database.rules.listRules(1)).toEqual(
+        expect.arrayContaining([
+          personal,
+          expect.objectContaining({
+            id: generated.id,
+            name: "Skip short clips",
+            enabled: filterShorts,
+          }),
+        ]),
+      );
+      expect(database.rules.listRules(1)).toHaveLength(2);
       await service.disconnect(1, true);
       expect(database.rules.listRules(1).map((rule) => rule.id)).toEqual([personal.id]);
     },
@@ -613,7 +583,7 @@ describe("YouTube data retention", () => {
 describe("YouTube backup privacy", () => {
   it("restores a saved video without the synced subscription or unrelated publisher cache", async () => {
     const { database, service } = setup();
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+    const auth = createTestAuth(database, { maxAccounts: 2 });
     const owner = await auth.register("collector", "reader-password");
     const neighbor = await auth.register("neighbor", "reader-password");
     if (!owner || !neighbor) throw new Error("Missing reader");
@@ -629,7 +599,7 @@ describe("YouTube backup privacy", () => {
         .prepare("INSERT INTO youtube_feeds (user_id,channel_id,feed_id) VALUES (?,?,?)")
         .run(owner.user.id, second.id, paused.id),
     ).toThrow("FOREIGN KEY");
-    completeFeedRefresh(database.feeds, synced.id, {
+    completeFeedRefresh(database, synced.id, {
       httpStatus: 200,
       etag: '"old"',
       parsed: {
@@ -654,9 +624,7 @@ describe("YouTube backup privacy", () => {
     if (!video) throw new Error("Missing video");
     database.articles.updateArticleState(owner.user.id, video.id, { isRead: true, isSaved: true });
 
-    const directory = mkdtempSync(join(tmpdir(), "feedfold-synced-backup-"));
-    cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-    const path = join(directory, "restore.db");
+    const path = temporaryPath("restore.db");
     await database.connection.backup(path);
     const snapshot = new Sqlite(path);
     try {
@@ -691,8 +659,8 @@ describe("YouTube backup privacy", () => {
       );
       expect(restored.articles.getArticle(neighbor.user.id, video.id)).toBeNull();
       expect(restored.feeds.getFeed(neighbor.user.id, paused.id)?.paused).toBe(true);
-      expect(restored.feeds.getRefreshCandidates([paused.id])).toMatchObject([{ etag: null }]);
-      expect(database.feeds.getRefreshCandidates([synced.id])).toMatchObject([{ etag: '"old"' }]);
+      expect(restored.sources.getRefreshCandidates([paused.id])).toMatchObject([{ etag: null }]);
+      expect(database.sources.getRefreshCandidates([synced.id])).toMatchObject([{ etag: '"old"' }]);
       expect(service.status(owner.user.id).connected).toBe(true);
     } finally {
       restored.close();
@@ -701,7 +669,7 @@ describe("YouTube backup privacy", () => {
 
   it("restores account login and ordinary feeds but cannot restore Google connections or synced subscriptions", async () => {
     const { database, service } = setup();
-    const auth = new AuthService(database.auth, 20);
+    const auth = createTestAuth(database);
     const session = await auth.register("backup-reader", "backup-reader-password");
     if (!session) throw new Error("Registration failed");
     const ordinary = database.feeds.createFeed(1, { feedUrl: "https://example.com/feed" });
@@ -718,12 +686,11 @@ describe("YouTube backup privacy", () => {
       expect(snapshot.pragma("foreign_key_check")).toEqual([]);
       expect(database.feeds.listFeeds(1)).toHaveLength(2);
       expect(service.status(1).connected).toBe(true);
-      const directory = mkdtempSync(join(tmpdir(), "feedfold-recovery-"));
-      const path = join(directory, "feedfold.db");
+      const path = temporaryPath();
       writeFileSync(path, snapshot.serialize());
       const restored = new AppDatabase(path);
       try {
-        const restoredAuth = new AuthService(restored.auth, 20);
+        const restoredAuth = createTestAuth(restored);
         expect(await restoredAuth.login("backup-reader", "wrong-password")).toBeNull();
         expect(await restoredAuth.login("backup-reader", "backup-reader-password")).toMatchObject({
           user: { publicId: session.user.publicId },
@@ -732,7 +699,6 @@ describe("YouTube backup privacy", () => {
         expect(restored.settings.getSettings(1)).toEqual(database.settings.getSettings(1));
       } finally {
         restored.close();
-        rmSync(directory, { recursive: true, force: true });
       }
     } finally {
       snapshot.close();
@@ -743,7 +709,7 @@ describe("YouTube backup privacy", () => {
 describe("YouTube HTTP account boundaries", () => {
   it("deletes the local account and imported feeds when Google access cannot be revoked", async () => {
     const { database, service } = setup();
-    const auth = new AuthService(database.auth, 20);
+    const auth = createTestAuth(database);
     const session = await auth.register("deleting-reader", "test-password-long");
     if (!session) throw new Error("Registration failed");
     service.reconcile(1, [first]);
@@ -752,7 +718,7 @@ describe("YouTube HTTP account boundaries", () => {
       .run();
     const services = createApplicationServices({ database, credentialCipher: null });
     const app = await createApp({ ...services, authService: auth, youtubeService: service });
-    const cookie = cookieFrom(auth.sessionCookie(session.token, false));
+    const cookie = cookieFrom(sessionCookie(session.token, false));
     try {
       const response = await app.inject({
         method: "DELETE",
@@ -760,15 +726,12 @@ describe("YouTube HTTP account boundaries", () => {
         headers: { cookie },
       });
       expect(response.statusCode).toBe(204);
-      expect(auth.userForToken(session.token)).toBeNull();
+      expect(auth.sessions.verify(session.token)).toBeNull();
       expect(service.status(1)).toMatchObject({ connected: false, feedCount: 0 });
       expect(database.feeds.listFeeds(1)).toHaveLength(0);
       expect(database.connection.pragma("foreign_key_check")).toEqual([]);
     } finally {
       await app.close();
-      await services.refreshService.stop();
-      await services.extractionQueue.stop();
-      await services.webFeedService.close();
     }
   });
 
@@ -776,7 +739,7 @@ describe("YouTube HTTP account boundaries", () => {
     const origin = "https://feedfold.com";
     const { database, service } = setup(null, origin);
     database.connection.prepare("UPDATE youtube_connections SET next_sync_at = '2100-01-01'").run();
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 2, registrationMode: "open" });
+    const auth = createTestAuth(database, { maxAccounts: 2, registrationMode: "open" });
     const firstSession = await auth.register("first-reader", "test-password-long");
     const secondSession = await auth.register("second-reader", "test-password-long");
     if (!firstSession || !secondSession) throw new Error("Registration failed");
@@ -788,8 +751,8 @@ describe("YouTube HTTP account boundaries", () => {
       youtubeService: service,
       publicOrigin: origin,
     });
-    const cookie = cookieFrom(auth.sessionCookie(firstSession.token, false));
-    const otherCookie = cookieFrom(auth.sessionCookie(secondSession.token, false));
+    const cookie = cookieFrom(sessionCookie(firstSession.token, false));
+    const otherCookie = cookieFrom(sessionCookie(secondSession.token, false));
     try {
       expect((await app.inject({ url: "/api/youtube" })).statusCode).toBe(401);
       expect(
@@ -838,7 +801,10 @@ describe("YouTube HTTP account boundaries", () => {
       }
       const newSession = await auth.login("first-reader", "test-password-long");
       if (!newSession) throw new Error("Login failed");
-      const throttled = await connect(cookieFrom(auth.sessionCookie(newSession.token, false)));
+      const newCookie = cookieFrom(sessionCookie(newSession.token, false));
+      const wrongSession = await cancel(newCookie, pendingState);
+      expect(wrongSession.headers.location).toBe("/settings/feeds?youtube=failed");
+      const throttled = await connect(newCookie);
       expect(throttled.statusCode).toBe(429);
       expect(Number(throttled.headers["retry-after"])).toBeGreaterThan(0);
       expect(Number(throttled.headers["retry-after"])).toBeLessThanOrEqual(600);
@@ -849,6 +815,15 @@ describe("YouTube HTTP account boundaries", () => {
       database.connection.prepare("UPDATE auth_rate_limits SET reset_at = 0").run();
       const afterCooldown = await connect(cookie);
       expect(afterCooldown.statusCode).toBe(200);
+      const expiredState = new URL(afterCooldown.json<{ url: string }>().url).searchParams.get(
+        "state",
+      );
+      database.connection
+        .prepare("UPDATE youtube_oauth_states SET expires_at = '2000-01-01'")
+        .run();
+      expect((await cancel(cookie, expiredState)).headers.location).toBe(
+        "/settings/feeds?youtube=failed",
+      );
       const missingChoice = await app.inject({
         method: "DELETE",
         url: "/api/youtube",
@@ -864,9 +839,6 @@ describe("YouTube HTTP account boundaries", () => {
       expect(disconnected.statusCode).toBe(204);
     } finally {
       await app.close();
-      await services.refreshService.stop();
-      await services.extractionQueue.stop();
-      await services.webFeedService.close();
     }
   });
 });

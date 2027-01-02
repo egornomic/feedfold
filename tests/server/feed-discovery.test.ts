@@ -1,21 +1,11 @@
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
-import { afterEach, describe, expect, it } from "vitest";
-import { discoverFeed } from "../../src/server/feed-discovery.js";
+import { describe, expect, it } from "vitest";
+import { discoverFeed } from "../../src/server/features/feeds/discovery.js";
+import { PinnedPublicProxy } from "../../src/server/network/proxy.js";
+import { PublisherClient } from "../../src/server/network/publisher.js";
 import { xTimeline } from "../../src/shared/x.js";
-
-const cleanups: Array<() => Promise<void>> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
-async function listen(server: Server): Promise<string> {
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-}
+import { serve } from "../helpers/publisher.js";
+import { afterTest } from "../helpers/resources.js";
 
 function rss(baseUrl: string): string {
   return `<?xml version="1.0"?><rss version="2.0"><channel>
@@ -37,7 +27,7 @@ describe("feed discovery", () => {
       "/journal/2026/winter/articles.atom?topic=space",
     ],
   ])("finds a page's own Atom feed before the site-wide feed at %s", async (page, atom) => {
-    const server = createServer((request, response) => {
+    const baseUrl = await serve((request, response) => {
       if (request.url === atom) {
         response.writeHead(200, { "Content-Type": "application/atom+xml" }).end(
           `<feed xmlns="http://www.w3.org/2005/Atom"><title>Updates</title>
@@ -49,9 +39,10 @@ describe("feed discovery", () => {
         response.writeHead(200, { "Content-Type": "text/html" }).end("<title>Updates</title>");
       }
     });
-    const baseUrl = await listen(server);
 
-    await expect(discoverFeed(baseUrl + page, 2_000, fetch)).resolves.toMatchObject({
+    await expect(
+      discoverFeed(baseUrl + page, 2_000, new PublisherClient(fetch)),
+    ).resolves.toMatchObject({
       kind: "published",
       preview: { feedUrl: baseUrl + atom, title: "Updates", totalArticles: 1 },
     });
@@ -59,7 +50,7 @@ describe("feed discovery", () => {
 
   it("uses the publisher's advertised feed before guessing a page address", async () => {
     const requested: string[] = [];
-    const server = createServer((request, response) => {
+    const baseUrl = await serve((request, response) => {
       requested.push(request.url ?? "");
       if (request.url === "/journal") {
         response
@@ -69,9 +60,10 @@ describe("feed discovery", () => {
         response.end(rss(baseUrl));
       }
     });
-    const baseUrl = await listen(server);
 
-    await expect(discoverFeed(`${baseUrl}/journal`, 2_000, fetch)).resolves.toMatchObject({
+    await expect(
+      discoverFeed(`${baseUrl}/journal`, 2_000, new PublisherClient(fetch)),
+    ).resolves.toMatchObject({
       kind: "published",
       preview: { feedUrl: `${baseUrl}/editions` },
     });
@@ -90,9 +82,8 @@ describe("feed discovery", () => {
   });
 
   it("previews direct feeds and detects feeds from both linked pages and site roots", async () => {
-    let baseUrl = "";
     const requestedPaths: string[] = [];
-    const server = createServer((request, response) => {
+    const baseUrl = await serve((request, response) => {
       requestedPaths.push(request.url ?? "");
       if (request.url === "/rss.xml" || request.url === "/direct.xml") {
         response.writeHead(200, { "Content-Type": "application/rss+xml" });
@@ -113,9 +104,8 @@ describe("feed discovery", () => {
       }
       response.writeHead(404).end();
     });
-    baseUrl = await listen(server);
 
-    const linkedResult = await discoverFeed(`${baseUrl}/posts`, 2_000, fetch);
+    const linkedResult = await discoverFeed(`${baseUrl}/posts`, 2_000, new PublisherClient(fetch));
     expect(linkedResult.kind).toBe("published");
     if (linkedResult.kind !== "published") throw new Error("Expected a published feed");
     const linked = linkedResult.preview;
@@ -135,12 +125,12 @@ describe("feed discovery", () => {
     expect(linked.articles).toHaveLength(3);
     expect(requestedPaths).not.toContain("/output-feedback");
 
-    const fromRoot = await discoverFeed(baseUrl, 2_000, fetch);
+    const fromRoot = await discoverFeed(baseUrl, 2_000, new PublisherClient(fetch));
     expect(fromRoot.kind === "published" ? fromRoot.preview.feedUrl : null).toBe(
       `${baseUrl}/rss.xml`,
     );
 
-    const direct = await discoverFeed(`${baseUrl}/direct.xml`, 2_000, fetch);
+    const direct = await discoverFeed(`${baseUrl}/direct.xml`, 2_000, new PublisherClient(fetch));
     expect(direct).toMatchObject({
       kind: "published",
       preview: { feedUrl: `${baseUrl}/direct.xml`, title: "The Example Pond" },
@@ -148,13 +138,12 @@ describe("feed discovery", () => {
   });
 
   it("offers a web feed when a reachable HTML page has no published feed", async () => {
-    const server = createServer((_request, response) => {
+    const baseUrl = await serve((_request, response) => {
       response.writeHead(200, { "Content-Type": "text/html" });
       response.end("<!doctype html><title>No feed here</title><p>Regular page content.</p>");
     });
-    const baseUrl = await listen(server);
 
-    await expect(discoverFeed(baseUrl, 2_000, fetch)).resolves.toEqual({
+    await expect(discoverFeed(baseUrl, 2_000, new PublisherClient(fetch))).resolves.toEqual({
       kind: "web_page",
       pageUrl: `${baseUrl}/`,
       title: "No feed here",
@@ -163,14 +152,17 @@ describe("feed discovery", () => {
 
   it("rejects private discovery targets before sending a request", async () => {
     let hits = 0;
-    const server = createServer((_request, response) => {
+    const baseUrl = await serve((_request, response) => {
       hits += 1;
       response.writeHead(200, { "Content-Type": "text/html" });
       response.end("<!doctype html><title>Private page</title>");
     });
-    const baseUrl = await listen(server);
 
-    await expect(discoverFeed(baseUrl, 2_000)).rejects.toMatchObject({ kind: "inaccessible" });
+    const proxy = new PinnedPublicProxy();
+    afterTest(() => proxy.close());
+    await expect(
+      discoverFeed(baseUrl, 2_000, new PublisherClient(proxy.fetch)),
+    ).rejects.toMatchObject({ kind: "inaccessible" });
     expect(hits).toBe(0);
   });
 
@@ -179,7 +171,7 @@ describe("feed discovery", () => {
     async (encoding) => {
       const oversized = `<rss version="2.0"><channel><title>Large feed</title>
         <description>${"a".repeat(10 * 1024 * 1024)}</description></channel></rss>`;
-      const server = createServer((_request, response) => {
+      const baseUrl = await serve((_request, response) => {
         response.setHeader("Content-Type", "application/rss+xml");
         if (encoding === "compressed") {
           const compressed = gzipSync(oversized);
@@ -194,8 +186,9 @@ describe("feed discovery", () => {
           response.end();
         }
       });
-      const baseUrl = await listen(server);
-      await expect(discoverFeed(`${baseUrl}/oversized`, 5_000, fetch)).rejects.toMatchObject({
+      await expect(
+        discoverFeed(`${baseUrl}/oversized`, 5_000, new PublisherClient(fetch)),
+      ).rejects.toMatchObject({
         status: 422,
         code: "unsupported_content",
       });
@@ -211,8 +204,7 @@ describe("feed discovery", () => {
     async ({ oversizedPath, feedPath }) => {
       const oversized = gzipSync(`<!doctype html><p>${"a".repeat(10 * 1024 * 1024)}</p>`);
       const requestedPaths: string[] = [];
-      let baseUrl = "";
-      const server = createServer((request, response) => {
+      const baseUrl = await serve((request, response) => {
         requestedPaths.push(request.url ?? "");
         if (request.url === "/") {
           response.setHeader("Content-Type", "text/html");
@@ -236,9 +228,8 @@ describe("feed discovery", () => {
           response.writeHead(404).end();
         }
       });
-      baseUrl = await listen(server);
 
-      const result = await discoverFeed(baseUrl, 5_000, fetch);
+      const result = await discoverFeed(baseUrl, 5_000, new PublisherClient(fetch));
       expect(requestedPaths).toContain(oversizedPath);
       if (feedPath) {
         expect(result).toMatchObject({

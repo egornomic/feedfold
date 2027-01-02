@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffectEvent, useLayoutEffect, useState } from "react";
-import type { SessionUser } from "../../shared/types";
-import { AUTH_REQUIRED_EVENT, appUrl, errorMessage } from "../api/api";
-import { authConfigQuery } from "../api/query";
+import type { SessionUser } from "../../shared/auth";
+import { youtubeConnectionResult } from "../../shared/youtube-sync";
+import { AUTH_REQUIRED_EVENT, errorMessage } from "../api/api-contract";
 import { enterReader } from "../features/landing/entry-motion";
 import { Homepage } from "../features/landing/homepage";
 import {
@@ -10,6 +10,8 @@ import {
     onboardingSource,
     saveOnboardingSource,
 } from "../features/onboarding/onboarding-state";
+import { authConfigQuery } from "../library/queries";
+import { appUrl } from "../platform/app-url";
 import { screenQuery } from "../ui/loading";
 
 const accountScreen = screenQuery(
@@ -44,7 +46,7 @@ export function Entry({
     >(entryScreen);
     const [setupUser, setSetupUser] = useState(onboardingUser);
     const [youtubeResult] = useState(() =>
-        new URLSearchParams(window.location.search).get("youtube"),
+        youtubeConnectionResult(window.location.search),
     );
     const [expired, setExpired] = useState(false);
     const authenticating = !setupUser && screen !== "cover";

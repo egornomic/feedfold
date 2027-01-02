@@ -1,4 +1,9 @@
 import { useState } from "react";
+import type { Feed } from "../../../shared/types";
+import {
+    feedStatusLabel,
+    type VisibleFeedStatus,
+} from "../../library/feed-status";
 import "./feed-favicon.css";
 
 const feedTitleSegmenter = new Intl.Segmenter(undefined, {
@@ -48,6 +53,30 @@ export function FeedFavicon({
             ) : (
                 fallbackLabel
             )}
+        </span>
+    );
+}
+
+export function FeedSourceIcon({
+    feed,
+    sourceUrl,
+    status,
+}: {
+    feed: Feed;
+    sourceUrl: string;
+    status?: VisibleFeedStatus;
+}) {
+    return (
+        <span className="feed-source-icon">
+            <FeedFavicon title={feed.title} sourceUrl={sourceUrl} />
+            {status && status !== "healthy" ? (
+                <span
+                    className="feed-health-dot"
+                    data-status={status}
+                    role="img"
+                    aria-label={feedStatusLabel(feed)}
+                />
+            ) : null}
         </span>
     );
 }

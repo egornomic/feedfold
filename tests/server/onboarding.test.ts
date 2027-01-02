@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { HIDE_SHORTS_RULE } from "../../src/client/features/onboarding/onboarding-state.js";
-import { youtubeMediaFromUrl } from "../../src/server/article-media.js";
 import { AppDatabase } from "../../src/server/database.js";
+import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 
 describe("onboarding Shorts preference", () => {
@@ -13,7 +12,7 @@ describe("onboarding Shorts preference", () => {
         feedUrl: "https://example.com/feed.xml",
       });
       const refresh = (entries: Array<[string, string]>) =>
-        completeFeedRefresh(database.feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: {
@@ -43,7 +42,7 @@ describe("onboarding Shorts preference", () => {
         ["Article about Shorts", "https://example.com/shorts"],
       ]);
       expect(titles()).toEqual(["Article about Shorts", "Short", "Video"]);
-      const rule = database.rules.createRule(1, HIDE_SHORTS_RULE);
+      const rule = database.rules.ensureShortsRule(1, null);
       expect(titles()).toEqual(["Article about Shorts", "Video"]);
       refresh([["Incoming Short", "https://www.youtube.com/shorts/short456"]]);
       expect(titles()).toEqual(["Article about Shorts", "Video"]);

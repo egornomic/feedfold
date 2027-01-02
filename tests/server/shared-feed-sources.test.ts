@@ -1,21 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
+import type { AppDatabase } from "../../src/server/database.js";
+import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { serve } from "../helpers/publisher.js";
+import { localFeedClients } from "../helpers/refresh.js";
+import { afterTest } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
+afterEach(() => {
   vi.useRealTimers();
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-async function sharedReaders(database = new AppDatabase(":memory:")) {
-  cleanups.push(() => database.close());
-  const auth = new AuthService(database.auth, 20, { maxAccounts: 3, registrationMode: "open" });
+async function sharedReaders(database = openTestDatabase(":memory:")) {
+  const auth = createTestAuth(database, { maxAccounts: 3, registrationMode: "open" });
   async function register(name: string) {
     const session = await auth.register(name, "reader-password");
     if (!session) throw new Error("Missing reader");
@@ -32,7 +31,7 @@ function publishSharedArticle(
   title = "Shared article",
   externalId = "shared",
 ): void {
-  completeFeedRefresh(database.feeds, feedId, {
+  completeFeedRefresh(database, feedId, {
     httpStatus: 200,
     etag: null,
     parsed: {
@@ -91,7 +90,7 @@ describe("shared feed sources", () => {
       feedContentHtml: null,
     });
     const publish = (...articles: ReturnType<typeof post>[]) =>
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: { title: "Channel", siteUrl: feedUrl, articles },
@@ -111,7 +110,7 @@ describe("shared feed sources", () => {
       post("both", "2026-10-02T00:00:00.000Z"),
       post("undated", null),
     );
-    completeFeedRefresh(database.feeds, feed.id, { httpStatus: 304, etag: null });
+    completeFeedRefresh(database, feed.id, { httpStatus: 304, etag: null });
     expect(received(firstUser.id)).toEqual(["undated", "both", "between", "boundary", "initial"]);
     expect(received(secondUser.id)).toEqual(["undated", "both", "initial"]);
   });
@@ -135,9 +134,8 @@ describe("shared feed sources", () => {
   });
 
   it("discards a late summary after a different reader replaces a deleted account", async () => {
-    const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 5 });
+    const database = openTestDatabase(":memory:");
+    const auth = createTestAuth(database, { maxAccounts: 5 });
     const subscribe = async (username: string) => {
       const session = await auth.register(username, "reader-password");
       if (!session) throw new Error("Missing reader");
@@ -152,7 +150,7 @@ describe("shared feed sources", () => {
     if (!article) throw new Error("Missing shared article");
     const source = database.ai.getArticleForAi(previous.userId, article.id);
     if (!source) throw new Error("Missing summary source");
-    expect(auth.deleteAccount(previous.userId)).toBe(true);
+    expect(database.auth.deleteAccount(previous.userId)).toBe(true);
     const current = await subscribe("current");
     expect(database.articles.getArticle(current.userId, article.id)).not.toBeNull();
     const result = database.ai.saveArticleAiSummary(previous.userId, article.id, source.revision, {
@@ -170,31 +168,21 @@ describe("shared feed sources", () => {
 
   it("fetches and stores a public feed once while keeping delivery state account-specific", async () => {
     const { database, firstUser, secondUser } = await sharedReaders();
-    const feedUrl = "https://publisher.example.test/feed.xml";
-    const firstFeed = database.feeds.createFeed(firstUser.id, { feedUrl });
-    const secondFeed = database.feeds.createFeed(secondUser.id, { feedUrl });
     let requests = 0;
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        1_000,
-        undefined,
-        async () => {
-          requests += 1;
-          return new Response(
-            `<?xml version="1.0"?><rss version="2.0"><channel>
+    const feedUrl = await serve((_request, response) => {
+      requests += 1;
+      response
+        .writeHead(200, { "content-type": "application/rss+xml" })
+        .end(`<?xml version="1.0"?><rss version="2.0"><channel>
            <title>Shared publisher</title><link>https://publisher.example.test/</link>
            <item><guid>one</guid><title>One article</title>
              <link>https://publisher.example.test/one</link></item>
-         </channel></rss>`,
-            { status: 200, headers: { "content-type": "application/rss+xml" } },
-          );
-        },
-      ),
-      2,
-    );
-    cleanups.push(() => refresh.stop());
+         </channel></rss>`);
+    });
+    const firstFeed = database.feeds.createFeed(firstUser.id, { feedUrl });
+    const secondFeed = database.feeds.createFeed(secondUser.id, { feedUrl });
+    const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 1000));
+    afterTest(() => refresh.stop());
 
     expect(database.connection.prepare("SELECT COUNT(*) FROM feed_sources").pluck().get()).toBe(1);
     expect(refresh.request([firstFeed.id, secondFeed.id])).toEqual({
@@ -258,9 +246,8 @@ describe("shared feed sources", () => {
   });
 
   it("updates each reader's matches when a shared article changes", async () => {
-    const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+    const database = openTestDatabase(":memory:");
+    const auth = createTestAuth(database, { maxAccounts: 2 });
     const feedUrl = "https://publisher.example.test/revisions.xml";
     async function subscribe(name: string, pattern: string) {
       const session = await auth.register(name, "reader-password");
@@ -275,7 +262,7 @@ describe("shared feed sources", () => {
         conditionOperator: "and",
         action: "hide",
       });
-      return { feed, unread: () => database.bootstrap.getBootstrap(userId).counts.unread };
+      return { feed, unread: () => database.getBootstrap(userId).counts.unread };
     }
 
     const first = await subscribe("first-reader", "Draft");
@@ -336,7 +323,7 @@ describe("shared feed sources", () => {
     expect(articles(firstUser.id)).toMatchObject(unread);
 
     database.feeds.updateFeed(pausedUser.id, paused.id, { paused: false });
-    completeFeedRefresh(database.feeds, active.id, { httpStatus: 304, etag: null });
+    completeFeedRefresh(database, active.id, { httpStatus: 304, etag: null });
     expect(articles(pausedUser.id)).toMatchObject(unread);
     expect(articles(firstUser.id)).toMatchObject(unread);
   });
@@ -347,7 +334,7 @@ describe("shared feed sources", () => {
       firstUser: fullUser,
       secondUser: availableUser,
     } = await sharedReaders(
-      new AppDatabase(":memory:", 20, serverPolicy({ articlesPerAccount: 1 })),
+      openTestDatabase(":memory:", 20, serverPolicy({ articlesPerAccount: 1 })),
     );
     const fullFeed = database.feeds.createFeed(fullUser.id, {
       feedUrl: "https://publisher.example.test/full.xml",
@@ -378,7 +365,7 @@ describe("shared feed sources", () => {
     });
 
     database.feeds.deleteFeed(fullUser.id, fullFeed.id);
-    completeFeedRefresh(database.feeds, blockedFeed.id, {
+    completeFeedRefresh(database, blockedFeed.id, {
       httpStatus: 304,
       etag: null,
     });
@@ -413,7 +400,7 @@ describe("shared feed sources", () => {
           feedContentHtml: null,
         })),
       };
-      completeFeedRefresh(database.feeds, firstFeed.id, {
+      completeFeedRefresh(database, firstFeed.id, {
         httpStatus: 200,
         etag: null,
         parsed,
@@ -435,7 +422,7 @@ describe("shared feed sources", () => {
       expect(pausedFeed.totalCount).toBe(0);
       expect(database.feeds.subscriptionNeedsRefresh(pausedFeed.id)).toBe(true);
 
-      completeFeedRefresh(database.feeds, firstFeed.id, {
+      completeFeedRefresh(database, firstFeed.id, {
         httpStatus: 304,
         etag: null,
       });
@@ -445,11 +432,10 @@ describe("shared feed sources", () => {
   );
 
   it("keeps history and accepts reused publisher IDs after a feed changes source", () => {
-    const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
+    const database = openTestDatabase(":memory:");
     const feed = database.feeds.createFeed(1, { feedUrl: "https://example.test/first.xml" });
     const publish = (name: string, ids: number[]) =>
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -512,15 +498,15 @@ describe("shared feed sources", () => {
       ],
     };
     database.feeds.createWebFeed(firstUser.id, {
+      httpStatus: 200,
       title: "First selection",
-      pageUrl,
       folderId: null,
       config,
       parsed,
     });
     database.feeds.createWebFeed(secondUser.id, {
+      httpStatus: 200,
       title: "Second selection",
-      pageUrl,
       folderId: null,
       config,
       parsed,
@@ -530,8 +516,8 @@ describe("shared feed sources", () => {
     expect(database.connection.prepare("SELECT COUNT(*) FROM feed_articles").pluck().get()).toBe(2);
 
     database.feeds.createWebFeed(firstUser.id, {
+      httpStatus: 200,
       title: "Different selection",
-      pageUrl,
       folderId: null,
       config: { ...config, selectors: { ...config.selectors, item: "li.release" } },
       parsed,

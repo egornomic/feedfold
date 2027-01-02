@@ -1,33 +1,28 @@
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import type { InjectOptions } from "fastify";
+import type { FastifyInstance, InjectOptions } from "fastify";
 import { chromium } from "playwright-core";
-import { afterEach, describe, expect, it } from "vitest";
-import { createApp } from "../../src/server/app.js";
-import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
-import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
+import { describe, expect, it } from "vitest";
+import type { WebFeedPage } from "../../src/shared/api/web-feeds.js";
 import type {
   Article,
   ArticlePage,
+  BootstrapData,
   Feed,
   RefreshResult,
-  WebFeedAnalysis,
 } from "../../src/shared/types.js";
-
-import { registerReader } from "../helpers/app.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+import { createTestApp } from "../helpers/app.js";
+import { serve } from "../helpers/publisher.js";
+import { readerEvents } from "../helpers/reader-events.js";
+import { afterTest } from "../helpers/resources.js";
+import { createTestAuth, registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 type FixtureMode = "initial" | "updated" | "http_error" | "changed";
+
+async function library(app: FastifyInstance, cookie: string) {
+  const response = await app.inject({ url: "/api/bootstrap", headers: { cookie } });
+  expect(response.statusCode).toBe(200);
+  return response.json<BootstrapData>();
+}
 
 function updateCard(
   slug: string,
@@ -81,9 +76,96 @@ function fixtureItems(mode: Exclude<FixtureMode, "http_error">): string {
 }
 
 describe("authenticated web-feed API", () => {
-  it("creates, refreshes, diagnoses, and repairs a JavaScript-rendered web feed", async () => {
+  it("subscribes to a suggested list with a long publisher-generated identifier", async () => {
+    const pageUrl = await serve((_request, response) => {
+      response.writeHead(200, { "Content-Type": "text/html" });
+      response.end(`<!doctype html><title>Arts centre</title>
+        <section id="${"calendar-".repeat(240)}" class="events">
+          <article><a href="/jazz">Jazz night</a></article>
+          <article><a href="/ballet">Ballet</a></article>
+        </section>`);
+    });
+    const database = openTestDatabase(":memory:");
+    const { app, close } = await createTestApp(database, createTestAuth(database), {
+      webFeed: { allowPrivateNetworks: true, settleQuietMs: 50, settleTimeoutMs: 500 },
+    });
+    afterTest(close);
+    const headers = { cookie: await registerReader(app) };
+    const analysis = await app.inject({
+      method: "POST",
+      url: "/api/web-feeds/analyze",
+      headers,
+      payload: { url: pageUrl },
+    });
+    expect(analysis.statusCode).toBe(200);
+    const [events] = analysis.json<WebFeedPage>().candidates;
+    expect(events?.itemCount).toBe(2);
+
+    const saved = await app.inject({
+      method: "POST",
+      url: "/api/feeds",
+      headers,
+      payload: { sourceKind: "web", feedUrl: pageUrl, webConfig: events?.config },
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json<Feed>().totalCount).toBe(2);
+  });
+
+  it("reports unusable Chromium as a service failure and accepts the same selection after recovery", async () => {
+    const pageUrl = await serve((_request, response) => {
+      response.writeHead(200, { "Content-Type": "text/html" });
+      response.end(`<!doctype html><title>News</title>${fixtureItems("initial")}`);
+    });
+    const database = openTestDatabase(":memory:");
+    // Point at a real, non-executable file until the browser installation is repaired.
+    let executablePath: string | undefined = import.meta.filename;
+    const { app, close } = await createTestApp(database, createTestAuth(database), {
+      webFeed: {
+        allowPrivateNetworks: true,
+        settleQuietMs: 100,
+        browserFactory: () => chromium.launch(executablePath ? { executablePath } : {}),
+      },
+    });
+    afterTest(close);
+    const cookie = await registerReader(app);
+    const subscribe = () =>
+      app.inject({
+        method: "POST",
+        url: "/api/feeds",
+        headers: { cookie },
+        payload: {
+          sourceKind: "web",
+          feedUrl: pageUrl,
+          webConfig: {
+            pageUrl,
+            selectors: {
+              item: "article",
+              title: "h2",
+              link: "a",
+              summary: "p",
+              date: "time",
+              author: ".byline",
+              image: "img",
+            },
+          },
+        },
+      });
+
+    const failed = await subscribe();
+    expect(failed.statusCode).toBe(503);
+    expect(failed.json()).toEqual({
+      error: "Web feed loading is unavailable. Check the server's Chromium setup.",
+    });
+    expect((await library(app, cookie)).feeds).toEqual([]);
+
+    executablePath = undefined;
+    expect((await subscribe()).statusCode).toBe(200);
+    expect((await library(app, cookie)).feeds).toMatchObject([{ totalCount: 3 }]);
+  });
+
+  it("reports publisher status and delivers stories once when creating or repairing a JavaScript feed", async () => {
     let mode: FixtureMode = "initial";
-    const fixtureServer = createServer((request, response) => {
+    const pageUrl = await serve((request, response) => {
       if (mode === "changed" && request.url === "/") {
         response.writeHead(302, { Location: "/changelog" }).end();
         return;
@@ -100,7 +182,7 @@ describe("authenticated web-feed API", () => {
         response.writeHead(204, { "Cache-Control": "no-store" }).end();
         return;
       }
-      response.writeHead(200, {
+      response.writeHead(mode === "updated" ? 200 : 203, {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
       });
@@ -117,58 +199,20 @@ describe("authenticated web-feed API", () => {
       </body>
     </html>`);
     });
-    await new Promise<void>((resolve) => fixtureServer.listen(0, "127.0.0.1", resolve));
-    cleanups.push(
-      () =>
-        new Promise<void>((resolve) => {
-          fixtureServer.closeAllConnections();
-          fixtureServer.close(() => resolve());
-        }),
-    );
-    const pageUrl = `http://127.0.0.1:${(fixtureServer.address() as AddressInfo).port}`;
 
-    const database = new AppDatabase(":memory:");
-    cleanups.push(() => database.close());
-    const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
-    const extractionQueue = new ExtractionQueue(database.extractions, 1, 4_000);
-    cleanups.push(() => extractionQueue.stop());
-    const webFeedService = new WebFeedService({
-      allowPrivateNetworks: true,
-      timeoutMs: 4_000,
-      settleQuietMs: 150,
-      settleTimeoutMs: 3_000,
+    const database = openTestDatabase(":memory:");
+    const authService = createTestAuth(database, { maxAccounts: 100 });
+    const {
+      app,
+      close,
+      refresh: refreshService,
+    } = await createTestApp(database, authService, {
+      webFeed: { allowPrivateNetworks: true, settleQuietMs: 150, settleTimeoutMs: 3_000 },
     });
-    cleanups.push(() => webFeedService.close());
-    const refreshService = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        4_000,
-        webFeedService,
-      ),
-      1,
-    );
-    cleanups.push(() => refreshService.stop());
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue,
-        refreshService,
-        webFeedService,
-      }),
-      authService,
-    });
-    cleanups.push(() => app.close());
+    afterTest(close);
 
     const readerCookie = await registerReader(app);
     const otherCookie = await registerReader(app, "other-reader");
-    const directDeliveryCounts: number[] = [];
-    cleanups.push(
-      refreshService.subscribe(1, () => {
-        directDeliveryCounts.push(database.bootstrap.getBootstrap(1).counts.unread);
-      }),
-    );
     const request = (cookie: string, options: InjectOptions) =>
       app.inject({ ...options, headers: { ...options.headers, cookie } });
 
@@ -188,7 +232,7 @@ describe("authenticated web-feed API", () => {
       payload: { url: pageUrl },
     });
     expect(analysisResponse.statusCode, analysisResponse.body).toBe(200);
-    const analysis = analysisResponse.json<WebFeedAnalysis>();
+    const analysis = analysisResponse.json<WebFeedPage>();
     expect(analysis).toMatchObject({
       pageUrl: `${pageUrl}/`,
       title: "JavaScript updates",
@@ -204,7 +248,7 @@ describe("authenticated web-feed API", () => {
 
     const applicationUrl = await app.listen({ host: "127.0.0.1", port: 0 });
     const browser = await chromium.launch();
-    cleanups.push(() => browser.close());
+    afterTest(() => browser.close());
     const context = await browser.newContext();
     await context.addCookies([
       {
@@ -242,6 +286,16 @@ describe("authenticated web-feed API", () => {
     expect(otherSnapshot.statusCode).toBe(404);
     expect(otherSnapshot.json()).toMatchObject({ code: "inaccessible" });
 
+    const watchDelivery = async () => {
+      const response = await fetch(`${applicationUrl}/api/refresh/events`, {
+        headers: { cookie: readerCookie },
+      });
+      const updates = readerEvents(response);
+      expect(await updates.next()).toContain("event: connected");
+      return updates;
+    };
+
+    const creation = await watchDelivery();
     const createResponse = await request(readerCookie, {
       method: "POST",
       url: "/api/feeds",
@@ -256,13 +310,26 @@ describe("authenticated web-feed API", () => {
     expect(createResponse.statusCode).toBe(200);
     const created = createResponse.json<Feed>();
     expect(created).toMatchObject({
+      lastHttpStatus: 203,
       title: "Tracked updates",
       sourceKind: "web",
       lastErrorKind: null,
       lastMatchCount: 3,
       totalCount: 3,
     });
-    expect(directDeliveryCounts).toEqual([3]);
+    expect(await creation.next()).toBe("data: changed");
+    expect((await library(app, readerCookie)).counts.unread).toBe(3);
+
+    const invalidEdit = await request(readerCookie, {
+      method: "PATCH",
+      url: `/api/feeds/${created.id}`,
+      payload: { feedUrl: `${pageUrl}/other`, title: "Wrong page" },
+    });
+    expect(invalidEdit.statusCode).toBe(400);
+    expect(invalidEdit.json()).toEqual({
+      error: "To change a web feed URL, edit its page selection.",
+    });
+    expect((await library(app, readerCookie)).feeds[0]).toEqual(created);
 
     const listArticles = async (): Promise<Article[]> => {
       const response = await request(readerCookie, {
@@ -286,6 +353,9 @@ describe("authenticated web-feed API", () => {
       payload: { isRead: true, isSaved: true },
     });
     expect(stateResponse.statusCode).toBe(200);
+    // Duplicate deliveries and the rejected edit must not cause another library update.
+    expect(await creation.next()).toContain("event: article");
+    await creation.close();
 
     const refresh = async (): Promise<void> => {
       const response = await request(readerCookie, {
@@ -313,15 +383,16 @@ describe("authenticated web-feed API", () => {
       isRead: true,
       isSaved: true,
     });
-    expect(database.feeds.getFeed(1, created.id)).toMatchObject({
+    expect((await library(app, readerCookie)).feeds[0]).toMatchObject({
       lastErrorKind: null,
+      lastHttpStatus: 200,
       lastMatchCount: 3,
       totalCount: 4,
     });
 
     mode = "http_error";
     await refresh();
-    expect(database.feeds.getFeed(1, created.id)).toMatchObject({
+    expect((await library(app, readerCookie)).feeds[0]).toMatchObject({
       lastErrorKind: "http",
       lastHttpStatus: 503,
       lastMatchCount: 3,
@@ -330,9 +401,9 @@ describe("authenticated web-feed API", () => {
 
     mode = "changed";
     await refresh();
-    expect(database.feeds.getFeed(1, created.id)).toMatchObject({
+    expect((await library(app, readerCookie)).feeds[0]).toMatchObject({
       lastErrorKind: "selection_broken",
-      lastHttpStatus: 200,
+      lastHttpStatus: 203,
       lastMatchCount: 0,
       totalCount: 4,
     });
@@ -342,7 +413,9 @@ describe("authenticated web-feed API", () => {
       url: `/api/feeds/${created.id}/web-feed/analyze`,
     });
     expect(repairAnalysisResponse.statusCode).toBe(200);
-    const repairAnalysis = repairAnalysisResponse.json<WebFeedAnalysis>();
+    const repairAnalysis = repairAnalysisResponse.json<
+      WebFeedPage & { savedSelectionId: string }
+    >();
     expect(repairAnalysis.savedSelectionMatched).toBe(false);
     const replacement = repairAnalysis.candidates.find(
       ({ label }) => label === "Replacement updates",
@@ -350,21 +423,23 @@ describe("authenticated web-feed API", () => {
     if (!replacement) throw new Error("Expected the replacement-layout suggestion");
     expect(replacement.config.pageUrl).toBe(`${pageUrl}/changelog`);
 
-    directDeliveryCounts.length = 0;
+    const repair = await watchDelivery();
     const repairResponse = await request(readerCookie, {
       method: "PATCH",
       url: `/api/feeds/${created.id}/web-feed`,
-      payload: { config: replacement.config },
+      payload: { config: replacement.config, savedSelectionId: repairAnalysis.savedSelectionId },
     });
     expect(repairResponse.statusCode).toBe(200);
     expect(repairResponse.json<Feed>()).toMatchObject({
+      lastHttpStatus: 203,
       feedUrl: `${pageUrl}/changelog`,
       lastErrorKind: null,
       lastError: null,
       lastMatchCount: 3,
       totalCount: 7,
     });
-    expect(directDeliveryCounts).toEqual([6]);
+    expect(await repair.next()).toBe("data: changed");
+    expect((await library(app, readerCookie)).counts.unread).toBe(6);
     const repairedArticles = await listArticles();
     expect(repairedArticles.map(({ title }) => title).sort()).toEqual([
       "Alpha release revised",
@@ -380,5 +455,7 @@ describe("authenticated web-feed API", () => {
       isRead: true,
       isSaved: true,
     });
+    await close();
+    expect(await repair.next()).toBeUndefined();
   }, 30_000);
 });

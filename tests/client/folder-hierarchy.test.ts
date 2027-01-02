@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  folderBranchFeedCount,
-  folderHierarchy,
-  folderPathLabel,
-} from "../../src/client/features/feeds/folder-hierarchy.js";
+import { byFolderName, folderTree } from "../../src/client/library/folders.js";
 import { folderBranchIds, folderPath, validFolderParent } from "../../src/shared/folder-tree.js";
 import { feed, folder } from "../helpers/reader-backlog.js";
 
@@ -16,16 +12,15 @@ describe("folder hierarchy", () => {
   ];
 
   it("orders folders as a tree and gives duplicate names distinct paths", () => {
-    expect(
-      folderHierarchy(folders).map(({ folder, depth, path }) => [folder.id, depth, path]),
-    ).toEqual([
-      [1, 0, "Personal"],
-      [3, 1, "Personal / Reading"],
-      [2, 0, "Work"],
-      [4, 1, "Work / Reading"],
+    const tree = folderTree(folders.toSorted(byFolderName));
+    expect([...tree.paths]).toEqual([
+      [1, "Personal"],
+      [3, "Personal / Reading"],
+      [2, "Work"],
+      [4, "Work / Reading"],
     ]);
-    expect(folderPathLabel(3, folders)).toBe("Personal / Reading");
-    expect(folderPathLabel(null, folders)).toBe("Top level");
+    expect(tree.label(3)).toBe("Personal / Reading");
+    expect(tree.label(null)).toBe("Top level");
   });
 
   it("counts feeds across the complete folder branch", () => {
@@ -35,8 +30,16 @@ describe("folder hierarchy", () => {
       feed(3, { folderId: 2 }),
       feed(4),
     ];
-    expect(folderBranchFeedCount(1, folders, feeds)).toBe(2);
-    expect(folderBranchFeedCount(3, folders, feeds)).toBe(1);
+    const tree = folderTree(folders, feeds);
+    expect(tree.topLevel.feeds.map((item) => item.id)).toEqual([4]);
+    expect(tree.roots).toMatchObject([
+      { folder: { name: "Work" }, feedCount: 1 },
+      {
+        folder: { name: "Personal" },
+        feedCount: 2,
+        children: [{ folder: { name: "Reading" }, feedCount: 1 }],
+      },
+    ]);
   });
 
   it("finds all descendants and ancestors when children precede their parents", () => {
@@ -44,9 +47,8 @@ describe("folder hierarchy", () => {
     expect(folderBranchIds(1, nested)).toEqual(new Set([1, 3, 5]));
     expect(folderPath(5, nested).map((folder) => folder.id)).toEqual([1, 3, 5]);
     expect(folderPath(null, nested)).toEqual([]);
-    expect(
-      folderBranchFeedCount(1, nested, [feed(1, { folderId: 5 }), feed(2, { folderId: 4 })]),
-    ).toBe(1);
+    const tree = folderTree(nested, [feed(1, { folderId: 5 }), feed(2, { folderId: 4 })]);
+    expect(tree.roots.map(({ feedCount }) => feedCount)).toEqual([1, 1]);
     expect(validFolderParent(1, 5, nested)).toBe(false);
     expect(validFolderParent(1, 1, nested)).toBe(false);
     expect(validFolderParent(1, 4, nested)).toBe(true);

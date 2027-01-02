@@ -1,7 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type Sqlite from "better-sqlite3";
+import {
+    BUSY,
+    BUSY_RETRY_MS,
+    scheduleWrite,
+    tryWrite,
+    writeBeforeRequest,
+} from "./background/writes.js";
+import { ApplicationApiError } from "./errors.js";
 import type { ServicePolicy } from "./service-policy.js";
+import { isStorageFull, writeTransaction } from "./sqlite.js";
 
 type DailyResource =
     | "article_extraction"
@@ -16,14 +25,29 @@ type ConcurrentResource =
 const LEASE_MS = 120_000;
 const FIRST_WAIT_STEP_MS = 25;
 const MAX_WAIT_STEP_MS = 500;
+// Releasing a refresh frees its 36-byte ID. Keep the warning smaller
+// so it fits even on a full database page.
+const STORAGE_LIMIT_MESSAGE = "Library storage limit reached.";
 
-export class QuotaExceededError extends Error {
-    readonly code = "quota_exceeded";
-    readonly statusCode = 429;
-
+export class QuotaExceededError extends ApplicationApiError {
     constructor(message: string) {
-        super(message);
+        super(429, message, "quota_exceeded");
         this.name = "QuotaExceededError";
+    }
+}
+
+export function quotaMessage(error: unknown): string | null {
+    if (error instanceof QuotaExceededError) {
+        return error.message;
+    }
+    return isStorageFull(error) ? STORAGE_LIMIT_MESSAGE : null;
+}
+
+async function runWithLease<T>(release: () => void, task: () => Promise<T>) {
+    try {
+        return await task();
+    } finally {
+        release();
     }
 }
 
@@ -60,7 +84,7 @@ export class QuotaService {
         }
     }
 
-    private concurrentLimit(resource: ConcurrentResource): number | null {
+    concurrentLimit(resource: ConcurrentResource): number | null {
         const quotas = this.policy.quotas;
         switch (resource) {
             case "chromium":
@@ -85,7 +109,7 @@ export class QuotaService {
             return;
         }
         const day = this.now().toISOString().slice(0, 10);
-        this.sqlite.transaction(() => {
+        writeTransaction(this.sqlite, () => {
             this.sqlite
                 .prepare(
                     "DELETE FROM quota_daily_usage WHERE day < date(?, '-2 days')",
@@ -123,18 +147,21 @@ export class QuotaService {
            ON CONFLICT(scope, resource, day) DO UPDATE SET count = count + 1`,
                 )
                 .run(scope, resource, day);
-        })();
+        });
     }
 
     private acquire(resource: ConcurrentResource): (() => void) | null {
         const limit = this.concurrentLimit(resource);
         if (limit === null) {
+            if (resource === "outbound_request") {
+                this.countOutboundRequest();
+            }
             return () => {};
         }
         const id = randomUUID();
         const leaseUntil = () =>
             new Date(this.now().getTime() + LEASE_MS).toISOString();
-        const acquired = this.sqlite.transaction(() => {
+        const acquired = writeTransaction(this.sqlite, () => {
             this.sqlite
                 .prepare("DELETE FROM quota_leases WHERE expires_at <= ?")
                 .run(this.now().toISOString());
@@ -149,140 +176,94 @@ export class QuotaService {
             if (active >= limit) {
                 return false;
             }
+            if (resource === "outbound_request") {
+                this.countOutboundRequest();
+            }
             this.sqlite
                 .prepare(
                     "INSERT INTO quota_leases (id, resource, expires_at) VALUES (?, ?, ?)",
                 )
                 .run(id, resource, leaseUntil());
             return true;
-        })();
+        });
         if (!acquired) {
             return null;
         }
-        const renewal = setInterval(() => {
+        const stopRenewal = scheduleWrite(this.sqlite, LEASE_MS / 2, () => {
             this.sqlite
                 .prepare("UPDATE quota_leases SET expires_at = ? WHERE id = ?")
                 .run(leaseUntil(), id);
-        }, LEASE_MS / 2);
-        renewal.unref();
-        return () => {
-            clearInterval(renewal);
+        });
+        // A completed response is still valid when another writer delays
+        // the release of its slot. Closed libraries let the lease expire.
+        const remove = () =>
             this.sqlite
                 .prepare("DELETE FROM quota_leases WHERE id = ?")
                 .run(id);
+        const release = () => {
+            if (this.sqlite.open && tryWrite(this.sqlite, remove) === BUSY) {
+                setTimeout(release, BUSY_RETRY_MS).unref();
+            }
+        };
+        return () => {
+            stopRenewal();
+            release();
         };
     }
 
-    private async concurrent<T>(
-        resource: ConcurrentResource,
-        message: string,
-        task: () => Promise<T>,
-    ): Promise<T> {
-        const release = this.acquire(resource);
+    async runChromium<T>(task: () => Promise<T>): Promise<T> {
+        const release = this.acquire("chromium");
         if (!release) {
-            throw new QuotaExceededError(message);
+            throw new QuotaExceededError(
+                "The server is already analyzing other web pages. Try again shortly.",
+            );
         }
-        try {
-            return await task();
-        } finally {
-            release();
-        }
+        return runWithLease(release, task);
     }
 
-    runChromium<T>(task: () => Promise<T>): Promise<T> {
-        return this.concurrent(
-            "chromium",
-            "The server is already analyzing other web pages. Try again shortly.",
-            task,
-        );
-    }
-
-    runArticleExtraction<T>(task: () => Promise<T>): Promise<T> {
-        return this.concurrent(
-            "article_extraction",
-            "The server is already extracting other articles. Try again shortly.",
-            task,
-        );
+    async runArticleExtraction<T>(task: () => Promise<T>): Promise<T> {
+        // Unlike a new preview, this job is already in the reader's queue.
+        // Another process using the last slot must not cause it to fail.
+        return runWithLease(await this.waitForSlot("article_extraction"), task);
     }
 
     async runOutbound<T>(task: () => Promise<T>): Promise<T> {
-        const release = await this.startOutboundRequest();
-        try {
-            return await task();
-        } finally {
-            release();
-        }
+        return runWithLease(await this.startOutboundRequest(), task);
     }
 
-    async startOutboundRequest(signal?: AbortSignal): Promise<() => void> {
+    private countOutboundRequest() {
+        this.consumeDaily("outbound_request", "global");
+    }
+
+    countRedirect(signal: AbortSignal) {
+        return writeBeforeRequest(this.sqlite, signal, () =>
+            this.countOutboundRequest(),
+        );
+    }
+
+    private async waitForSlot(
+        resource: "article_extraction" | "outbound_request",
+        signal?: AbortSignal,
+    ): Promise<() => void> {
         const timeout = AbortSignal.timeout(120_000);
         const waiting = signal ? AbortSignal.any([signal, timeout]) : timeout;
-        waiting.throwIfAborted();
-        let release = this.acquire("outbound_request");
-        for (let attempt = 0; !release; attempt += 1) {
-            // Leases are shared through SQLite, including with other server
-            // processes. Waiters back off
-            // with jitter so a full pool is not re-checked by every waiter in lockstep.
+        for (let attempt = 0; ; attempt += 1) {
+            waiting.throwIfAborted();
+            const release = tryWrite(this.sqlite, () => this.acquire(resource));
+            if (release !== null && release !== BUSY) {
+                return release;
+            }
+            // Vary retries so workers do not all recheck the same SQLite rows at once.
             const step = Math.min(
                 MAX_WAIT_STEP_MS,
                 FIRST_WAIT_STEP_MS * 2 ** attempt,
             );
             await delay(Math.random() * step, undefined, { signal: waiting });
-            waiting.throwIfAborted();
-            release = this.acquire("outbound_request");
-        }
-        try {
-            this.consumeDaily("outbound_request", "global");
-            return release;
-        } catch (error) {
-            release();
-            throw error;
         }
     }
 
-    assertOpmlUpload(source: string, feedCount: number): void {
-        const bytes = Buffer.byteLength(source, "utf8");
-        const byteLimit = this.policy.quotas.opmlUploadBytes;
-        if (byteLimit !== null && bytes > byteLimit) {
-            throw new QuotaExceededError(
-                `This OPML file is larger than the ${
-                    byteLimit >= 1_048_576 && byteLimit % 1_048_576 === 0
-                        ? `${byteLimit / 1_048_576} MiB`
-                        : `${byteLimit.toLocaleString("en-US")} bytes`
-                } upload limit.`,
-            );
-        }
-        const feedLimit = this.policy.quotas.opmlFeedsPerImport;
-        if (feedLimit !== null && feedCount > feedLimit) {
-            throw new QuotaExceededError(
-                `An OPML file can import up to ${feedLimit} ${feedLimit === 1 ? "feed" : "feeds"}.`,
-            );
-        }
-    }
-
-    canRegisterAccount(): boolean {
-        const limit = this.policy.quotas.registeredAccounts;
-        if (limit === null) {
-            return true;
-        }
-        const count = Number(
-            this.sqlite
-                .prepare(
-                    "SELECT COUNT(*) FROM users WHERE username <> '__legacy_owner__'",
-                )
-                .pluck()
-                .get(),
-        );
-        return count < limit;
-    }
-
-    assertCanRegisterAccount(): void {
-        if (!this.canRegisterAccount()) {
-            throw new QuotaExceededError(
-                "This feedfold server is not accepting more accounts.",
-            );
-        }
-        this.assertGlobalStorage();
+    startOutboundRequest(signal?: AbortSignal) {
+        return this.waitForSlot("outbound_request", signal);
     }
 
     assertAccountStorage(userId: number, additionalBytes = 0): void {
@@ -333,9 +314,7 @@ export class QuotaService {
             this.sqlite.pragma("freelist_count", { simple: true }),
         );
         if ((pageCount - freePages) * pageSize + additionalBytes > limit) {
-            throw new QuotaExceededError(
-                "This feedfold server has reached its storage limit.",
-            );
+            throw new QuotaExceededError(STORAGE_LIMIT_MESSAGE);
         }
     }
 }

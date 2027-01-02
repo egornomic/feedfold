@@ -1,27 +1,48 @@
 import { act, createElement } from "react";
 import { describe, expect, it } from "vitest";
-import type { ArticleStateChange } from "../../src/client/api/query.js";
+import type { ArticleStateChange } from "../../src/client/library/article-edits.js";
+import { ALL_FEEDS, feedScope, type ReaderScope } from "../../src/shared/app-routes.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { saveSummary } from "../helpers/prompts.js";
+import { fetchFrom, serve } from "../helpers/publisher.js";
 import { seedCommitGroups } from "../helpers/reader-backlog.js";
 import { waitFor } from "./react-harness.js";
 import { readerFixture } from "./reader-fixture.js";
 
 async function dataFixture(count = 1) {
-  const fixture: ReturnType<typeof readerFixture> = readerFixture("/articles/all", count);
-  const { QueryClientProvider, useInfiniteQuery, useIsMutating } = await import(
+  const origin = await serve((_request, response) => response.writeHead(304).end());
+  const fixture: ReturnType<typeof readerFixture> = readerFixture(
+    "/articles/all",
+    count,
+    fetchFrom(origin),
+  );
+  const { QueryClientProvider, useInfiniteQuery, useIsMutating, useMutation } = await import(
     "@tanstack/react-query"
   );
-  const queries = await import("../../src/client/api/query.js");
-  const { useReaderData } = await import("../../src/client/features/reader/reader-data.js");
-  const client = queries.createQueryClient();
+  const cache = await import("../../src/client/library/cache.js");
+  const queries = await import("../../src/client/library/queries.js");
+  const { libraryEdits } = await import("../../src/client/library/edits.js");
+  const { useLibrary } = await import("../../src/client/library/use-library.js");
+  const { beginRefresh } = await import("../../src/client/library/refresh.js");
+  const client = cache.createQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retryDelay: 5 } });
-  let current: ReturnType<typeof useReaderData> | undefined;
+  const { counterMutationKey } = await import("../../src/client/library/article-edits.js");
+  const { useEditArticles } = await import("../../src/client/library/article-state.js");
+  const { settingsMutation } = await import("../../src/client/library/settings.js");
+  type Reader = ReturnType<typeof useLibrary> & {
+    saveSettings: typeof fixture.reader.updateSettings;
+    editArticles: ReturnType<typeof useEditArticles>;
+  };
+  let current: Reader | undefined;
   let titles: string[] = [];
   // biome-ignore lint/correctness/noComponentHookFactories: Each fixture mounts its own component once.
   function Harness() {
-    current = useReaderData();
-    const pending = useIsMutating({ mutationKey: queries.counterMutationKey });
+    current = {
+      ...useLibrary(),
+      editArticles: useEditArticles(),
+      saveSettings: useMutation(settingsMutation).mutateAsync,
+    };
+    const pending = useIsMutating({ mutationKey: counterMutationKey });
     const articles = useInfiniteQuery({
       ...queries.articlePagesQuery({ state: "all", limit: 100 }),
       enabled: pending === 0,
@@ -34,6 +55,13 @@ async function dataFixture(count = 1) {
     ...fixture,
     client,
     queries,
+    cache,
+    edits: libraryEdits(client),
+    refresh(scope: ReaderScope) {
+      const library = current?.bootstrap.data;
+      if (!library) throw new Error("Missing reader library");
+      return beginRefresh(client, library, scope);
+    },
     get current() {
       if (!current) throw new Error("Reader has not mounted");
       return current;
@@ -44,7 +72,7 @@ async function dataFixture(count = 1) {
     mount: () =>
       fixture.mount(createElement(QueryClientProvider, { client }, createElement(Harness))),
     deliver(title: string, feed = fixture.feed) {
-      completeFeedRefresh(fixture.database.feeds, feed.id, {
+      completeFeedRefresh(fixture.database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -64,7 +92,7 @@ async function dataFixture(count = 1) {
           ],
         },
       });
-      fixture.services.refreshService.notifyDataChanged(1);
+      fixture.services.database.readers.publish(1);
     },
     async close() {
       await fixture.close();
@@ -158,7 +186,7 @@ describe("reader query coordination", () => {
       await waitFor("newer save", () => detail.getCurrentResult().data?.isSaved === true);
       const current = detail.getCurrentResult().data;
       if (!current) throw new Error("Missing saved article");
-      expect(queries.articleStates(client).current(current)).toMatchObject({
+      expect(fixture.cache.articleStates(client).current(current)).toMatchObject({
         isSaved: true,
         aiSummary: null,
       });
@@ -184,7 +212,7 @@ describe("reader query coordination", () => {
 
       const [row] = (await list).pages[0]?.articles ?? [];
       if (!row) throw new Error("Missing list article");
-      const flags = queries.articleStates(client);
+      const flags = fixture.cache.articleStates(client);
       expect(flags.current(row).isSaved).toBe(true);
       expect(flags.current(detail).isSaved).toBe(true);
     } finally {
@@ -196,7 +224,6 @@ describe("reader query coordination", () => {
   it("keeps a save in other collections and the prepared story when a feed expires", async () => {
     const fixture = await dataFixture();
     const { client, queries, feed } = fixture;
-    const { api } = await import("../../src/client/api/api.js");
     try {
       await fixture.mount();
       await waitFor("initial list", () => fixture.titles.length === 1);
@@ -207,15 +234,11 @@ describe("reader query coordination", () => {
       const detail = queries.articleQuery(story.id);
       await client.fetchQuery(detail);
       await act(async () => {
-        await fixture.current.data.runCounterMutation(
-          [story],
-          () => api.updateArticleState(story.id, { isSaved: true }),
-          { isSaved: true },
-        );
+        await fixture.current.editArticles({ article: story, change: { isSaved: true } });
       });
       await act(async () => client.removeQueries({ queryKey: list.queryKey, exact: true }));
 
-      const flags = queries.articleStates(client);
+      const flags = fixture.cache.articleStates(client);
       const returned = await client.fetchInfiniteQuery(all);
       expect(returned.pages[0]?.articles.map(flags.current)[0]?.isSaved).toBe(true);
       expect(flags.current(await client.fetchQuery(detail)).isSaved).toBe(true);
@@ -241,10 +264,10 @@ describe("reader query coordination", () => {
         await delivery.waitForRequest();
         const change = { isRead: true, isSaved: true };
         fixture.database.articles.updateArticleState(1, first.id, change);
-        const flags = fixture.queries.articleStates(fixture.client);
+        const flags = fixture.cache.articleStates(fixture.client);
         flags.change([{ id: first.id, ...change }]);
         if (outcome === "is cancelled") {
-          await fixture.client.cancelQueries({ queryKey: fixture.queries.readerKeys.lists });
+          await fixture.client.cancelQueries({ queryKey: fixture.cache.readerKeys.lists });
         }
         delivery.release();
         const articles = (await next).data?.pages.flatMap((page) => page.articles);
@@ -269,7 +292,6 @@ describe("reader query coordination", () => {
     const fixture = await dataFixture(4);
     const { client, queries, database } = fixture;
     const { InfiniteQueryObserver } = await import("@tanstack/react-query");
-    const { api } = await import("../../src/client/api/api.js");
     const list = new InfiniteQueryObserver(
       client,
       queries.articlePagesQuery({ state: "all", limit: 2 }),
@@ -280,17 +302,13 @@ describe("reader query coordination", () => {
       const initial = (await list.refetch()).data?.pages[0]?.articles;
       const story = initial?.[1];
       if (!story) throw new Error("Missing last visible article");
-      client.setQueryData(queries.readerKeys.queue, initial);
+      client.setQueryData(fixture.cache.readerKeys.queue, initial);
       await act(async () => fixture.deliver("Breaking news"));
       await waitFor("new arrival", () => fixture.titles.length === 5);
       await list.refetch();
 
       const change = (state: ArticleStateChange) =>
-        fixture.current.data.runCounterMutation(
-          [story],
-          () => api.updateArticleState(story.id, state),
-          state,
-        );
+        fixture.current.editArticles({ article: story, change: state });
       const save = fixture.hold("updateArticleState", true);
       let saved: Promise<unknown> | undefined;
       await act(async () => {
@@ -309,7 +327,7 @@ describe("reader query coordination", () => {
       const expected = { id: story.id, isRead: true, isSaved: true };
       expect(database.articles.getArticle(1, story.id)).toMatchObject(expected);
       expect(
-        (await next).data?.pages[1]?.articles.map(queries.articleStates(client).current)[0],
+        (await next).data?.pages[1]?.articles.map(fixture.cache.articleStates(client).current)[0],
       ).toMatchObject(expected);
     } finally {
       list.destroy();
@@ -330,7 +348,7 @@ describe("reader query coordination", () => {
       const visible = () =>
         list
           .getCurrentResult()
-          .data?.pages[0]?.articles.map(queries.articleStates(client).current) ?? [];
+          .data?.pages[0]?.articles.map(fixture.cache.articleStates(client).current) ?? [];
       await waitFor("first two unread stories", () => visible().length === 2);
       const first = visible()[0];
       if (!first) throw new Error("Missing first story");
@@ -362,7 +380,7 @@ describe("reader query coordination", () => {
       await fixture.mount();
       await snapshot.waitForRequest();
       fixture.database.folders.createFolder(1, { name: "Another client" });
-      await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+      await act(async () => fixture.services.database.readers.publish(1));
       await act(async () => snapshot.release());
       await waitFor("new folder", () => folders()?.includes("Another client") === true);
       fixture.database.folders.createFolder(1, { name: "While disconnected" });
@@ -398,8 +416,8 @@ describe("reader query coordination", () => {
         ).toBe(0);
         await act(async () => {
           if (kind === "feed")
-            await fixture.current.data.updateFeed(fixture.feed.id, { folderId: destination.id });
-          else await fixture.current.data.updateFolder(source.id, { parentId: destination.id });
+            await fixture.edits.updateFeed(fixture.feed.id, { folderId: destination.id });
+          else await fixture.edits.updateFolder(source.id, { parentId: destination.id });
         });
         await waitFor("hidden article", () => fixture.titles.length === 0);
         expect(fixture.current.bootstrap.data?.counts.unread).toBe(0);
@@ -430,15 +448,16 @@ describe("reader query coordination", () => {
         "empty snapshot",
         () => matches() === 0 && fixture.current.bootstrap.data?.counts.unread === 0,
       );
-      const snapshot = fixture.hold("bootstrap");
-      const rules = fixture.hold("rules");
+      const snapshot = fixture.hold("bootstrap", true);
+      const rules = fixture.hold("rules", true);
       await act(async () => fixture.deliver("Delivered while reading"));
       await snapshot.waitForRequest();
       await rules.waitForRequest();
-      await act(async () => {
-        snapshot.fail();
-        rules.fail();
-      });
+      await act(() =>
+        fixture.whileLocked(async () => {
+          await Promise.all([snapshot.expectBusy(), rules.expectBusy()]);
+        }),
+      );
       await waitFor(
         "retried delivery",
         () => matches() === 1 && fixture.current.bootstrap.data?.counts.unread === 1,
@@ -466,15 +485,10 @@ describe("reader query coordination", () => {
         .listArticlePage(1, { state: "all" })
         .articles.find((article) => article.title === "Article 1");
       if (!article) throw new Error("Missing initial article");
-      const { api } = await import("../../src/client/api/api.js");
       const pending = fixture.hold("updateArticleState", true);
       let mutation: Promise<unknown> | undefined;
       await act(async () => {
-        mutation = fixture.current.data.runCounterMutation(
-          [article],
-          () => api.updateArticleState(article.id, { isRead: true }),
-          { isRead: true },
-        );
+        mutation = fixture.current.editArticles({ article: article, change: { isRead: true } });
       });
       await pending.waitForRequest();
       await waitFor("optimistic count", () => fixture.current.bootstrap.data?.counts.unread === 0);
@@ -497,7 +511,6 @@ describe("reader query coordination", () => {
   it("checks the feed after queued article changes before reporting the refresh result", async () => {
     const fixture = await dataFixture();
     const { database, feed } = fixture;
-    const { api } = await import("../../src/client/api/api.js");
     const pending = fixture.hold("updateArticleState");
     let changes: Promise<unknown> | undefined;
     try {
@@ -509,11 +522,7 @@ describe("reader query coordination", () => {
       const [article] = database.articles.listArticlePage(1, { state: "all" }).articles;
       if (!article) throw new Error("Missing first story");
       const update = (change: ArticleStateChange) =>
-        fixture.current.data.runCounterMutation(
-          [article],
-          () => api.updateArticleState(article.id, change),
-          change,
-        );
+        fixture.current.editArticles({ article: article, change: change });
       await act(async () => {
         changes = Promise.all([update({ isSaved: true }), update({ isRead: true })]);
       });
@@ -522,7 +531,7 @@ describe("reader query coordination", () => {
         "the pending save in the sidebar",
         () => fixture.current.bootstrap.data?.counts.saved === 1,
       );
-      const refresh = await act(async () => fixture.current.data.beginRefresh([feed.id]));
+      const refresh = await act(async () => fixture.refresh(feedScope(feed.id)));
       await act(async () => fixture.services.refreshService.waitForIdle());
       let settled = false;
       void refresh.settled.then(() => {
@@ -554,17 +563,21 @@ describe("reader query coordination", () => {
       await fixture.mount();
       await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
       const reply = fixture.hold("refresh");
-      const refresh = fixture.current.data.beginRefresh([fixture.feed.id]);
+      const refresh = fixture.refresh(feedScope(fixture.feed.id));
       await reply.waitForRequest();
       await act(async () => fixture.services.refreshService.waitForIdle());
-      const snapshot = fixture.hold("bootstrap");
+      const snapshot = fixture.hold("bootstrap", true);
       await act(async () => reply.release());
       await snapshot.waitForRequest();
-      await act(async () => snapshot.fail(403));
-      const { settled } = await refresh;
-      await expect(settled).resolves.toEqual({ kind: "unconfirmed" });
+      await act(() =>
+        fixture.whileLocked(async () => {
+          await snapshot.expectBusy();
+          const { settled } = await refresh;
+          await expect(settled).resolves.toEqual({ kind: "unconfirmed" });
+        }),
+      );
       expect(fixture.titles).toEqual(["Article 1"]);
-      await act(async () => fixture.current.data.reload());
+      await act(async () => fixture.queries.invalidateReader(fixture.client));
       await waitFor("recovery", () => fixture.current.bootstrap.isSuccess);
     } finally {
       await fixture.close();
@@ -590,7 +603,7 @@ describe("reader query coordination", () => {
       await fixture.mount();
       await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
       const reply = fixture.hold("refresh");
-      const refresh = fixture.current.data.beginRefresh();
+      const refresh = fixture.refresh(ALL_FEEDS);
       await reply.waitForRequest();
       await act(async () => fixture.deliver("Delivered story"));
       await act(async () => {
@@ -611,11 +624,15 @@ describe("reader query coordination", () => {
       await fixture.mount();
       await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
       const request = fixture.hold("refresh", true);
-      const refresh = fixture.current.data.beginRefresh([fixture.feed.id]);
+      const refresh = fixture.refresh(feedScope(fixture.feed.id));
       await request.waitForRequest();
       await act(async () => {
-        request.fail();
-        await expect(refresh).rejects.toMatchObject({ status: 503 });
+        fixture.database.feeds.updateFeed(1, fixture.feed.id, { paused: true });
+        request.release();
+        await expect(refresh).rejects.toMatchObject({
+          status: 400,
+          message: "Resume paused feeds before refreshing them.",
+        });
       });
       expect(fixture.current.bootstrap.data?.counts.unread).toBe(1);
       expect(fixture.titles).toEqual(["Article 1"]);
@@ -630,12 +647,11 @@ describe("reader query coordination", () => {
       await fixture.mount();
       await waitFor("initial settings", () => !!fixture.current.bootstrap.data);
       const snapshot = fixture.hold("bootstrap");
-      await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+      await act(async () => fixture.services.database.readers.publish(1));
       await snapshot.waitForRequest();
-      const settings = fixture.database.settings.updateSettings(1, { singleKeyShortcuts: false });
-      await act(async () =>
-        fixture.current.data.mutateBootstrap((current) => ({ ...current, settings })),
-      );
+      await act(async () => {
+        await fixture.current.saveSettings({ singleKeyShortcuts: false });
+      });
       await waitFor(
         "saved settings",
         () => fixture.current.bootstrap.data?.settings.singleKeyShortcuts === false,
@@ -645,7 +661,9 @@ describe("reader query coordination", () => {
         fixture.client.getQueryData(fixture.queries.bootstrapQuery().queryKey)?.settings
           .singleKeyShortcuts,
       ).toBe(false);
-      await act(async () => fixture.current.data.loadBootstrap());
+      await act(async () => {
+        await fixture.current.bootstrap.refetch();
+      });
       expect(fixture.current.bootstrap.data?.settings.singleKeyShortcuts).toBe(false);
     } finally {
       await fixture.close();
@@ -657,15 +675,12 @@ describe("reader query coordination", () => {
     try {
       await fixture.mount();
       await waitFor("initial snapshot", () => !!fixture.current.bootstrap.data);
-      const added = await fixture.application.invoke({
-        operation: "createFeed",
-        payload: {
-          sourceKind: "published",
-          title: "New subscription",
-          feedUrl: "https://example.test/added.xml",
-        },
+      const added = await fixture.reader.createFeed({
+        sourceKind: "published",
+        title: "New subscription",
+        feedUrl: "https://example.test/added.xml",
       });
-      await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+      await act(async () => fixture.services.database.readers.publish(1));
       await waitFor(
         "added feed",
         () => fixture.current.bootstrap.data?.feeds.some((feed) => feed.id === added.id) === true,

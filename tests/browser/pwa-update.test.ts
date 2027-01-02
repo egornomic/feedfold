@@ -2,15 +2,16 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import react from "@vitejs/plugin-react";
-import type { Browser, Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import { build, type Plugin } from "vite";
-import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
+import { afterAll, beforeAll, describe, it } from "vitest";
 import { createTestApp } from "../helpers/app.js";
 import { seedReaderBacklog } from "../helpers/reader-backlog.js";
-import { expectPageErrors, launchBrowser } from "./diagnostics.js";
-import { installResponseDelay } from "./response-delay.js";
+import { afterTest, temporaryPath, testFixture } from "../helpers/resources.js";
+import { installResponseDelay } from "../helpers/response-delay.js";
+import { createTestAuth } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
+import { expectPageErrors, openBrowserContext } from "./diagnostics.js";
 
 // Re-create the old client contract and its shared React root, without changing the live API.
 const legacyEntry = `
@@ -49,19 +50,12 @@ function previousContract(release: "legacy" | "prompt" | "crashed" = "crashed"):
 }
 
 let directory: string;
-let deployed: string;
-let database: AppDatabase;
-let server: Awaited<ReturnType<typeof createTestApp>>;
-let delayResponse: ReturnType<typeof installResponseDelay>;
-let browser: Browser;
-let origin: string;
-let inviteCode: string;
 const accountDetails = { username: "release-reader", password: "release-reader-password" };
 
 beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), "feedfold-release-"));
-  deployed = join(directory, "deployed");
-  await mkdir(deployed);
+  const base = join(directory, "base");
+  await mkdir(base);
   // The legacy build has the former prompt worker. The other builds use the production config.
   for (const release of ["legacy", "prompt"] as const) {
     await build({
@@ -101,48 +95,50 @@ beforeAll(async () => {
   }
   // Register the assets from all releases before Fastify enumerates its static routes.
   for (const release of ["current", "previous", "crashed", "prompt", "legacy"])
-    await cp(join(directory, release), deployed, { recursive: true });
-  database = new AppDatabase(join(directory, "feedfold.db"));
-  const owner = await new AuthService(database.auth).register(
+    await cp(join(directory, release), base, { recursive: true });
+}, 60_000);
+
+afterAll(async () => {
+  if (directory) await rm(directory, { recursive: true, force: true });
+}, 30_000);
+
+type Release = "legacy" | "prompt" | "crashed" | "previous" | "current";
+
+// Only the compiled releases are shared. Each simulated rollout replaces
+// its own files while the other tabs in that test stay connected.
+const getRelease = testFixture(async ({ expect }) => {
+  const deployed = temporaryPath("deployed");
+  await cp(join(directory, "base"), deployed, { recursive: true });
+  const database = openTestDatabase(":memory:");
+  const owner = await createTestAuth(database).register(
     accountDetails.username,
     accountDetails.password,
   );
   if (!owner) throw new Error("Missing reader account");
-  const auth = new AuthService(database.auth, 20, { registrationMode: "invite", maxAccounts: 2 });
-  inviteCode = auth.createInvitation(owner.user.id).code;
-  server = await createTestApp(database, auth, { staticDir: deployed });
-  delayResponse = installResponseDelay(server.app);
-  origin = await server.app.listen({ host: "127.0.0.1", port: 0 });
-  browser = await launchBrowser();
+  const auth = createTestAuth(database, { registrationMode: "invite", maxAccounts: 2 });
+  const inviteCode = auth.invitations.create(owner.user.id).code;
+  const server = await createTestApp(database, auth, { staticDir: deployed });
+  afterTest(server.close);
+  const delayResponse = installResponseDelay(server.app);
+  const origin = await server.app.listen({ host: "127.0.0.1", port: 0 });
   seedReaderBacklog(database, "Release backlog", [
     {},
     { feedContentHtml: "<p>Continue reading through the update.</p>".repeat(80) },
     {},
   ]);
   database.articles.updateArticleState(1, 1, { isSaved: true });
-}, 60_000);
-
-afterAll(async () => {
-  await browser?.close();
-  await server?.close();
-  database?.close();
-  if (directory) await rm(directory, { recursive: true, force: true });
-}, 30_000);
-
-type Release = "legacy" | "prompt" | "crashed" | "previous" | "current";
-
-async function deploy(release: Release) {
-  await cp(join(directory, release), deployed, { recursive: true });
-}
+  const deploy = (release: Release) => cp(join(directory, release), deployed, { recursive: true });
+  return { origin, inviteCode, delayResponse, deploy, expect };
+});
 
 async function openPage(
   user: "reader" | "visitor",
   release: Release = "current",
   serviceWorkers: "allow" | "block" = "allow",
 ) {
+  const { deploy, expect, origin } = getRelease();
   await deploy(release);
-  const context = await browser.newContext({ baseURL: origin, serviceWorkers });
-  onTestFinished(() => context.close());
+  const context = await openBrowserContext({ baseURL: origin, serviceWorkers });
   context.setDefaultTimeout(5000);
   if (user === "reader") {
     const response = await context.request.post("/api/auth/login", { data: accountDetails });
@@ -156,6 +152,7 @@ async function controlled(page: Page) {
 }
 
 async function openOffline(page: Page, path: string) {
+  const { expect } = getRelease();
   await page.context().setOffline(true);
   const shell = await page.goto(path, { waitUntil: "domcontentloaded" }).catch((error: Error) => {
     if (error.message.includes("net::ERR_INTERNET_DISCONNECTED")) {
@@ -182,6 +179,7 @@ async function cachedPaths(page: Page, pattern = readerAsset) {
 }
 
 async function expectCachedReader(page: Page) {
+  const { expect } = getRelease();
   await expect
     .poll(() => cachedPaths(page))
     .toEqual(
@@ -191,6 +189,7 @@ async function expectCachedReader(page: Page) {
 }
 
 async function expectReader(page: Page, route = "/articles/unread") {
+  const { expect } = getRelease();
   await page.locator(".reader-toolbar").waitFor();
   expect(new URL(page.url()).pathname).toBe(route);
   expect(await page.getByRole("button", { name: "Saved 1 g s" }).count()).toBe(1);
@@ -214,6 +213,7 @@ async function detectRelease(page: Page) {
 }
 
 async function noFurtherReloads(first: Page, ...others: Page[]) {
+  const { expect } = getRelease();
   const pages = [first, ...others];
   const navigations: string[] = [];
   for (const page of pages)
@@ -231,10 +231,8 @@ describe("release recovery against the current API", () => {
   it.each(["middle", "end"])(
     "resumes at the %s of an article only in the tab that chose Update",
     async (place) => {
+      const { deploy, expect } = getRelease();
       const { context, page } = await openPage("reader", "previous");
-      onTestFinished(() => {
-        database.articles.updateArticleState(1, 2, { isRead: false });
-      });
       await page.goto("/articles/unread");
       await controlled(page);
       await expectReader(page);
@@ -285,6 +283,7 @@ describe("release recovery against the current API", () => {
   );
 
   it("lets a normal reload replace a crashed cached app that lost its update button", async () => {
+    const { deploy, expect } = getRelease();
     const { context, page } = await openPage("reader", "legacy");
     expectPageErrors(oldReaderError, oldReaderError, oldReaderError);
     const crash = (tab: Page) =>
@@ -327,6 +326,7 @@ describe("release recovery against the current API", () => {
   }, 20_000);
 
   it("keeps a recovery screen available after a render crash and loads the next release", async () => {
+    const { deploy } = getRelease();
     const { page } = await openPage("reader", "crashed");
     await page.goto("/articles/unread", { waitUntil: "domcontentloaded" });
     await controlled(page);
@@ -340,6 +340,7 @@ describe("release recovery against the current API", () => {
   }, 20_000);
 
   it("caches the reader on the first signed-in visit and restores the requested page after reconnecting", async () => {
+    const { expect } = getRelease();
     const { context, page } = await loadReader("/articles/unread");
     await openOffline(page, "/articles/saved");
     await page.getByRole("heading", { name: "feedfold is unavailable" }).waitFor();
@@ -351,6 +352,7 @@ describe("release recovery against the current API", () => {
   });
 
   it("loads the cached reader and requested articles while confirming a returning session", async () => {
+    const { delayResponse, expect } = getRelease();
     const { page } = await loadReader("/");
     await page.reload();
     await expectReader(page);
@@ -370,6 +372,7 @@ describe("release recovery against the current API", () => {
   });
 
   it("downloads and caches the reader only after the visitor signs in", async () => {
+    const { expect } = getRelease();
     const { context, page } = await openPage("visitor");
     const downloads = new Set<string>();
     let sessionChecks = 0;
@@ -399,6 +402,7 @@ describe("release recovery against the current API", () => {
   });
 
   it("stops requesting reader data after a visit without the session cookie", async () => {
+    const { expect } = getRelease();
     const { context, page } = await openPage("reader", "current", "block");
     await page.goto("/");
     await expectReader(page);
@@ -416,6 +420,7 @@ describe("release recovery against the current API", () => {
   });
 
   it("lets a visitor leave a reloaded sign-in while the server is still sending the options", async () => {
+    const { delayResponse, expect, origin } = getRelease();
     const { page } = await openPage("visitor");
     await page.goto("/");
     await controlled(page);
@@ -437,6 +442,7 @@ describe("release recovery against the current API", () => {
   });
 
   it("keeps the invitation when a visitor opens it offline and retries after reconnecting", async () => {
+    const { expect, inviteCode, origin } = getRelease();
     const { context, page } = await openPage("visitor");
     await page.goto("/");
     await controlled(page);

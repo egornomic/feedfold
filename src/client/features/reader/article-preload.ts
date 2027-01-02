@@ -4,11 +4,15 @@ import { telegramPostIdentity } from "../../../shared/telegram";
 import type { Article } from "../../../shared/types";
 import { xVideoPostIds } from "../../../shared/x";
 import {
-    articleQuery,
+    counterMutationsForFeed,
     pendingArticleEdits,
+} from "../../library/article-edits";
+import {
+    articleQuery,
     telegramArticleMediaQuery,
     xArticleMediaQuery,
-} from "../../api/query";
+} from "../../library/queries";
+import { usePreloadOnIntent } from "../../ui/loading";
 
 function preloadLeadImage(html: string | null) {
     if (!html?.includes("<img")) {
@@ -28,6 +32,22 @@ function preloadLeadImage(html: string | null) {
     image.sizes = source.sizes;
     image.srcset = source.srcset;
     image.src = source.src;
+}
+
+// All cards in a list share the hover timer. A pending edit takes priority
+// over a speculative download for the same feed.
+export function useArticleIntent() {
+    const client = useQueryClient();
+    const onIntent = usePreloadOnIntent();
+    return (article: Article) =>
+        onIntent(() => {
+            if (!client.isMutating(counterMutationsForFeed(article.feedId))) {
+                void client.prefetchQuery({
+                    ...articleQuery(article.id),
+                    retry: false,
+                });
+            }
+        });
 }
 
 // The active query owns loading, retry and error feedback. A preload only

@@ -1,0 +1,196 @@
+import { useMutation } from "@tanstack/react-query";
+import {
+    BookOpenText,
+    Palette,
+    Rss,
+    ShieldCheck,
+    Sparkles,
+} from "lucide-react";
+import { useEffect } from "react";
+import { toast } from "sonner";
+import type { SettingsCategory } from "../../../shared/app-routes";
+import type { BootstrapData } from "../../../shared/types";
+import { errorMessage } from "../../api/api-contract";
+import {
+    handleTabListKeyDown,
+    PageHeader,
+    useTabbedPage,
+} from "../../library/page-header";
+import { settingsMutation, settingsMutationKey } from "../../library/settings";
+import { isDesktopApp } from "../../platform/desktop";
+import { AccountSettingsSection } from "./account";
+import { AiConnection } from "./ai-connection";
+import { AppearanceSettingsSection } from "./appearance";
+import { FeedSettingsSection } from "./feeds";
+import { SavingLabel, type SettingsChange } from "./fields";
+import { InvitationsSection } from "./invitations";
+import { PromptSettings } from "./prompts";
+import { ReadingSettingsSection } from "./reading";
+import "./settings.css";
+
+const SETTINGS_CATEGORIES = [
+    { id: "appearance", label: "Appearance", icon: Palette },
+    { id: "reading", label: "Reading", icon: BookOpenText },
+    { id: "feeds", label: "Feeds", icon: Rss },
+    { id: "ai", label: "AI", icon: Sparkles },
+    { id: "account", label: "Account", icon: ShieldCheck },
+] satisfies ReadonlyArray<{
+    id: SettingsCategory;
+    label: string;
+    icon: typeof BookOpenText;
+}>;
+
+function SettingsPage({
+    userId,
+    category,
+    bootstrap: { settings, aiSettings, capabilities },
+    pending,
+    onCategory,
+    onAccountDeleted,
+}: {
+    userId: string;
+    category: SettingsCategory;
+    bootstrap: BootstrapData;
+    pending: SettingsChange[];
+    onCategory: (
+        category: SettingsCategory,
+        historyMode?: "push" | "replace",
+    ) => void;
+    onAccountDeleted: () => void;
+}) {
+    const { pageRef } = useTabbedPage(`settings-${category}-tab`);
+    const visibleCategories = isDesktopApp
+        ? SETTINGS_CATEGORIES.filter((option) => option.id !== "account")
+        : SETTINGS_CATEGORIES;
+
+    useEffect(() => {
+        if (isDesktopApp && category === "account") {
+            onCategory("appearance", "replace");
+        }
+    }, [category, onCategory]);
+
+    const { mutate: saveSettings } = useMutation({
+        ...settingsMutation,
+        mutationKey: settingsMutationKey(userId),
+        onSuccess(_saved, change) {
+            if (change.translationLanguage) {
+                toast("Settings saved");
+            }
+        },
+        onError(error) {
+            toast(`Could not save settings: ${errorMessage(error)}`);
+        },
+    });
+
+    return (
+        <div ref={pageRef} className="management-page settings-page">
+            <PageHeader
+                title="Settings"
+                actions={<SavingLabel saving={pending.length > 0} />}
+            />
+
+            <div className="management-tabs-shell">
+                <div
+                    className="management-tabs settings-tabs"
+                    role="tablist"
+                    aria-label="Settings categories"
+                    onKeyDown={handleTabListKeyDown}
+                >
+                    {visibleCategories.map((option) => {
+                        const Icon = option.icon;
+                        const selected = category === option.id;
+                        return (
+                            <button
+                                id={`settings-${option.id}-tab`}
+                                key={option.id}
+                                type="button"
+                                role="tab"
+                                aria-controls={`settings-${option.id}-panel`}
+                                aria-selected={selected}
+                                tabIndex={selected ? 0 : -1}
+                                onClick={() => onCategory(option.id)}
+                            >
+                                <Icon aria-hidden="true" size={15} />
+                                {option.label}
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            {category === "account" && !isDesktopApp ? (
+                <div
+                    id="settings-account-panel"
+                    className="settings-category-panel"
+                    role="tabpanel"
+                    aria-labelledby="settings-account-tab"
+                >
+                    <InvitationsSection />
+                    <AccountSettingsSection
+                        userId={userId}
+                        onAccountDeleted={onAccountDeleted}
+                    />
+                </div>
+            ) : null}
+
+            {category === "appearance" ? (
+                <div
+                    id="settings-appearance-panel"
+                    className="settings-category-panel"
+                    role="tabpanel"
+                    aria-labelledby="settings-appearance-tab"
+                >
+                    <AppearanceSettingsSection
+                        singleKeyShortcuts={settings.singleKeyShortcuts}
+                    />
+                </div>
+            ) : null}
+
+            {category === "reading" ? (
+                <div
+                    id="settings-reading-panel"
+                    className="settings-category-panel"
+                    role="tabpanel"
+                    aria-labelledby="settings-reading-tab"
+                >
+                    <ReadingSettingsSection
+                        manualRefreshEnabled={capabilities.manualRefresh}
+                        settings={settings}
+                        savingLanguage={pending.some(
+                            (change) => !!change.translationLanguage,
+                        )}
+                        saveSettings={saveSettings}
+                    />
+                </div>
+            ) : null}
+
+            {category === "ai" ? (
+                <div
+                    id="settings-ai-panel"
+                    className="settings-category-panel"
+                    role="tabpanel"
+                    aria-labelledby="settings-ai-tab"
+                >
+                    <AiConnection aiSettings={aiSettings} />
+                    <PromptSettings settings={settings} />
+                </div>
+            ) : null}
+
+            {category === "feeds" ? (
+                <div
+                    id="settings-feeds-panel"
+                    className="settings-category-panel"
+                    role="tabpanel"
+                    aria-labelledby="settings-feeds-tab"
+                >
+                    <FeedSettingsSection
+                        settings={settings}
+                        saveSettings={saveSettings}
+                    />
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+export default SettingsPage;

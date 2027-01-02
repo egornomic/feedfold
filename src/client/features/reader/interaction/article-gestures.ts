@@ -1,5 +1,6 @@
 import { animate, type PanInfo, useMotionValue } from "motion/react";
 import {
+    type KeyboardEvent,
     type MouseEvent,
     type PointerEvent as ReactPointerEvent,
     type Touch,
@@ -10,19 +11,21 @@ import {
 } from "react";
 import { surfaceTransition, swipeSpring } from "../../../ui/motion";
 import {
-    type ArticleSwipeIntent,
-    articlePullOffset,
-    articleSwipeDirection,
-    articleSwipeIntent,
-    articleSwipeOffset,
     MINIMUM_SWIPE_DISTANCE,
-} from "./article-swipe";
+    pullOffset,
+    type SwipeIntent,
+    swipeDirection,
+    swipeIntent,
+    swipeOffset,
+} from "../../../ui/swipe";
 import type { useArticleTransition } from "./article-transition";
 
+const SCROLLABLE =
+    "pre, .katex-display, .article-table-scroll, .article-summary-table-scroll";
 const INTERACTIVE =
     "a, button, input, select, textarea, summary, video, audio, iframe, " +
-    "pre, dialog, .article-table-scroll, [contenteditable], " +
-    "[data-image-lightbox-trigger]";
+    "dialog, [contenteditable], [data-image-lightbox-trigger], " +
+    SCROLLABLE;
 const SWIPE_SURFACE =
     "video, [data-article-swipe-surface], [data-image-lightbox-trigger]";
 const VIDEO_CONTROL_INSET = 64;
@@ -31,13 +34,15 @@ interface Drag {
     pointerId: number;
     startX: number;
     startY: number;
-    intent: ArticleSwipeIntent;
+    intent: SwipeIntent;
     onMedia: boolean;
     move: (distance: number, width: number) => void;
 }
 
 export function useArticleGestures(
     {
+        canNext,
+        canPrevious,
         activeView,
         stage,
         pending,
@@ -45,8 +50,6 @@ export function useArticleGestures(
         startDrag,
         release,
     }: ReturnType<typeof useArticleTransition>,
-    canPrevious: boolean,
-    canNext: boolean,
     pullFullText: (() => void) | undefined,
 ) {
     const drag = useRef<Drag | null>(null);
@@ -112,7 +115,7 @@ export function useArticleGestures(
             return;
         }
         if (start.intent === "pending") {
-            start.intent = articleSwipeIntent(offset.x, offset.y);
+            start.intent = swipeIntent(offset.x, offset.y);
         }
         if (start.intent !== "horizontal") {
             return;
@@ -123,11 +126,7 @@ export function useArticleGestures(
         }
         const width = stage.current.clientWidth;
         start.move(
-            articleSwipeOffset(
-                offset.x,
-                width,
-                offset.x < 0 ? canNext : canPrevious,
-            ),
+            swipeOffset(offset.x, width, offset.x < 0 ? canNext : canPrevious),
             width,
         );
     }
@@ -151,7 +150,7 @@ export function useArticleGestures(
         const direction =
             event.type === "pointercancel"
                 ? null
-                : articleSwipeDirection({
+                : swipeDirection({
                       ...start,
                       endX: event.clientX,
                       endY: event.clientY,
@@ -195,13 +194,13 @@ export function useArticleGestures(
         }
     }
 
-    function pullOffset(event: TouchEvent<HTMLElement>) {
+    function currentPull(event: TouchEvent<HTMLElement>) {
         const start = pull.current;
         const touch = event.changedTouches.item(0);
         if (!start || !touch || touch.identifier !== start.identifier) {
             return 0;
         }
-        return articlePullOffset(
+        return pullOffset(
             touch.clientX - start.clientX,
             touch.clientY - start.clientY,
         );
@@ -211,7 +210,7 @@ export function useArticleGestures(
         if (!pull.current) {
             return;
         }
-        const offset = pullOffset(event);
+        const offset = currentPull(event);
         // A second pull catches the returning page where the two meet.
         if (pullY.isAnimating() && offset < pullY.get()) {
             return;
@@ -230,7 +229,7 @@ export function useArticleGestures(
     }
 
     function onTouchEnd(event: TouchEvent<HTMLElement>) {
-        const ready = pullOffset(event) >= MINIMUM_SWIPE_DISTANCE;
+        const ready = currentPull(event) >= MINIMUM_SWIPE_DISTANCE;
         resetPull();
         if (ready) {
             pullFullText?.();
@@ -253,6 +252,20 @@ export function useArticleGestures(
         onTouchMove,
         onTouchEnd,
         onTouchCancel: resetPull,
+        onKeyDown(event: KeyboardEvent<HTMLElement>) {
+            // Keep native scrolling and playback out of the reader shortcuts.
+            const { key, target } = event;
+            const arrow = key === "ArrowLeft" || key === "ArrowRight";
+            if (
+                (target instanceof HTMLMediaElement &&
+                    (arrow || key === " ")) ||
+                (arrow &&
+                    target instanceof Element &&
+                    target.closest(SCROLLABLE))
+            ) {
+                event.stopPropagation();
+            }
+        },
         onClickCapture(event: MouseEvent<HTMLElement>) {
             if (
                 suppressClick.current &&

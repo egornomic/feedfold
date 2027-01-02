@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { copyFile, readFile, symlink, writeFile } from "node:fs/promises";
+import {
+    copyFile,
+    readFile,
+    realpath,
+    symlink,
+    writeFile,
+} from "node:fs/promises";
 import { createServer } from "node:net";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import Sqlite from "better-sqlite3";
 import { chromium } from "playwright-core";
@@ -108,9 +114,11 @@ async function snapshot(request) {
     return result;
 }
 
-const lock = await readFile("package-lock.json");
+// The isolated server build uses a different lock from the root development profile.
+const modules = await realpath("node_modules");
+const lock = await readFile(join(modules, "..", "package-lock.json"));
 if (lock.equals(await readFile(join(old, "package-lock.json")))) {
-    await symlink(resolve("node_modules"), join(old, "node_modules"));
+    await symlink(modules, join(old, "node_modules"));
 } else {
     // Build both releases on the same runtime. Keep the archived dependency lock intact.
     const path = join(old, "package.json");

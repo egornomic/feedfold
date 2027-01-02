@@ -1,61 +1,126 @@
 import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
-import type { FeedUpdateInput } from "../../../shared/api/inputs.js";
-import type { Feed, WebFeedConfig } from "../../../shared/types.js";
-import { BoundedMap } from "../../bounded-map.js";
-import { InvalidRequestError, OperationForbiddenError } from "../../errors.js";
-import type { QuotaService } from "../../quota.js";
-import type { ServicePolicy } from "../../service-policy.js";
-import type { FeedCounts } from "../articles/counts.js";
-import type { FolderRepository } from "../folders/repository.js";
-import type { RuleRepository } from "../rules/repository.js";
-import type { ParsedFeed, RefreshCandidate } from "../shared.js";
+import type {
+    FeedUpdateInput,
+    PublishedFeedInput,
+    WebFeedSelectionInput,
+} from "../../../shared/api/inputs.js";
 import {
-    FeedIngestionService,
-    type SuccessfulFeedRefresh,
-} from "./ingestion-service.js";
-import { FeedPollingPolicy } from "./polling-policy.js";
-import type { FeedRepository, NewSubscription } from "./repository.js";
+    WEB_SELECTION_CHANGED,
+    type WebFeedConfig,
+} from "../../../shared/api/web-feeds.js";
+import { channelKey, feedSourceKey } from "../../../shared/feed-identity.js";
+import type { Feed } from "../../../shared/types.js";
+import { resolveYouTubeFeed } from "../../../shared/youtube.js";
+import { BoundedMap } from "../../bounded-map.js";
+import type { XMirrors } from "../../content/x-mirrors.js";
+import {
+    ApplicationApiError,
+    InvalidRequestError,
+    OperationForbiddenError,
+    requireResource,
+} from "../../errors.js";
+import type { FeedCounts } from "../../queries/counts.js";
+import type { ServicePolicy } from "../../service-policy.js";
+import { writeTransaction } from "../../sqlite.js";
+import type { FolderRepository } from "../folders/repository.js";
+import type { FeedIngestionService } from "./ingestion-service.js";
+import type {
+    DownloadedFeed,
+    ParsedFeed,
+    WebFeedExtraction,
+} from "./publication.js";
+import { feedSubscription, publishedSnapshot, selectFeeds } from "./queries.js";
+import type {
+    FeedRepository,
+    ImportSource,
+    NewSubscription,
+    WebSubscription,
+} from "./repository.js";
+import { webSelectionId } from "./web/selection.js";
+
+function webSelection(
+    config: WebFeedConfig,
+    parsed: ParsedFeed,
+): WebFeedConfig {
+    if (parsed.articles.length === 0) {
+        throw new InvalidRequestError(
+            "This selection does not match any entries. Choose another entry group.",
+        );
+    }
+    return { ...config, pageUrl: new URL(config.pageUrl).href };
+}
 
 export class FeedService {
-    private readonly ingestion: FeedIngestionService;
     private readonly previews = new BoundedMap<
-        number,
-        { feedUrl: string; parsed: ParsedFeed; expiresAt: number }
+        string,
+        { feed: DownloadedFeed; expiresAt: number }
     >(8);
-    readonly polling: FeedPollingPolicy;
 
     constructor(
         private readonly sqlite: Sqlite.Database,
         private readonly repository: FeedRepository,
         private readonly folders: FolderRepository,
-        private readonly rules: RuleRepository,
         private readonly servicePolicy: ServicePolicy,
-        private readonly quotas: QuotaService,
-    ) {
-        this.polling = new FeedPollingPolicy(sqlite);
-        this.ingestion = new FeedIngestionService(
-            sqlite,
-            repository,
-            rules,
-            this.quotas,
+        private readonly ingestion: FeedIngestionService,
+        readonly xMirrors: XMirrors,
+    ) {}
+
+    publishedFeedUrl(value: string) {
+        const url = new URL(value);
+        return (
+            this.xMirrors.timeline(url)?.feedUrl ??
+            resolveYouTubeFeed(url) ??
+            url.href
         );
     }
 
     listFeeds(userId: number, counts?: FeedCounts): Feed[] {
-        return this.repository.listFeeds(userId, counts);
+        return selectFeeds(
+            this.sqlite,
+            userId,
+            this.xMirrors,
+            undefined,
+            counts,
+        );
     }
 
     getFeed(userId: number, id: number): Feed | null {
-        return this.repository.getFeed(userId, id);
+        return selectFeeds(this.sqlite, userId, this.xMirrors, id)[0] ?? null;
+    }
+
+    publishedFeedIds(userId: number): Map<string, number> {
+        return new Map(
+            this.repository
+                .publishedFeedAddresses(userId)
+                .map(({ id, feedUrl }) => [
+                    feedSourceKey(this.publishedFeedUrl(feedUrl)),
+                    id,
+                ]),
+        );
+    }
+
+    private assertNewChannel(userId: number, feedUrl: string) {
+        const key = channelKey(feedUrl);
+        if (key && this.publishedFeedIds(userId).has(key)) {
+            throw new ApplicationApiError(409, "This item already exists.");
+        }
+    }
+
+    exceededFeedLimit(userId: number, additions: number): number | null {
+        const limit = this.servicePolicy.maxFeedsPerAccount;
+        return limit !== null &&
+            this.repository.countFeeds(userId) + additions > limit
+            ? limit
+            : null;
     }
 
     assertCanCreateFeed(
         userId: number,
         sourceKind: Feed["sourceKind"] = "published",
     ): void {
-        const limit = this.servicePolicy.maxFeedsPerAccount;
-        if (limit !== null && this.repository.countFeeds(userId) >= limit) {
+        const limit = this.exceededFeedLimit(userId, 1);
+        if (limit !== null) {
             throw new InvalidRequestError(
                 `This account can subscribe to up to ${limit} feeds.`,
             );
@@ -72,10 +137,6 @@ export class FeedService {
         }
     }
 
-    refreshQueueLimit(): number | null {
-        return this.servicePolicy.maxPendingRefreshes;
-    }
-
     getManualRefreshFeedIds(userId: number, requestedIds?: number[]): number[] {
         if (!this.servicePolicy.manualRefresh) {
             throw new OperationForbiddenError("Manual refresh is unavailable.");
@@ -89,147 +150,162 @@ export class FeedService {
         return feeds.map((feed) => feed.id);
     }
 
-    runOutbound<T>(task: () => Promise<T>): Promise<T> {
-        return this.quotas.runOutbound(task);
+    publishedSnapshot(feedUrl: string) {
+        return publishedSnapshot(this.sqlite, feedUrl);
     }
 
     // Preview the snapshot the reader will receive. For a new source, keep
-    // the timeline briefly so the first import doesn't need a second fetch.
+    // the download briefly so following it needs no further publisher request.
     async previewSubscription(
         userId: number,
         feedUrl: string,
-        load: () => Promise<ParsedFeed>,
+        load: () => Promise<DownloadedFeed>,
     ) {
-        const shared = this.repository.publishedSnapshot(feedUrl);
+        const shared = this.publishedSnapshot(feedUrl);
         if (shared) {
             return shared;
         }
-        const parsed = await load();
-        this.previews.set(userId, {
-            feedUrl,
-            parsed,
+        const feed = await load();
+        this.previews.set(`${userId}:${feedUrl}`, {
+            feed,
             expiresAt: Date.now() + 2 * 60_000,
         });
-        return parsed;
+        return feed;
     }
 
-    createFeed(userId: number, input: NewSubscription): Feed {
-        return this.sqlite.transaction(() => {
-            this.assertCanCreateFeed(userId);
-            const { id, sourceId } = this.repository.createFeed(userId, input);
-            if (!input.paused) {
-                const preview = this.previews.get(userId);
-                if (
-                    preview?.feedUrl === input.feedUrl &&
-                    preview.expiresAt > Date.now() &&
-                    !this.repository.hasSnapshot(sourceId)
-                ) {
-                    this.ingestion.completeRefresh(sourceId, {
-                        parsed: preview.parsed,
-                        httpStatus: 200,
-                        etag: null,
-                    });
-                } else {
-                    this.ingestion.deliverSnapshot(userId, id, sourceId);
-                }
-                this.previews.delete(userId);
-            }
-            const feed = this.repository.getFeed(userId, id);
+    createFeed(userId: number, input: PublishedFeedInput): Feed {
+        return writeTransaction(this.sqlite, () => {
+            const feedUrl = this.publishedFeedUrl(input.feedUrl);
+            this.assertNewChannel(userId, feedUrl);
+            const id = this.subscribe(userId, { ...input, feedUrl });
+            const feed = this.getFeed(userId, id);
             assert(feed, "The new feed is missing");
             return feed;
-        })();
+        });
     }
 
-    createWebFeed(
+    // OPML and YouTube compare the entire batch by canonical URL before
+    // inserting subscriptions. Only the IDs are needed for the next step.
+    importFeed(
         userId: number,
-        input: {
-            title: string;
-            pageUrl: string;
-            folderId: number | null;
-            config: WebFeedConfig;
-            parsed: ParsedFeed;
-        },
-    ): Feed {
+        input: PublishedFeedInput & { importedFrom: ImportSource },
+    ): number {
+        return writeTransaction(this.sqlite, () =>
+            this.subscribe(userId, input),
+        );
+    }
+
+    private subscribe(userId: number, input: NewSubscription) {
+        this.assertCanCreateFeed(userId);
         this.folders.assertFolderExists(userId, input.folderId);
-        if (input.parsed.articles.length === 0) {
-            throw new Error(
-                "This selection does not match any entries. Choose another entry group.",
+        const id = this.repository.createFeed(userId, input);
+        if (!input.paused) {
+            const key = `${userId}:${input.feedUrl}`;
+            const preview = this.previews.get(key);
+            this.ingestion.deliverSnapshot(
+                id,
+                preview && preview.expiresAt > Date.now()
+                    ? preview.feed
+                    : undefined,
             );
+            this.previews.delete(key);
         }
-        const pageUrl = new URL(input.pageUrl).toString();
-        const config = {
-            ...input.config,
-            pageUrl: new URL(input.config.pageUrl).toString(),
-        };
-        if (config.pageUrl !== pageUrl) {
-            throw new Error(
-                "This selection belongs to another page. Reload the page and choose again.",
-            );
-        }
+        return id;
+    }
+
+    createWebFeed(userId: number, input: WebSubscription): Feed {
+        const config = webSelection(input.config, input.parsed);
 
         // Serialize the lookup and creation of a shared page selection.
-        return this.sqlite
-            .transaction(() => {
-                this.assertCanCreateFeed(userId, "web");
-                const { id, sourceId } = this.repository.createWebFeedRecord(
-                    userId,
-                    { ...input, config },
-                );
-                this.ingestion.completeRefresh(sourceId, {
-                    httpStatus: 200,
-                    etag: null,
-                    parsed: input.parsed,
-                    webMatchCount: input.parsed.articles.length,
-                });
-                const feed = this.repository.getFeed(userId, id);
-                assert(feed, "The new web feed is missing");
-                return feed;
-            })
-            .immediate();
+        return writeTransaction(this.sqlite, () => {
+            this.assertCanCreateFeed(userId, "web");
+            this.folders.assertFolderExists(userId, input.folderId);
+            const { id, sourceId } = this.repository.createWebFeedRecord(
+                userId,
+                { ...input, config },
+            );
+            return this.saveWebEntries(userId, id, sourceId, input);
+        });
+    }
+
+    webFeedSelection(userId: number, id: number, expectedId?: string) {
+        const { config } = requireResource(
+            this.repository.webFeedConfig(userId, id),
+            "Feed",
+        );
+        if (config === null) {
+            throw new InvalidRequestError(
+                "Choose a web feed before editing a page selection.",
+            );
+        }
+        const savedSelectionId = webSelectionId(config);
+        if (expectedId !== undefined && expectedId !== savedSelectionId) {
+            throw new ApplicationApiError(409, WEB_SELECTION_CHANGED);
+        }
+        return {
+            config: JSON.parse(config) as WebFeedConfig,
+            savedSelectionId,
+        };
     }
 
     updateWebFeedSelection(
         userId: number,
         id: number,
-        configInput: WebFeedConfig,
-        parsed: ParsedFeed,
-    ): Feed | null {
-        const existing = this.repository.getFeed(userId, id);
-        if (!existing) {
-            return null;
-        }
-        if (existing.sourceKind !== "web") {
-            throw new Error(
-                "Choose a web feed before editing a page selection.",
+        input: WebFeedSelectionInput,
+        page: WebFeedExtraction,
+    ): Feed {
+        const config = webSelection(input.config, page.parsed);
+        return writeTransaction(this.sqlite, () => {
+            // Another tab can repair or delete the subscription during the download.
+            this.webFeedSelection(userId, id, input.savedSelectionId);
+            const sourceId = this.repository.updateWebFeedSelectionRecord(
+                userId,
+                id,
+                config,
+                page.parsed,
             );
-        }
-        if (parsed.articles.length === 0) {
-            throw new Error(
-                "This selection does not match any entries. Choose another entry group.",
-            );
-        }
-        const config = {
-            ...configInput,
-            pageUrl: new URL(configInput.pageUrl).toString(),
-        };
+            return this.saveWebEntries(userId, id, sourceId, page);
+        });
+    }
 
-        return this.sqlite
-            .transaction(() => {
-                const sourceId = this.repository.updateWebFeedSelectionRecord(
-                    userId,
-                    id,
-                    config,
-                    parsed,
+    private saveWebEntries(
+        userId: number,
+        id: number,
+        sourceId: number,
+        { parsed, httpStatus }: WebFeedExtraction,
+    ) {
+        this.ingestion.completeRefresh(sourceId, {
+            httpStatus,
+            etag: null,
+            parsed,
+        });
+        return requireResource(this.getFeed(userId, id), "Feed");
+    }
+
+    private updatedUrl(userId: number, feed: Feed, address?: string): string {
+        if (address === undefined) {
+            return feed.feedUrl;
+        }
+        if (feed.sourceKind === "web") {
+            if (new URL(address).href !== feed.feedUrl) {
+                throw new InvalidRequestError(
+                    "To change a web feed URL, edit its page selection.",
                 );
-                this.ingestion.completeRefresh(sourceId, {
-                    httpStatus: 200,
-                    etag: null,
-                    parsed,
-                    webMatchCount: parsed.articles.length,
-                });
-                return this.repository.getFeed(userId, id);
-            })
-            .immediate();
+            }
+            return feed.feedUrl;
+        }
+        const url = this.publishedFeedUrl(address);
+        if (feedSourceKey(url) === feedSourceKey(feed.feedUrl)) {
+            return feed.feedUrl;
+        }
+        if (this.repository.isSyncedChannel(userId, feed.id)) {
+            throw new InvalidRequestError(
+                "A synced YouTube feed must keep its channel URL. Add " +
+                    "a separate feed for another source.",
+            );
+        }
+        this.assertNewChannel(userId, url);
+        return url;
     }
 
     updateFeed(
@@ -237,102 +313,47 @@ export class FeedService {
         id: number,
         input: FeedUpdateInput,
     ): Feed | null {
-        return this.sqlite.transaction(() => {
-            const existing = this.repository.getFeed(userId, id);
+        return writeTransaction(this.sqlite, () => {
+            const existing = this.getFeed(userId, id);
             if (!existing) {
                 return null;
             }
-            if (
-                input.feedUrl !== undefined &&
-                new URL(input.feedUrl).href !== existing.feedUrl &&
-                this.sqlite
-                    .prepare(
-                        "SELECT 1 FROM youtube_feeds WHERE user_id = ? AND feed_id = ?",
-                    )
-                    .get(userId, id)
-            ) {
-                throw new InvalidRequestError(
-                    "A synced YouTube feed must keep its channel URL. Add " +
-                        "a separate feed for another source.",
-                );
-            }
-            const resumedSource = this.repository.updateFeed(
-                userId,
-                existing,
-                input,
-            );
+            const feedUrl = this.updatedUrl(userId, existing, input.feedUrl);
+            this.folders.assertFolderExists(userId, input.folderId);
+            const resume = this.repository.updateFeed(userId, existing, {
+                ...input,
+                feedUrl,
+            });
             if (
                 input.folderId !== undefined &&
                 input.folderId !== existing.folderId
             ) {
-                this.rules.recomputeFolderRules(userId, id);
+                this.folders.updateRuleScopes(
+                    userId,
+                    existing.folderId,
+                    input.folderId,
+                    id,
+                );
             }
-            if (resumedSource !== null) {
-                this.ingestion.deliverSnapshot(userId, id, resumedSource);
+            if (resume) {
+                this.ingestion.deliverSnapshot(id);
             }
-            return this.repository.getFeed(userId, id);
-        })();
+            return this.getFeed(userId, id);
+        });
     }
 
     deleteFeed(userId: number, id: number): boolean {
         return this.repository.deleteFeed(userId, id);
     }
 
-    getWebFeedConfig(userId: number, id: number): WebFeedConfig | null {
-        return this.repository.getWebFeedConfig(userId, id);
-    }
-
-    getRefreshCandidates(ids: number[]): RefreshCandidate[] {
-        return this.repository.getRefreshCandidates(ids);
-    }
-
-    sourceIdForFeed(feedId: number): number {
-        return this.repository.sourceIdForFeed(feedId);
-    }
-
     subscriptionNeedsRefresh(feedId: number): boolean {
-        return this.repository.subscriptionNeedsRefresh(feedId);
+        return feedSubscription(this.sqlite, feedId).initializedAt === null;
     }
 
-    getDueFeedIds(at?: string): number[] {
-        return this.repository.getDueFeedIds(at);
-    }
-
-    claimRefresh(sourceId: number): string | null {
-        return this.repository.claimRefresh(sourceId);
-    }
-
-    isCurrentRefresh(sourceId: number, refreshId: string): boolean {
-        return this.repository.isCurrentRefresh(sourceId, refreshId);
-    }
-
-    readersForRefresh(
-        sourceId: number,
-        changed: ReadonlySet<number> | null,
-    ): number[] {
-        return this.repository.readersForRefresh(sourceId, changed);
-    }
-
-    completeSourceRefresh(
-        sourceId: number,
-        input: SuccessfulFeedRefresh,
-    ): ReadonlySet<number> | null {
-        return this.ingestion.completeRefresh(sourceId, input);
-    }
-
-    failSourceRefresh(
-        sourceId: number,
-        input: Parameters<FeedRepository["markFeedFailure"]>[1],
-    ): void {
-        this.repository.markFeedFailure(sourceId, input);
-    }
-
-    listOpmlFeeds(userId: number): Array<{
-        title: string;
-        feedUrl: string;
-        siteUrl: string | null;
-        folderId: number | null;
-    }> {
-        return this.repository.listOpmlFeeds(userId);
+    subscriptionsForExport(userId: number) {
+        return this.sqlite.transaction(() => ({
+            folders: this.folders.folderTree(userId),
+            feeds: this.repository.publishedFeeds(userId),
+        }))();
     }
 }

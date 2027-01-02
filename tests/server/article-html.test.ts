@@ -1,8 +1,7 @@
 import { JSDOM } from "jsdom";
 import katex from "katex";
 import { describe, expect, it } from "vitest";
-import { cleanArticleHtml } from "../../src/server/article-html.js";
-import { feedSummary } from "../../src/server/feed-parser.js";
+import { cleanArticleHtml, feedSummary } from "../../src/server/content/html.js";
 
 function articleBody(html: string): HTMLElement {
   return new JSDOM(`<body>${html}</body>`).window.document.body;

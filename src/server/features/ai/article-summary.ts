@@ -1,7 +1,7 @@
-import type { AiArticleSourceKind } from "../../../shared/types.js";
-import { plainText } from "../../feed-parser.js";
-import type { AiArticleRecord } from "../shared.js";
+import type { AiArticleSourceKind } from "../../../shared/ai.js";
+import { plainText } from "../../content/text.js";
 import { AiError } from "./errors.js";
+import type { AiArticleRecord } from "./records.js";
 
 export const ARTICLE_SUMMARY_PROMPT_VERSION = 3;
 export const ARTICLE_SUMMARY_MAX_OUTPUT_TOKENS = 900;
@@ -16,7 +16,7 @@ const WEB_SEARCH_TASK = new RegExp(
     "iu",
 );
 
-export interface PreparedArticleSummary {
+interface PreparedArticleSummary {
     input: string;
     sourceKind: AiArticleSourceKind;
 }

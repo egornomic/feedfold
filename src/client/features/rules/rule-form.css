@@ -302,7 +302,7 @@
     opacity: 1;
 }
 
-.rule-form p {
+.rule-form p:not(.management-dialog-error) {
     margin: var(--space-8) 0 0;
     color: var(--muted);
     line-height: var(--leading-compact);
@@ -355,24 +355,10 @@
     align-items: center;
     gap: var(--space-12);
     margin-block-start: var(--space-8);
-    transition:
-        opacity var(--duration-surface) var(--ease-out),
-        transform var(--duration-surface) var(--ease-out);
 }
-
-.rule-condition-row[data-motion-state="closed"] {
+.rule-condition-row[inert] {
     overflow: clip;
-    opacity: 0;
-    transform: translateY(4px);
     pointer-events: none;
-    transition-duration: var(--duration-fast);
-}
-
-@starting-style {
-    .rule-condition-row[data-motion-state="open"] {
-        opacity: 0;
-        transform: translateY(4px);
-    }
 }
 
 .rule-condition-control,
@@ -448,6 +434,11 @@
     padding: var(--space-12) var(--space-24);
     border-block-start: var(--rule);
     flex-wrap: wrap;
+}
+
+.rule-form .management-dialog-error {
+    flex-basis: 100%;
+    margin: 0;
 }
 
 .rule-enabled-field {
@@ -708,4 +699,19 @@
     margin-block-start: var(--space-2);
     font-size: var(--type-meta);
     font-weight: var(--weight-regular);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rule-action-option {
+        transition:
+            background-color var(--duration-reduced) ease,
+            border-color var(--duration-reduced) ease;
+    }
+}
+
+@media (forced-colors: active) {
+    .rule-action-option:has(:checked) {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
 }

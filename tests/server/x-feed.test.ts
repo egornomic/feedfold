@@ -1,52 +1,34 @@
-import { createServer, type RequestListener } from "node:http";
-import type { AddressInfo } from "node:net";
 import { JSDOM } from "jsdom";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { discoverFeed } from "../../src/server/feed-discovery.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
+import { describe, expect, it, vi } from "vitest";
+import { XMirrors } from "../../src/server/content/x-mirrors.js";
+import type { AppDatabase } from "../../src/server/database.js";
+import { discoverFeed } from "../../src/server/features/feeds/discovery.js";
+import { fetchXFeed } from "../../src/server/features/feeds/x/feed.js";
+import { XMediaService } from "../../src/server/features/feeds/x/media.js";
+import { xContentHtml } from "../../src/server/features/feeds/x/post.js";
+import { PublisherClient } from "../../src/server/network/publisher.js";
 import { QuotaExceededError } from "../../src/server/quota.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
-import { fetchXFeed, xContentHtml } from "../../src/server/x-feed.js";
-import { XMediaService } from "../../src/server/x-media.js";
 import { selectedPreview } from "../../src/shared/feed-preview.js";
 import { xVideoPostIds } from "../../src/shared/x.js";
-import { completeFeedRefresh, previewFeed } from "../helpers/feeds.js";
+import { completeFeedRefresh } from "../helpers/feeds.js";
+import { serve } from "../helpers/publisher.js";
 import { createReaderFeed } from "../helpers/reader-backlog.js";
+import { openPollingReader, previewFeed } from "../helpers/refresh.js";
+import { afterTest } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
-const cleanups: Array<() => void | Promise<void>> = [];
 const POST_ID = "2095678312773554533";
 const FEED_URL = "https://x.com/banteg/rss";
 
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  vi.unstubAllEnvs();
-});
-
-async function serve(handler: RequestListener): Promise<string> {
-  const server = createServer(handler);
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  cleanups.push(
-    () =>
-      new Promise<void>((resolve) => {
-        server.closeAllConnections();
-        server.close(() => resolve());
-      }),
-  );
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+function openReader(origins?: string) {
+  return openTestDatabase(":memory:", undefined, undefined, new XMirrors(origins));
 }
 
-function openReader() {
-  const database = new AppDatabase(":memory:");
-  cleanups.push(() => database.close());
-  return database;
-}
-
-async function openReaders(count: number) {
-  const db = openReader();
-  const auth = new AuthService(db.auth, 20, { maxAccounts: count });
+async function openReaders(count: number, origins?: string) {
+  const db = openReader(origins);
+  const auth = createTestAuth(db, { maxAccounts: count });
   for (let id = 1; id <= count; id++) {
     await auth.register(`profile-reader-${id}`, "reader-password");
   }
@@ -54,19 +36,13 @@ async function openReaders(count: number) {
 }
 
 async function refreshTimeline(db: AppDatabase, feedId: number, origin: string) {
-  const parsed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
-  completeFeedRefresh(db.feeds, feedId, { httpStatus: 200, etag: null, parsed });
-}
-
-function readerWithRefresh() {
-  const database = openReader();
-  const refresh = new FeedRefreshService(
-    database.feeds,
-    new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 500, undefined, fetch),
-    1,
+  const parsed = await fetchXFeed(
+    FEED_URL,
+    2_000,
+    new PublisherClient(fetch),
+    new XMirrors(origin),
   );
-  cleanups.push(() => refresh.stop());
-  return { database, refresh };
+  completeFeedRefresh(db, feedId, { httpStatus: 200, etag: null, parsed });
 }
 
 function rss(origin: string, ids = [POST_ID]): string {
@@ -113,9 +89,12 @@ describe("X video lookup on configured feed servers", () => {
       views++;
       reply.end();
     });
-    vi.stubEnv("NITTER_BASE_URLS", instance);
-    const service = new XMediaService(2_000, fetchThrough(api));
-    await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({ url: videoUrl });
+    const service = new XMediaService(
+      new PublisherClient(fetchThrough(api)),
+      2000,
+      new XMirrors(instance),
+    );
+    await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({ sourceUrl: videoUrl });
     expect(views).toBe(0);
   });
 
@@ -137,11 +116,14 @@ describe("X video lookup on configured feed servers", () => {
           `<div class="replies">${other}</div>`,
       );
     });
-    vi.stubEnv("NITTER_BASE_URLS", [blocked, working].join(","));
-    const service = new XMediaService(2_000, fetchThrough(api));
+    const service = new XMediaService(
+      new PublisherClient(fetchThrough(api)),
+      2000,
+      new XMirrors([blocked, working].join(",")),
+    );
     const media = await service.mediaForPost(POST_ID);
     expect(media).toEqual({
-      url: videoUrl,
+      sourceUrl: videoUrl,
       posterUrl: "https://pbs.twimg.com/media/cover.jpg",
       aspectRatio: 720 / 1280,
     });
@@ -161,9 +143,12 @@ describe("X video lookup on configured feed servers", () => {
     const instances = await Promise.all(
       pages.map((page) => serve((_request, reply) => reply.end(page))),
     );
-    vi.stubEnv("NITTER_BASE_URLS", instances.join(","));
-    const service = new XMediaService(2_000, fetchThrough(api));
-    await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({ url: videoUrl });
+    const service = new XMediaService(
+      new PublisherClient(fetchThrough(api)),
+      2000,
+      new XMirrors(instances.join(",")),
+    );
+    await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({ sourceUrl: videoUrl });
   });
 
   it("stops when the outbound quota is exhausted", async () => {
@@ -171,10 +156,12 @@ describe("X video lookup on configured feed servers", () => {
     const instance = await serve((_request, reply) =>
       reply.end(post(POST_ID, attachment(videoUrl))),
     );
-    vi.stubEnv("NITTER_BASE_URLS", instance);
-    const db = new AppDatabase(":memory:", 10, serverPolicy({ outboundRequestsPerDay: 1 }));
-    cleanups.push(() => db.close());
-    const service = new XMediaService(2_000, fetchThrough(api), db.quotas);
+    const db = openTestDatabase(":memory:", 10, serverPolicy({ outboundRequestsPerDay: 1 }));
+    const service = new XMediaService(
+      new PublisherClient(fetchThrough(api), db.quotas),
+      2000,
+      new XMirrors(instance),
+    );
     await expect(service.mediaForPost(POST_ID)).rejects.toBeInstanceOf(QuotaExceededError);
   });
 
@@ -194,12 +181,15 @@ describe("X video lookup on configured feed servers", () => {
         ),
       );
     });
-    vi.stubEnv("NITTER_BASE_URLS", instance);
-    const service = new XMediaService(2_000, fetchThrough(api));
+    const service = new XMediaService(
+      new PublisherClient(fetchThrough(api)),
+      2000,
+      new XMirrors(instance),
+    );
     await expect(service.mediaForPost(POST_ID)).rejects.toThrow("playable MP4");
     available = true;
     await expect(service.mediaForPost(POST_ID)).resolves.toMatchObject({
-      url: videoUrl,
+      sourceUrl: videoUrl,
       posterUrl: null,
     });
   });
@@ -213,7 +203,12 @@ describe("X RSS instances", () => {
       response.writeHead(302, { Location: `${destination}/banteg/rss` }).end(),
     );
 
-    const feed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [original]);
+    const feed = await fetchXFeed(
+      FEED_URL,
+      2_000,
+      new PublisherClient(fetch),
+      new XMirrors(original),
+    );
     expect(feed.siteUrl).toBe("https://x.com/banteg");
     expect(feed.articles[0]).toMatchObject({
       url: `https://x.com/banteg/status/${POST_ID}#m`,
@@ -238,7 +233,12 @@ describe("X RSS instances", () => {
         </item></channel></rss>`),
     );
 
-    const feed = await fetchXFeed(FEED_URL, 2_000, fetch, undefined, [origin]);
+    const feed = await fetchXFeed(
+      FEED_URL,
+      2_000,
+      new PublisherClient(fetch),
+      new XMirrors(origin),
+    );
     const article = feed.articles[0];
     expect(article?.title).toBe("");
     expect(article?.summary).toContain("About piped.video/");
@@ -320,9 +320,12 @@ describe("X RSS instances", () => {
         </item></channel></rss>`),
     );
 
-    const parsed = await fetchXFeed("https://x.com/VitalikButerin/rss", 500, fetch, undefined, [
-      origin,
-    ]);
+    const parsed = await fetchXFeed(
+      "https://x.com/VitalikButerin/rss",
+      500,
+      new PublisherClient(fetch),
+      new XMirrors(origin),
+    );
     const imageUrl =
       "https://pbs.twimg.com/card_img/2095563548252368896/8Ls6L-DN?format=png&name=386x202";
     expect(parsed.articles[0]?.imageUrl).toBe(imageUrl);
@@ -338,8 +341,7 @@ describe("X RSS instances", () => {
   });
 
   it("accepts new instance hosts and rejects invalid origins before loading feeds", () => {
-    vi.stubEnv("NITTER_BASE_URLS", "https://first.example,https://second.example");
-    const db = openReader();
+    const db = openReader("https://first.example,https://second.example");
     const subscribe = (feedUrl: string) => db.feeds.createFeed(1, { feedUrl }).feedUrl;
     expect(subscribe("https://second.example/banteg/media?filter=videos")).toBe(
       "https://x.com/banteg/media/rss?filter=videos",
@@ -349,15 +351,14 @@ describe("X RSS instances", () => {
       "https://first.example,not-a-url",
       "https://first.example/private/path",
     ]) {
-      vi.stubEnv("NITTER_BASE_URLS", invalid);
-      expect(() => new DefaultFeedSourceLoader((task) => task())).toThrow("NITTER_BASE_URLS");
+      expect(() => openReader(invalid)).toThrow("NITTER_BASE_URLS");
     }
   });
 
   it("exports an RSS feed for other readers and keeps the X profile for names and website links", () => {
-    vi.stubEnv("NITTER_BASE_URLS", "https://first.example,https://second.example");
-    const db = openReader();
-    const copy = openReader();
+    const origins = "https://first.example,https://second.example";
+    const db = openReader(origins);
+    const copy = openReader(origins);
     const imported = db.opml.import(
       1,
       `<opml version="2.0"><body>
@@ -380,7 +381,7 @@ describe("X RSS instances", () => {
       expect(outline?.getAttribute(field)).toBe(profile);
     }
     expect(copy.opml.import(1, opml)).toMatchObject({ imported: 1, duplicates: 0 });
-    expect(copy.feeds.listOpmlFeeds(1)).toEqual([
+    expect(copy.feeds.listFeeds(1)).toMatchObject([
       { title: profile, siteUrl: profile, feedUrl: `${profile}/rss`, folderId: null },
     ]);
     expect(db.opml.import(1, opml)).toMatchObject({ imported: 0, duplicates: 1 });
@@ -404,10 +405,13 @@ describe("X RSS instances", () => {
       response.writeHead(200, { "Content-Type": "application/rss+xml" }).end(rss(working));
     });
     // Whitespace, trailing slashes and duplicate hosts must not generate extra attempts.
-    vi.stubEnv("NITTER_BASE_URLS", ` ${limited}/ ,${challenge},${limited},${working} `);
+    const db = openReader(` ${limited}/ ,${challenge},${limited},${working} `);
 
     await expect(
-      discoverFeed(`${limited}/banteg/media?filter=videos`, 500, fetch),
+      discoverFeed(`${limited}/banteg/media?filter=videos`, 500, new PublisherClient(fetch), {
+        feeds: db.feeds,
+        userId: 1,
+      }),
     ).resolves.toMatchObject({
       kind: "published",
       preview: {
@@ -437,7 +441,12 @@ describe("X RSS instances", () => {
     });
     let working = "";
     working = await serve((_request, response) => response.end(rss(working)));
-    const parsed = await fetchXFeed(FEED_URL, 100, fetch, undefined, [stalled, working]);
+    const parsed = await fetchXFeed(
+      FEED_URL,
+      100,
+      new PublisherClient(fetch),
+      new XMirrors([stalled, working].join(",")),
+    );
     expect(parsed.articles).toHaveLength(1);
     expect(xVideoPostIds(parsed.articles[0]?.url, parsed.articles[0]?.feedContentHtml)).toEqual([
       POST_ID,
@@ -455,8 +464,7 @@ describe("X RSS instances", () => {
     const disabled = await serve((_request, response) =>
       response.writeHead(403).end("RSS feed is disabled"),
     );
-    vi.stubEnv("NITTER_BASE_URLS", [notice, disabled].join(","));
-    const { database, refresh } = readerWithRefresh();
+    const { database, refresh } = openPollingReader({ origins: [notice, disabled].join(",") });
     const feed = database.feeds.createFeed(1, { feedUrl: FEED_URL });
     refresh.request([feed.id]);
     await refresh.waitForIdle();
@@ -486,59 +494,57 @@ describe("X RSS instances", () => {
     let fallback = "";
     fallback = await serve((request, response) => {
       requests.push(`fallback:${request.url}`);
-      response.end(rss(fallback, [POST_ID, "2095678312773554534"]));
+      response.writeHead(203).end(rss(fallback, [POST_ID, "2095678312773554534"]));
     });
     let replacement = "";
     replacement = await serve((request, response) => {
       requests.push(`replacement:${request.url}`);
       response.end(rss(replacement, [POST_ID, "2095678312773554534", "2095678312773554535"]));
     });
-    vi.stubEnv("NITTER_BASE_URLS", [primary, fallback].join(","));
-    const { database, refresh } = readerWithRefresh();
-    const feed = database.feeds.createFeed(1, { feedUrl: `${primary}/banteg/rss` });
-    refresh.request([feed.id]);
-    await refresh.waitForIdle();
+    const app = openPollingReader({ origins: [primary, fallback].join(",") });
+    const feed = app.database.feeds.createFeed(1, { feedUrl: `${primary}/banteg/rss` });
+    await app.check([feed.id]);
     expect(requests.splice(0)).toEqual(["primary:/banteg/with_replies/rss", "primary:/banteg/rss"]);
-    const article = database.articles.listArticlePage(1, { state: "all" }).articles[0];
+    const article = app.database.articles.listArticlePage(1, { state: "all" }).articles[0];
     if (!article) throw new Error("Expected the initial X post");
-    database.articles.updateArticleState(1, article.id, { isRead: true, isSaved: true });
+    app.database.articles.updateArticleState(1, article.id, { isRead: true, isSaved: true });
 
     primaryAvailable = false;
-    refresh.request([feed.id]);
-    await refresh.waitForIdle();
+    await app.check([feed.id]);
     expect(requests.splice(0)).toEqual([
       "primary:/banteg/with_replies/rss",
       "fallback:/banteg/with_replies/rss",
       "primary:/banteg/rss",
       "fallback:/banteg/rss",
     ]);
-    expect(database.feeds.getFeed(1, feed.id)).toMatchObject({
+    expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
       feedUrl: FEED_URL,
       totalCount: 2,
+      lastHttpStatus: 203,
       lastErrorKind: null,
     });
-    expect(database.articles.getArticle(1, article.id)).toMatchObject({
+    expect(app.database.articles.getArticle(1, article.id)).toMatchObject({
       isRead: true,
       isSaved: true,
     });
 
-    vi.stubEnv("NITTER_BASE_URLS", replacement);
-    refresh.request([feed.id]);
-    await refresh.waitForIdle();
+    await app.restart(replacement);
+    await app.check([feed.id]);
     expect(requests).toEqual(["replacement:/banteg/with_replies/rss", "replacement:/banteg/rss"]);
-    expect(database.feeds.getFeed(1, feed.id)).toMatchObject({
+    expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
       feedUrl: FEED_URL,
       totalCount: 3,
+      lastHttpStatus: 200,
       lastErrorKind: null,
     });
-    expect(database.articles.getArticle(1, article.id)).toMatchObject({
+    expect(app.database.articles.getArticle(1, article.id)).toMatchObject({
       isRead: true,
       isSaved: true,
     });
-    const exported = database.opml.export(1);
+    const exported = app.database.opml.export(1);
     expect(exported).toContain(`xmlUrl="${replacement}/banteg/rss"`);
     expect(exported).toContain('htmlUrl="https://x.com/banteg"');
-    expect(database.opml.import(1, exported)).toMatchObject({ imported: 0, duplicates: 1 });
+    expect(app.database.opml.import(1, exported)).toMatchObject({ imported: 0, duplicates: 1 });
   });
 
   it("keeps skipped X posts out of Unread when mirrors use their own links as IDs", async () => {
@@ -593,11 +599,10 @@ describe("X subscriptions and Balanced Unread", () => {
   it("keeps the first reader's preview when another reader checks the profile again", async () => {
     let latest = item(1, 0);
     const origin = await serve((request, response) => {
-      if (request.url?.endsWith("/rss")) response.end(channel(latest));
+      if (request.url?.endsWith("/rss")) response.writeHead(203).end(channel(latest));
       else response.writeHead(404).end();
     });
-    vi.stubEnv("NITTER_BASE_URLS", origin);
-    const db = await openReaders(8);
+    const db = await openReaders(8, origin);
     const first = await previewFeed(db.feeds, 1, FEED_URL);
     expect(first.articles.map((post) => post.url)).toEqual([link(1)]);
     latest = item(2, 60);
@@ -605,7 +610,8 @@ describe("X subscriptions and Balanced Unread", () => {
     const repeated = await previewFeed(db.feeds, 8, FEED_URL);
     expect(repeated.articles.map((post) => post.url)).toEqual([link(2)]);
 
-    db.feeds.createFeed(1, { feedUrl: first.feedUrl });
+    const saved = db.feeds.createFeed(1, { feedUrl: first.feedUrl });
+    expect(saved.lastHttpStatus).toBe(203);
     const { articles } = db.articles.listArticlePage(1, { state: "all" });
     expect(articles.map((post) => post.url)).toEqual([link(1)]);
   });
@@ -637,8 +643,7 @@ describe("X subscriptions and Balanced Unread", () => {
         response.writeHead(404).end();
       }
     });
-    vi.stubEnv("NITTER_BASE_URLS", origin);
-    const db = await openReaders(4);
+    const db = await openReaders(4, origin);
     const preview = await previewFeed(db.feeds, 1, `${origin}/banteg/with_replies/rss`);
     expect(preview.feedUrl).toBe(FEED_URL);
     expect(preview.totalArticles).toBe(3);
@@ -668,7 +673,7 @@ describe("X subscriptions and Balanced Unread", () => {
       expect(selected.articles.map((post) => post.url)).toEqual(expected.slice(0, 3));
       const articles = db.articles.listArticlePage(user, { state: "all" }).articles;
       expect(articles.map((post) => post.url)).toEqual(expected);
-      return db.feeds.sourceIdForFeed(feed.id);
+      return db.sources.sourceIdForFeed(feed.id);
     });
     expect(new Set(feeds).size).toBe(1);
     expect(await previewFeed(db.feeds, 2, FEED_URL)).toEqual(preview);
@@ -684,8 +689,7 @@ describe("X subscriptions and Balanced Unread", () => {
           res.end(channel(item(1, 0), item(2, 20, "R to @banteg: ")));
         else res.end("<title>Prove you are human</title>");
       });
-      vi.stubEnv("NITTER_BASE_URLS", origin);
-      const { database, refresh } = readerWithRefresh();
+      const { database, refresh } = openPollingReader({ origins: origin });
       const feed = database.feeds.createFeed(1, { feedUrl: FEED_URL });
       refresh.request([feed.id]);
       await refresh.waitForIdle();
@@ -833,7 +837,12 @@ describe("X subscriptions and Balanced Unread", () => {
       else if (request.url?.endsWith(ids[10])) reply.end(later);
       else reply.writeHead(404).end();
     });
-    const parsed = await fetchXFeed(FEED_URL, 2000, fetch, undefined, [origin]);
+    const parsed = await fetchXFeed(
+      FEED_URL,
+      2000,
+      new PublisherClient(fetch),
+      new XMirrors(origin),
+    );
     const byId = new Map(parsed.articles.map((article) => [article.externalId, article]));
     expect(parsed.articles).toHaveLength(14);
     expect(byId.get(ids[0])).toMatchObject({
@@ -849,7 +858,7 @@ describe("X subscriptions and Balanced Unread", () => {
     const db = openReader();
     db.settings.updateSettings(1, { ordering: "balanced" });
     const feed = db.feeds.createFeed(1, { feedUrl: FEED_URL });
-    completeFeedRefresh(db.feeds, feed.id, { httpStatus: 200, etag: null, parsed });
+    completeFeedRefresh(db, feed.id, { httpStatus: 200, etag: null, parsed });
     const rows = db.articles.listArticlePage(1, { state: "unread" }).articles;
     expect(rows.map((row) => row.url)).toEqual([...ids.map(url), url(unrelated)]);
     expect(rows.slice(0, 12).every((row) => row.storyId === rows[0]?.id)).toBe(true);
@@ -869,6 +878,9 @@ describe("X subscriptions and Balanced Unread", () => {
           .map((_, i) => status(postId(i + 1)))
           .join("")}
       </div><div id="m">${status(postId(last), '<div class="replying-to"><a>@guest</a></div>')}</div></div>`;
+    const continuation = (previous: number, last: number) => `<div class="main-thread">
+      <div class="before-tweet">${status(postId(previous))}</div>
+      <div id="m">${status(postId(last))}</div></div>`;
     let available = false;
     // The title on a bare quote gives no indication that it's a self-reply.
     let entries = [...updates.with(3, bareQuote(4, 3 * 3600)), ...newer];
@@ -876,9 +888,11 @@ describe("X subscriptions and Balanced Unread", () => {
       if (req.url?.endsWith("/rss")) res.end(channel(...entries));
       else if (available && req.url === new URL(link(8)).pathname) res.end(page(8));
       else if (available && req.url === new URL(link(5)).pathname) res.end(page(5));
+      else if (req.url === new URL(link(13)).pathname) res.end(continuation(8, 13));
+      else if (req.url === new URL(link(14)).pathname) res.end(continuation(13, 14));
       else res.writeHead(404).end();
     });
-    const db = openReader();
+    const db = await openReaders(2);
     const feed = db.feeds.createFeed(1, { feedUrl: FEED_URL });
     async function refresh() {
       await refreshTimeline(db, feed.id, origin);
@@ -912,8 +926,29 @@ describe("X subscriptions and Balanced Unread", () => {
       totalArticles: 8,
       articles: [{ url: link(1), xThreadSize: 8 }],
     });
+    // Two new pages each overlap the preceding page by one post. The
+    // timeline no longer lists the original or any of the first eight posts.
+    entries = [item(13, 13 * 3600), item(14, 14 * 3600)];
+    const continued = await preview();
+    expect(continued.totalArticles).toBe(10);
+    expect(continued.articles).toMatchObject([{ url: link(1), xThreadSize: 10 }]);
+    db.feeds.createFeed(2, { feedUrl: FEED_URL });
+    const delivered = db.articles.listArticlePage(2, { state: "unread" }).articles;
+    expect(delivered.map((part) => part.url)).toEqual(
+      [1, 2, 3, 4, 5, 6, 7, 8, 13, 14].map((id) => link(id)),
+    );
+    expect(delivered.every((part) => part.storyId === delivered[0]?.id)).toBe(true);
+
     entries = newer;
     expect((await preview()).totalArticles).toBe(4);
+
+    // After leaving the timeline the thread can return, but the original
+    // readers' older copies no longer belong in the public preview.
+    entries = [item(13, 13 * 3600), item(14, 14 * 3600)];
+    expect(await preview()).toMatchObject({
+      totalArticles: 3,
+      articles: [{ url: link(8), xThreadSize: 3 }],
+    });
   });
 
   it("repairs an older cutoff for a reader still partway through a thread", async () => {
@@ -950,7 +985,7 @@ describe("X subscriptions and Balanced Unread", () => {
   it("brings in the skipped original with a self-reply missing from both timelines", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-31T12:00:00Z"));
-    cleanups.push(() => {
+    afterTest(() => {
       vi.useRealTimers();
     });
     const root = "2135235886707003500";

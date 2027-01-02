@@ -1,11 +1,11 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
-import { feedSourceKey } from "../../src/client/features/feeds/feed-source.js";
 import {
   finishOnboarding,
   onboardingSource,
   saveOnboardingSource,
 } from "../../src/client/features/onboarding/onboarding-state.js";
+import { feedSourceKey } from "../../src/shared/feed-identity.js";
 import { exposeBrowserGlobals } from "./react-harness.js";
 
 describe("onboarding source selection", () => {

@@ -21,13 +21,17 @@ import {
     useMemo,
     useState,
 } from "react";
+import { toast } from "sonner";
 import type { Feed } from "../../../shared/types";
+import { errorMessage } from "../../api/api-contract";
+import { useMoveFeed } from "./move-feed";
 
 export type FeedDropTarget = number | "top-level";
 
 export interface FeedDragState {
     draggedFeed: Feed | null;
     movingFeedId: number | null;
+    focusAfterMove: FeedFocusTarget | null;
 }
 
 interface FeedFocusTarget {
@@ -44,7 +48,6 @@ const IDLE: FeedDragPhase = { phase: "idle", focusAfterMove: null };
 
 const FeedDragContext = createContext<
     FeedDragState & {
-        focusAfterMove: FeedFocusTarget | null;
         clearFocusAfterMove: () => void;
     }
 >({
@@ -95,13 +98,8 @@ export function feedDropTarget(folderId: number | null): FeedDropTarget {
     return folderId ?? "top-level";
 }
 
-export function FeedDragProvider({
-    children,
-    onMoveFeed,
-}: {
-    children: ReactNode;
-    onMoveFeed: (feed: Feed, folderId: number | null) => Promise<boolean>;
-}) {
+export function FeedDragProvider({ children }: { children: ReactNode }) {
+    const moveFeed = useMoveFeed();
     const [drag, setDrag] = useState<FeedDragPhase>(IDLE);
     const clearFocusAfterMove = useCallback(
         () => setDrag((current) => (current.phase === "idle" ? IDLE : current)),
@@ -148,15 +146,16 @@ export function FeedDragProvider({
                 setDrag({ phase: "moving", feed });
                 let focusAfterMove: FeedFocusTarget | null = null;
                 try {
-                    if (await onMoveFeed(feed, destination.folderId)) {
-                        destination.onMoved?.();
-                        if (operation.activatorEvent instanceof KeyboardEvent) {
-                            focusAfterMove = {
-                                feedId: feed.id,
-                                folderId: destination.folderId,
-                            };
-                        }
+                    await moveFeed(feed, destination.folderId);
+                    destination.onMoved?.();
+                    if (operation.activatorEvent instanceof KeyboardEvent) {
+                        focusAfterMove = {
+                            feedId: feed.id,
+                            folderId: destination.folderId,
+                        };
                     }
+                } catch (error) {
+                    toast.error(errorMessage(error));
                 } finally {
                     setDrag({ phase: "idle", focusAfterMove });
                 }

@@ -1,5 +1,5 @@
 import { CheckCircle2, EyeOff, ListFilter } from "lucide-react";
-import type { Rule, RuleAction, RuleField } from "../../../shared/types";
+import type { Rule, RuleAction, RuleField } from "../../../shared/rules";
 import { PassageFold } from "../../ui/passage-fold";
 
 export const RULE_FIELD_LABELS: Record<RuleField, string> = {

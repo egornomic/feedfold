@@ -5,16 +5,16 @@ import {
     interactionMotionIsInstant,
 } from "../../../ui/motion";
 import {
-    type ArticleSwipeDirection,
-    type ArticleSwipeIntent,
-    articleSwipeDirection,
-    articleSwipeIntent,
-    articleSwipeOffset,
-} from "../../reader/interaction/article-swipe";
+    type SwipeDirection,
+    type SwipeIntent,
+    swipeDirection,
+    swipeIntent,
+    swipeOffset,
+} from "../../../ui/swipe";
 import { reducedMotion } from "../entry-motion";
 import { stories } from "./stories";
 
-type Turn = (direction: ArticleSwipeDirection) => void;
+type Turn = (direction: SwipeDirection) => void;
 
 export function usePageTurn(page: number | null, paused: boolean, turn: Turn) {
     const sheet = useRef<HTMLDivElement>(null);
@@ -108,7 +108,7 @@ function changeStory(
 
 interface Swipe {
     start: PointerEvent;
-    intent: ArticleSwipeIntent;
+    intent: SwipeIntent;
     offset?: number;
     samples: PointerEvent[];
 }
@@ -127,7 +127,7 @@ function releaseDirection(
         dx * (end.clientX - start.clientX) > 0
             ? dx / Math.max(1, end.timeStamp - first.timeStamp)
             : 0;
-    return articleSwipeDirection({
+    return swipeDirection({
         startX: start.clientX,
         startY: start.clientY,
         endX: end.clientX,
@@ -192,7 +192,7 @@ function listenToSwipes(sheet: HTMLElement, paused: boolean, turn: Turn) {
         samples.push(e);
         const x = e.clientX - start.clientX;
         if (drag.intent === "pending") {
-            drag.intent = articleSwipeIntent(x, e.clientY - start.clientY);
+            drag.intent = swipeIntent(x, e.clientY - start.clientY);
         }
         if (
             drag.intent !== "horizontal" ||
@@ -206,7 +206,7 @@ function listenToSwipes(sheet: HTMLElement, paused: boolean, turn: Turn) {
             drag.offset = stopSheetMotion(sheet).x;
             sheet.setAttribute("data-dragging", "");
         }
-        const offset = articleSwipeOffset(x, sheet.clientWidth * 0.08, false);
+        const offset = swipeOffset(x, sheet.clientWidth * 0.08, false);
         sheet.style.transform = `translateX(${drag.offset + offset}px)`;
     }
 

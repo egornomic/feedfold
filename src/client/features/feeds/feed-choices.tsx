@@ -1,10 +1,10 @@
 import type { XPostOptions } from "../../../shared/x";
 import "./feed-choices.css";
 
-interface ChoiceProps<T> {
+interface ChoiceProps<T, Change = T> {
     value: T;
     disabled: boolean;
-    onChange: (value: T) => void;
+    onChange: (value: Change) => void;
     editing?: boolean;
 }
 
@@ -52,7 +52,7 @@ export function XPostChoices({
     disabled,
     onChange,
     editing,
-}: ChoiceProps<XPostOptions>) {
+}: ChoiceProps<XPostOptions, Partial<XPostOptions>>) {
     return (
         <fieldset className="feed-choices" aria-busy={disabled}>
             <legend>
@@ -66,9 +66,7 @@ export function XPostChoices({
                     label={label}
                     value={value[key]}
                     disabled={disabled}
-                    onChange={(checked) =>
-                        onChange({ ...value, [key]: checked })
-                    }
+                    onChange={(checked) => onChange({ [key]: checked })}
                 />
             ))}
         </fieldset>

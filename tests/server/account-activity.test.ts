@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
+import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
+import { serve } from "../helpers/publisher.js";
+import { localFeedClients } from "../helpers/refresh.js";
+import { createTestAuth } from "../helpers/session.js";
 
 afterEach(() => vi.useRealTimers());
 
@@ -12,7 +13,7 @@ describe("account activity", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-09-01T10:00:00.000Z"));
     const database = new AppDatabase(":memory:");
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+    const auth = createTestAuth(database, { maxAccounts: 100 });
     try {
       const session = await auth.register("active-reader", "reader-password");
       if (!session) throw new Error("Test account was not created");
@@ -24,13 +25,13 @@ describe("account activity", () => {
 
       expect(lastActiveAt()).toBe("2026-09-01T10:00:00.000Z");
       vi.setSystemTime(new Date("2026-09-01T10:04:00.000Z"));
-      expect(auth.userForToken(session.token)).toEqual(session.user);
+      expect(auth.sessions.verify(session.token)?.user).toEqual(session.user);
       expect(lastActiveAt()).toBe("2026-09-01T10:00:00.000Z");
 
       vi.setSystemTime(new Date("2026-09-01T10:06:00.000Z"));
-      expect(auth.userForToken(session.token)).toEqual(session.user);
+      expect(auth.sessions.verify(session.token)?.user).toEqual(session.user);
       expect(lastActiveAt()).toBe("2026-09-01T10:06:00.000Z");
-      auth.endSession(session.token);
+      auth.sessions.end(session.token);
       expect(lastActiveAt()).toBe("2026-09-01T10:06:00.000Z");
     } finally {
       database.close();
@@ -39,33 +40,23 @@ describe("account activity", () => {
 
   it("schedules a shared source only for recent unpaused subscribers", async () => {
     const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100, registrationMode: "open" });
+    const auth = createTestAuth(database, { maxAccounts: 100, registrationMode: "open" });
     const first = (await auth.register("first-reader", "reader-password"))?.user;
     const second = (await auth.register("second-reader", "reader-password"))?.user;
     if (!first || !second) throw new Error("Test accounts were not created");
     let requests = 0;
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        1_000,
-        undefined,
-        async () => {
-          requests += 1;
-          return new Response(
-            `<?xml version="1.0"?><rss version="2.0"><channel>
+    const feedUrl = await serve((_request, response) => {
+      requests += 1;
+      response
+        .writeHead(200, { "content-type": "application/rss+xml" })
+        .end(`<?xml version="1.0"?><rss version="2.0"><channel>
            <title>Shared source</title><link>https://publisher.example.test/</link>
            <item><guid>one</guid><title>One</title>
              <link>https://publisher.example.test/one</link></item>
-         </channel></rss>`,
-            { status: 200, headers: { "content-type": "application/rss+xml" } },
-          );
-        },
-      ),
-      1,
-    );
+         </channel></rss>`);
+    });
+    const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 1000));
     try {
-      const feedUrl = "https://publisher.example.test/feed.xml";
       const firstFeed = database.feeds.createFeed(first.id, { feedUrl });
       const secondFeed = database.feeds.createFeed(second.id, { feedUrl });
       database.connection
@@ -80,9 +71,9 @@ describe("account activity", () => {
       setActivity.run("2026-08-20T00:00:00.000Z", first.id);
       setActivity.run("2026-08-31T00:00:00.000Z", second.id);
 
-      expect(database.feeds.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([secondFeed.id]);
+      expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([secondFeed.id]);
       database.feeds.updateFeed(second.id, secondFeed.id, { paused: true });
-      expect(database.feeds.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([]);
+      expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([]);
 
       database.feeds.updateFeed(second.id, secondFeed.id, { paused: false });
       database.connection
@@ -92,14 +83,10 @@ describe("account activity", () => {
         )
         .run(firstFeed.id);
       setActivity.run("2026-08-25T00:00:00.000Z", second.id);
-      expect(database.feeds.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([]);
+      expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([]);
 
-      database.auth.touchUserActivity(
-        first.id,
-        "2026-09-01T00:00:00.000Z",
-        "2026-08-31T23:55:00.000Z",
-      );
-      expect(database.feeds.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([firstFeed.id]);
+      database.activity.record(first.id, "2026-09-01T00:00:00.000Z");
+      expect(database.sources.getDueFeedIds("2026-09-01T00:00:00.000Z")).toEqual([firstFeed.id]);
 
       setActivity.run("2026-08-20T00:00:00.000Z", first.id);
       expect(refresh.request([firstFeed.id, secondFeed.id]).requested).toBe(1);

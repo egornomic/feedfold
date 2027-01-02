@@ -1,42 +1,16 @@
+import { ArrowDown, ArrowLeft, Check, LockKeyhole } from "lucide-react";
+import { type ReactNode, useEffect, useId, useMemo, useRef } from "react";
 import {
-    ArrowDown,
-    ArrowLeft,
-    Check,
-    LoaderCircle,
-    LockKeyhole,
-    MousePointer2,
-} from "lucide-react";
-import {
-    type ReactNode,
-    useCallback,
-    useEffect,
-    useId,
-    useMemo,
-    useRef,
-    useState,
-} from "react";
-import type {
-    WebFeedAnalysis,
-    WebFeedCandidate,
-    WebFeedField,
-} from "../../../shared/types";
-import { appUrl } from "../../api/api";
+    WEB_FEED_FIELDS,
+    type WebFeedAnalysis,
+    type WebFeedCandidate,
+    type WebFeedField,
+} from "../../../shared/api/web-feeds";
+import { useMediaQuery } from "../../ui/use-media-query";
 import { FeedEntriesPreview } from "./feed-entries-preview";
 import { groupWebFeedCandidates } from "./web-feed-candidate-options";
-import {
-    parseWebFeedSelectionMessage,
-    webFeedHighlightMessage,
-} from "./web-feed-selection";
+import { WebFeedPreview } from "./web-feed-preview";
 import "./web-feed-setup.css";
-
-const WEB_FEED_FIELDS: WebFeedField[] = [
-    "title",
-    "link",
-    "date",
-    "author",
-    "summary",
-    "image",
-];
 
 const WEB_FEED_FIELD_LABELS: Record<WebFeedField, string> = {
     title: "Title",
@@ -148,29 +122,12 @@ export function WebFeedSetup({
     onSelect,
     onBack,
 }: WebFeedSetupProps) {
-    const [compact, setCompact] = useState(
-        () =>
-            typeof window !== "undefined" &&
-            typeof window.matchMedia === "function" &&
-            window.matchMedia(COMPACT_WEB_FEED_QUERY).matches,
-    );
-
-    useEffect(() => {
-        const media = window.matchMedia(COMPACT_WEB_FEED_QUERY);
-        const update = () => setCompact(media.matches);
-        media.addEventListener("change", update);
-        update();
-        return () => media.removeEventListener("change", update);
-    }, []);
-    const iframeRef = useRef<HTMLIFrameElement>(null);
+    const compact =
+        useMediaQuery(COMPACT_WEB_FEED_QUERY) || analysis.snapshotId === null;
     const headingRef = useRef<HTMLHeadingElement>(null);
     const reviewHeadingRef = useRef<HTMLHeadingElement>(null);
     const headingId = useId();
     const suggestionsHeadingId = useId();
-    const candidateIds = useMemo(
-        () => new Set(analysis.candidates.map((candidate) => candidate.id)),
-        [analysis.candidates],
-    );
     const { suggested: suggestedCandidates, other: otherCandidates } = useMemo(
         () =>
             groupWebFeedCandidates(
@@ -184,20 +141,6 @@ export function WebFeedSetup({
             (candidate) => candidate.id === selectedCandidateId,
         ) ?? null;
 
-    const highlightSelection = useCallback(() => {
-        iframeRef.current?.contentWindow?.postMessage(
-            webFeedHighlightMessage(
-                analysis.messageToken,
-                selectedCandidate?.id ?? null,
-            ),
-            "*",
-        );
-    }, [analysis.messageToken, selectedCandidate?.id]);
-
-    useEffect(() => {
-        highlightSelection();
-    }, [highlightSelection]);
-
     useEffect(() => {
         const frame = window.requestAnimationFrame(() =>
             headingRef.current?.focus({ preventScroll: true }),
@@ -205,32 +148,21 @@ export function WebFeedSetup({
         return () => window.cancelAnimationFrame(frame);
     }, []);
 
-    useEffect(() => {
-        const receiveSelection = (event: MessageEvent<unknown>) => {
-            if (event.source !== iframeRef.current?.contentWindow) {
-                return;
-            }
-
-            const action = parseWebFeedSelectionMessage(
-                event.data,
-                analysis.messageToken,
-                candidateIds,
-            );
-            if (!action || disabled) {
-                return;
-            }
-            onSelect(action.candidateId);
-        };
-
-        window.addEventListener("message", receiveSelection);
-        return () => window.removeEventListener("message", receiveSelection);
-    }, [analysis.messageToken, candidateIds, disabled, onSelect]);
-
     const matchAnnouncement = selectedCandidate
         ? `${selectedCandidate.itemCount} matching ` +
           `${selectedCandidate.itemCount === 1 ? "item is" : "items are"}` +
-          " highlighted."
+          (compact ? " selected." : " highlighted.")
         : "No group is selected.";
+    const suggestions = suggestedCandidates.map((candidate, index) => (
+        <CandidateSuggestion
+            key={candidate.id}
+            candidate={candidate}
+            selected={candidate.id === selectedCandidate?.id}
+            recommended={index === 0}
+            disabled={disabled}
+            onSelect={() => onSelect(candidate.id)}
+        />
+    ));
     const compactGroups = (
         <>
             {suggestedCandidates.length > 0 ? (
@@ -239,16 +171,7 @@ export function WebFeedSetup({
                     aria-labelledby={`${suggestionsHeadingId}-suggested`}
                 >
                     <h5 id={`${suggestionsHeadingId}-suggested`}>Suggested</h5>
-                    {suggestedCandidates.map((candidate, index) => (
-                        <CandidateSuggestion
-                            key={candidate.id}
-                            candidate={candidate}
-                            selected={candidate.id === selectedCandidate?.id}
-                            recommended={index === 0}
-                            disabled={disabled}
-                            onSelect={() => onSelect(candidate.id)}
-                        />
-                    ))}
+                    {suggestions}
                 </section>
             ) : null}
             {otherCandidates.length > 0 ? (
@@ -364,60 +287,13 @@ export function WebFeedSetup({
                 </fieldset>
             ) : (
                 <div className="web-feed-workspace">
-                    <div className="web-feed-page-pane">
-                        <div className="web-feed-page-toolbar">
-                            <div>
-                                <strong>Page preview</strong>
-                                <span>
-                                    Scroll the page, then select one
-                                    representative entry. Page controls are
-                                    disabled.
-                                </span>
-                            </div>
-                            <span
-                                className="web-feed-match-count"
-                                aria-hidden="true"
-                            >
-                                <MousePointer2 aria-hidden="true" size={14} />
-                                {selectedCandidate
-                                    ? `${selectedCandidate.itemCount} matched`
-                                    : "Select an entry"}
-                            </span>
-                        </div>
-                        <div
-                            className="web-feed-frame-wrap"
-                            data-disabled={disabled || undefined}
-                        >
-                            <iframe
-                                ref={iframeRef}
-                                key={`${analysis.snapshotId}:${analysis.messageToken}`}
-                                className="web-feed-frame"
-                                src={appUrl(
-                                    "/api/web-feed-snapshots/" +
-                                        `${encodeURIComponent(analysis.snapshotId)}`,
-                                )}
-                                title={`Select repeating items on ${analysis.title}`}
-                                sandbox="allow-scripts"
-                                referrerPolicy="no-referrer"
-                                tabIndex={disabled ? -1 : 0}
-                                onLoad={highlightSelection}
-                            />
-                            {disabled ? (
-                                <div
-                                    className="web-feed-frame-busy"
-                                    role="status"
-                                >
-                                    <LoaderCircle
-                                        className="spin"
-                                        aria-hidden="true"
-                                        size={16}
-                                    />
-                                    <span>{busyLabel}</span>
-                                </div>
-                            ) : null}
-                        </div>
-                    </div>
-
+                    <WebFeedPreview
+                        analysis={analysis}
+                        selectedCandidate={selectedCandidate}
+                        disabled={disabled}
+                        busyLabel={busyLabel}
+                        onSelect={onSelect}
+                    />
                     <aside
                         className="web-feed-suggestions"
                         aria-labelledby={suggestionsHeadingId}
@@ -432,19 +308,7 @@ export function WebFeedSetup({
                         </div>
                         {suggestedCandidates.length > 0 ? (
                             <div className="web-feed-suggestion-list">
-                                {suggestedCandidates.map((candidate, index) => (
-                                    <CandidateSuggestion
-                                        key={candidate.id}
-                                        candidate={candidate}
-                                        selected={
-                                            candidate.id ===
-                                            selectedCandidate?.id
-                                        }
-                                        recommended={index === 0}
-                                        disabled={disabled}
-                                        onSelect={() => onSelect(candidate.id)}
-                                    />
-                                ))}
+                                {suggestions}
                             </div>
                         ) : (
                             <div

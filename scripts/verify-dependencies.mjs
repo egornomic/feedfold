@@ -1,31 +1,42 @@
-import { access, readFile, realpath } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { access, lstat, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { getProfile } from "./profiles.mjs";
 
-const profile = process.argv[2] ?? "main";
+async function read(path) {
+    return JSON.parse(await readFile(path, "utf8"));
+}
+
+const profile = getProfile(process.argv[2]);
 const omitDev = process.argv.includes("--omit-dev");
-const modules = await realpath("node_modules");
-const directory = dirname(modules);
-const manifest = JSON.parse(
-    await readFile(join(directory, "package.json"), "utf8"),
-);
-const lock = JSON.parse(
-    await readFile(join(modules, ".package-lock.json"), "utf8"),
-);
-const expectedName = profile === "main" ? "feedfold" : `feedfold-${profile}`;
-if (manifest.name !== expectedName || lock.name !== expectedName) {
+// A local profile links node_modules. Docker installs in its build directory.
+// Always use the current checkout's manifest and lock, even for linked modules.
+const directory = (await lstat("node_modules")).isSymbolicLink()
+    ? profile.directory
+    : ".";
+const manifest = await read(join(directory, "package.json"));
+const lock = await read(join(directory, "package-lock.json"));
+const tree = await read("node_modules/.package-lock.json");
+const expectedName = profile.packageName;
+if (manifest.name !== expectedName || tree.name !== expectedName) {
     throw new Error(
-        `Expected ${expectedName}, found ${manifest.name} in package.json and ${lock.name} in node_modules.`,
+        `Expected ${expectedName}, found ${manifest.name} in package.json and ${tree.name} in node_modules.`,
     );
 }
 const installed = await Promise.all(
-    Object.entries(lock.packages).map(async ([path, { dev }]) => {
-        if (omitDev && dev) {
+    Object.keys(tree.packages).map(async (path) => {
+        const pinned = lock.packages[path];
+        if (!pinned) {
+            throw new Error(`${path} is missing from package-lock.json.`);
+        }
+        if (omitDev && pinned.dev) {
             throw new Error(`Unexpected development dependency: ${path}`);
         }
-        const packagePath = join(directory, path, "package.json");
-        const { name, version } = JSON.parse(
-            await readFile(packagePath, "utf8"),
-        );
+        const { name, version } = await read(join(path, "package.json"));
+        if (version !== pinned.version) {
+            throw new Error(
+                `${path}: expected ${pinned.version}, got ${version}`,
+            );
+        }
         return { path, name, version };
     }),
 );
@@ -34,18 +45,16 @@ const packagingTool = new RegExp(
         "builder-util-runtime|dmg-builder|electron-winstaller|7zip-bin|@electron/.*)$",
 );
 const packagingTools = installed.filter(({ name }) => packagingTool.test(name));
-if (["main", "server", "web"].includes(profile)) {
-    if (
-        packagingTools.length ||
-        installed.some(({ name }) => name === "electron")
-    ) {
-        throw new Error(
-            `${profile} contains Electron tools: ${packagingTools.map(({ name }) => name)}`,
-        );
-    }
+if (
+    !profile.electron &&
+    (packagingTools.length || installed.some(({ name }) => name === "electron"))
+) {
+    throw new Error(
+        `The ${profile.name} profile must not include Electron or packaging tools.`,
+    );
 }
 if (
-    profile === "desktop" &&
+    profile.name === "desktop" &&
     packagingTools.some(
         ({ name }) =>
             !name.startsWith("@electron/") || name === "@electron/asar",
@@ -53,8 +62,8 @@ if (
 ) {
     throw new Error("Desktop development contains the packaging tool.");
 }
-if (["desktop", "packaging"].includes(profile)) {
-    await access(join(modules, "electron/path.txt"));
+if (profile.electron) {
+    await access("node_modules/electron/path.txt");
 }
 const versions = new Map(installed.map(({ path, version }) => [path, version]));
 const required = {
@@ -70,5 +79,5 @@ for (const [name, version] of Object.entries(required)) {
     }
 }
 console.log(
-    `${profile}: ${installed.length} installed packages; ${packagingTools.length} Electron tools`,
+    `${profile.name}: ${installed.length} installed packages; ${packagingTools.length} Electron tools`,
 );

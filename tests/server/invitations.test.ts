@@ -1,29 +1,21 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { chromium } from "playwright-core";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { setInvitationOwner } from "../../src/server/features/auth/repository.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
+import { setInvitationOwner } from "../../src/server/features/auth/invitation-repository.js";
 import { DEFAULT_SERVER_POLICY, registrationMode } from "../../src/server/service-policy.js";
-import type { InvitationOverview, RegistrationMode } from "../../src/shared/types.js";
+import type { InvitationOverview, RegistrationMode } from "../../src/shared/auth.js";
 import { createTestApp } from "../helpers/app.js";
 import { createPasskey, enableVirtualPasskeys } from "../helpers/passkeys.js";
+import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
-const cleanups: Array<() => Promise<void> | void> = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
 const password = "reader-password";
 
 async function fixture() {
-  const directory = mkdtempSync(join(tmpdir(), "feedfold-invitations-"));
-  cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-  const path = join(directory, "feedfold.db");
-  const database = new AppDatabase(path, 20, DEFAULT_SERVER_POLICY);
-  cleanups.push(() => database.close());
-  const setup = new AuthService(database.auth, 20, { registrationMode: "open" });
+  const path = temporaryPath();
+  const database = openTestDatabase(path, 20, DEFAULT_SERVER_POLICY);
+  const setup = createTestAuth(database, { registrationMode: "open" });
   const owner = await setup.register("owner", password);
   if (!owner) throw new Error("Owner setup failed");
   setInvitationOwner(database.connection, owner.user.publicId);
@@ -33,7 +25,7 @@ async function fixture() {
     database,
     path,
     server: async (mode?: RegistrationMode, maxAccounts = 100, attempts = 100) => {
-      const auth = new AuthService(database.auth, 20, {
+      const auth = createTestAuth(database, {
         registrationMode: mode ?? "closed",
         maxAccounts,
         rateLimits: {
@@ -42,7 +34,7 @@ async function fixture() {
         },
       });
       const { app, close } = await createTestApp(database, auth);
-      cleanups.push(close);
+      afterTest(close);
       const origin = (await app.listen({ host: "127.0.0.1", port: 0 })).replace(
         "127.0.0.1",
         "localhost",
@@ -90,7 +82,7 @@ describe("invitation registration through HTTP", () => {
       const api = await server("invite");
       const issued = await api.create();
       const browser = await chromium.launch({ headless: true });
-      cleanups.push(() => browser.close());
+      afterTest(() => browser.close());
       const page = await browser.newPage();
       await enableVirtualPasskeys(page);
       await page.goto(`${api.origin}/health`);
@@ -264,7 +256,7 @@ describe("invitation registration through HTTP", () => {
     expect((await api.list()).invitations[0]?.redeemedAt).toBeNull();
     const secondDatabase = new AppDatabase(path, 20, DEFAULT_SERVER_POLICY);
     try {
-      const second = new AuthService(secondDatabase.auth, 20, {
+      const second = createTestAuth(secondDatabase, {
         registrationMode: "invite",
         maxAccounts: 100,
       });
@@ -356,7 +348,7 @@ describe("invitation registration through HTTP", () => {
       .prepare("UPDATE invitations SET expires_at = ? WHERE id IN (?, ?)")
       .run("2026-08-01T00:00:00.000Z", expired.body.id, replacement.body.id);
     const active = await api.create();
-    database.auth.pruneInvitationHistory(at);
+    database.auth.invitations.pruneHistory(at);
     expect(
       database.connection.prepare("SELECT id FROM invitations ORDER BY id").pluck().all(),
     ).toEqual([replacement.body.id, active.body.id].sort());
@@ -375,7 +367,7 @@ describe("invitation registration through HTTP", () => {
       .prepare("SELECT code_hash FROM invitations WHERE id = ?")
       .pluck()
       .get(invite.id) as string;
-    expect(database.auth.createInvitation(owner.user.id, "collision", hash, invite.id)).toEqual({
+    expect(database.auth.invitations.create(owner.user.id, "collision", hash, invite.id)).toEqual({
       status: "code-conflict",
     });
     expect((await api.register("recipient", invite.code)).status).toBe(201);

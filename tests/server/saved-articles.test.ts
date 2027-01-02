@@ -1,28 +1,21 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
+import { readFile } from "node:fs/promises";
+import { describe, expect, it } from "vitest";
 import { DESKTOP_POLICY, serverPolicy } from "../../src/server/service-policy.js";
 import type { Article, ArticlePage, BootstrapData } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 async function savedReader(path = ":memory:", policy = DESKTOP_POLICY) {
-  const database = new AppDatabase(path, 30, policy);
-  const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+  const database = openTestDatabase(path, 30, policy);
+  const auth = createTestAuth(database, { maxAccounts: 100 });
   const reader = await auth.register("collector", "reader-password");
   const stranger = await auth.register("other-reader", "reader-password");
   if (!reader || !stranger) throw new Error("Accounts were not created");
   const { app, close } = await createTestApp(database, auth);
-  cleanups.push(() => database.close(), close);
+  afterTest(close);
   const origin = await app.listen({ host: "127.0.0.1", port: 0 });
   const request = (path: string, method = "GET", body?: unknown, token = reader.token) =>
     fetch(origin + path, {
@@ -52,7 +45,7 @@ async function savedReader(path = ":memory:", policy = DESKTOP_POLICY) {
     siteUrl: null,
     articles: ["First essay", "Second essay"].map(essay),
   };
-  completeFeedRefresh(database.feeds, feed.id, {
+  completeFeedRefresh(database, feed.id, {
     httpStatus: 200,
     etag: null,
     parsed,
@@ -72,7 +65,7 @@ async function savedReader(path = ":memory:", policy = DESKTOP_POLICY) {
     articles,
     request,
     deliverAnotherArticle(feedId: number) {
-      completeFeedRefresh(database.feeds, feedId, {
+      completeFeedRefresh(database, feedId, {
         httpStatus: 200,
         etag: null,
         parsed: { ...parsed, articles: [essay("Third essay")] },
@@ -139,7 +132,7 @@ describe("account-owned Saved", () => {
     expect((await request(detail)).status).toBe(404);
 
     database.feeds.updateFeed(stranger.user.id, paused.id, { paused: false });
-    completeFeedRefresh(database.feeds, paused.id, {
+    completeFeedRefresh(database, paused.id, {
       httpStatus: 304,
       etag: null,
     });
@@ -238,12 +231,16 @@ describe("account-owned Saved", () => {
     });
     const queue = `/api/articles?state=all&folderId=${root.id}&limit=1`;
     const page = (await (await request(queue)).json()) as ArticlePage;
-    const next = (await (
-      await request(`/api/articles?cursor=${page.nextCursor}`)
-    ).json()) as ArticlePage;
+    const nextPage = async () =>
+      (await (await request(`/api/articles?cursor=${page.nextCursor}`)).json()) as ArticlePage;
+    const next = await nextPage();
     expect([...page.articles, ...next.articles].map(({ id }) => id)).toEqual(
       articles.map(({ id }) => id),
     );
+    expect(next.articles[0]?.memberships).toEqual([
+      { feedId: feed.id, visible: true },
+      { feedId: returned.id, visible: true },
+    ]);
     expect(next.nextCursor).toBeNull();
 
     // Hide the article only in the first subscription. The other delivery
@@ -258,17 +255,18 @@ describe("account-owned Saved", () => {
         })
       ).status,
     ).toBe(200);
-    expect(await (await request("/api/articles?state=unread")).json()).toMatchObject({
-      articles: [
-        {
-          id: first.id,
-          feedId: returned.id,
-          memberships: [
-            { feedId: feed.id, visible: false },
-            { feedId: returned.id, visible: true },
-          ],
-        },
+    const visibleDelivery = {
+      feedId: returned.id,
+      memberships: [
+        { feedId: feed.id, visible: false },
+        { feedId: returned.id, visible: true },
       ],
+    };
+    expect((await nextPage()).articles).toMatchObject([
+      { id: next.articles[0]?.id, ...visibleDelivery },
+    ]);
+    expect(await (await request("/api/articles?state=unread")).json()).toMatchObject({
+      articles: [{ id: first.id, ...visibleDelivery }],
     });
     expect(
       await (await request(`/api/articles?state=hidden&feedId=${feed.id}`)).json(),
@@ -315,13 +313,15 @@ describe("account-owned Saved", () => {
     const job = database.extractions.claimExtraction(active.id);
     if (!job) throw new Error("Missing extraction request");
     database.feeds.deleteFeed(reader.user.id, feed.id);
-    expect(database.extractions.getPendingExtractionIds()).toEqual([queued.id]);
+    expect(database.articles.getArticle(reader.user.id, queued.id)?.extractionStatus).toBe(
+      "pending",
+    );
     for (const { id } of articles) {
       expect((await request(`/api/articles/${id}/state`, "PATCH", { isSaved: false })).status).toBe(
         200,
       );
     }
-    expect(database.extractions.getPendingExtractionIds()).toEqual([]);
+    expect(database.extractions.claimExtraction()).toBeUndefined();
     database.extractions.completeExtraction(job, {
       contentHtml: "<p>Late</p>",
       contentSource: "article",
@@ -330,7 +330,7 @@ describe("account-owned Saved", () => {
       error: null,
     });
     database.feeds.updateFeed(stranger.user.id, paused.id, { paused: false });
-    completeFeedRefresh(database.feeds, paused.id, {
+    completeFeedRefresh(database, paused.id, {
       httpStatus: 304,
       etag: null,
     });
@@ -354,7 +354,7 @@ describe("account-owned Saved", () => {
     const extra = database.feeds.createFeed(stranger.user.id, {
       feedUrl: "https://example.test/extra",
     });
-    completeFeedRefresh(database.feeds, extra.id, {
+    completeFeedRefresh(database, extra.id, {
       httpStatus: 200,
       etag: null,
       parsed: {
@@ -450,7 +450,7 @@ describe("account-owned Saved", () => {
       expect(database.articles.getArticle(reader.user.id, kept.id)?.feedContentHtml).toBe(
         `<p>${kept.title} in full.</p>`,
       );
-      expect(database.articles.getSavedCount(reader.user.id)).toBe(1);
+      expect(database.getBootstrap(reader.user.id).counts.saved).toBe(1);
       expect(
         (await request(`/api/articles/${kept.id}/state`, "PATCH", { isSaved: false })).status,
       ).toBe(200);
@@ -493,7 +493,7 @@ describe("account-owned Saved", () => {
       if (delivery === "refreshed") {
         database.feeds.updateFeed(reader.user.id, returnedFeed.id, { paused: false });
         expect(
-          completeFeedRefresh(database.feeds, returnedFeed.id, {
+          completeFeedRefresh(database, returnedFeed.id, {
             httpStatus: 200,
             etag: null,
             parsed,
@@ -515,7 +515,7 @@ describe("account-owned Saved", () => {
           .all(),
       ).toEqual(originalDates);
       database.feeds.updateFeed(stranger.user.id, otherFeed.id, { paused: false });
-      completeFeedRefresh(database.feeds, otherFeed.id, {
+      completeFeedRefresh(database, otherFeed.id, {
         httpStatus: 304,
         etag: null,
       });
@@ -620,7 +620,7 @@ describe("account-owned Saved", () => {
       counts: { saved: 2, all: 0, unread: 0 },
       feeds: [],
     });
-    expect(database.feeds.getRefreshCandidates([feed.id])).toEqual([]);
+    expect(database.sources.getRefreshCandidates([feed.id])).toEqual([]);
     const firstPage = (await (
       await request("/api/articles?state=saved&limit=1")
     ).json()) as ArticlePage;
@@ -693,7 +693,7 @@ describe("account-owned Saved", () => {
 
   it("marks a large subscription read without losing its saved collection", async () => {
     const { database, reader, feed, request, saved } = await savedReader();
-    const sourceId = database.feeds.sourceIdForFeed(feed.id);
+    const sourceId = database.sources.sourceIdForFeed(feed.id);
     database.connection
       .prepare(`
       WITH RECURSIVE entries(id) AS (
@@ -734,7 +734,7 @@ describe("account-owned Saved", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ updated: 33002 });
     expect((await saved()).map(({ isRead }) => isRead)).toEqual([true, true]);
-    expect(database.bootstrap.getBootstrap(reader.user.id).counts.unread).toBe(0);
+    expect(database.getBootstrap(reader.user.id).counts.unread).toBe(0);
   });
 
   it("leaves the saved articles unread if an additional article matches after preview", async () => {
@@ -778,17 +778,14 @@ describe("account-owned Saved", () => {
   });
 
   it("preserves retained content and save dates when the database is reopened", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-saved-"));
-    cleanups.push(() => rm(directory, { recursive: true, force: true }));
-    const path = join(directory, "reader.db");
+    const path = temporaryPath("reader.db");
     const { database, reader, feed, saved, request } = await savedReader(path);
     const before = await saved();
     const dates = database.connection
       .prepare("SELECT article_id, saved_at FROM library_articles WHERE saved_at IS NOT NULL")
       .all();
     expect((await request(`/api/feeds/${feed.id}`, "DELETE")).status).toBe(204);
-    const reopened = new AppDatabase(path);
-    cleanups.push(() => reopened.close());
+    const reopened = openTestDatabase(path);
     expect(reopened.articles.listArticlePage(reader.user.id, { state: "saved" }).articles).toEqual(
       before.map((article) => ({ ...article, feedId: null, folderId: null })),
     );
@@ -822,7 +819,9 @@ describe("account-owned Saved", () => {
       (await request(`/api/feeds/${otherFeed.id}`, "DELETE", undefined, stranger.token)).status,
     ).toBe(204);
     expect(database.auth.deleteAccount(reader.user.id)).toBe(true);
-    expect(database.articles.getSavedCount(reader.user.id)).toBe(0);
+    for (const saved of articles) {
+      expect(database.articles.getArticle(reader.user.id, saved.id)).toBeNull();
+    }
     expect((await request(`/api/articles/${article.id}`)).status).toBe(401);
     const detail = await request(`/api/articles/${article.id}`, "GET", undefined, stranger.token);
     expect(detail.status).toBe(200);
@@ -850,7 +849,7 @@ describe("account-owned Saved", () => {
     database.feeds.deleteFeed(reader.user.id, feed.id);
     // The full account owns both old essays. The publisher now lists only
     // one of them, plus a third item which neither account has room for.
-    completeFeedRefresh(database.feeds, shared.id, {
+    completeFeedRefresh(database, shared.id, {
       httpStatus: 200,
       etag: '"v2"',
       parsed: {
@@ -877,7 +876,7 @@ describe("account-owned Saved", () => {
     expect(
       (await request(`/api/articles/${removed.id}/state`, "PATCH", { isSaved: false })).status,
     ).toBe(200);
-    completeFeedRefresh(database.feeds, shared.id, {
+    completeFeedRefresh(database, shared.id, {
       httpStatus: 304,
       etag: null,
     });

@@ -4,9 +4,8 @@ import { createApp } from "./app.js";
 import { AuthService } from "./features/auth/service.js";
 import { youtubeConfiguration } from "./features/youtube/config.js";
 import { YouTubeService } from "./features/youtube/service.js";
-import { productionListenMessage, productionLogger } from "./logging.js";
+import { productionListenMessage, productionLogger } from "./http/logging.js";
 import { createApplicationRuntime } from "./runtime/application-runtime.js";
-import { RUNTIME_CONFIGURATION } from "./runtime/configuration.js";
 import {
     registrationAccountCap,
     registrationMode,
@@ -54,34 +53,26 @@ const staticDir = fileURLToPath(new URL("../client", import.meta.url));
 const demoDir = fileURLToPath(new URL("../demo", import.meta.url));
 const publicOrigin = configuredPublicOrigin(process.env.FEEDFOLD_PUBLIC_ORIGIN);
 
-const maxAccounts = registrationAccountCap(process.env.FEEDFOLD_MAX_ACCOUNTS);
 const runtime = createApplicationRuntime({
-    servicePolicy: serverPolicy({ registeredAccounts: maxAccounts || null }),
+    servicePolicy: serverPolicy({
+        registeredAccounts: registrationAccountCap(
+            process.env.FEEDFOLD_MAX_ACCOUNTS,
+        ),
+    }),
     databasePath,
     credentialCipher: null,
 });
-const { database } = runtime.services;
-const authService = new AuthService(
-    database.auth,
-    RUNTIME_CONFIGURATION.pollIntervalMinutes,
-    {
-        maxAccounts,
-        registrationMode: registrationMode(
-            process.env.FEEDFOLD_REGISTRATION_MODE,
-        ),
-    },
-);
+const { database } = runtime;
+const authService = new AuthService(database.auth, database.requestLimits, {
+    registrationMode: registrationMode(process.env.FEEDFOLD_REGISTRATION_MODE),
+});
 const youtubeConfig = youtubeConfiguration(process.env, publicOrigin);
 const youtubeService = youtubeConfig
-    ? new YouTubeService(
-          database,
-          runtime.services.refreshService,
-          youtubeConfig,
-      )
+    ? new YouTubeService(database, database.readers, youtubeConfig)
     : undefined;
 const app = await createApp({
     ...(youtubeService ? { youtubeService } : {}),
-    ...runtime.services,
+    ...runtime,
     authService,
     staticDir,
     demoDir,
@@ -89,27 +80,11 @@ const app = await createApp({
     ...(publicOrigin === undefined ? {} : { publicOrigin }),
 });
 
-let shuttingDown = false;
-async function shutdown(signal: NodeJS.Signals): Promise<void> {
-    if (shuttingDown) {
-        return;
-    }
-    shuttingDown = true;
-    app.log.info({ signal }, "Stopping feedfold");
-    try {
-        await app.close();
-        await runtime.close();
-    } catch {
-        app.log.error(
-            { event: "shutdown_failed" },
-            "feedfold did not shut down cleanly",
-        );
-        process.exitCode = 1;
-    }
-}
-
-process.once("SIGINT", () => void shutdown("SIGINT"));
-process.once("SIGTERM", () => void shutdown("SIGTERM"));
+// A stop signal can arrive while the host name is still being resolved.
+// Finish opening the listener before closing its connections and services.
+const shutdown = Promise.withResolvers<NodeJS.Signals>();
+process.once("SIGINT", shutdown.resolve);
+process.once("SIGTERM", shutdown.resolve);
 
 try {
     runtime.start();
@@ -118,8 +93,19 @@ try {
         port,
         listenTextResolver: productionListenMessage,
     });
+    const signal = await shutdown.promise;
+    app.log.info({ signal }, "Stopping feedfold");
 } catch {
     app.log.error({ event: "startup_failed" }, "feedfold failed to start");
-    await runtime.close();
+    process.exitCode = 1;
+}
+
+try {
+    await app.close();
+} catch {
+    app.log.error(
+        { event: "shutdown_failed" },
+        "feedfold did not shut down cleanly",
+    );
     process.exitCode = 1;
 }

@@ -1,21 +1,17 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { createServer, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
+import type { ServerResponse } from "node:http";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { FeedSubscriptionService } from "../../src/server/features/feeds/subscription-service.js";
 import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { serverPolicy } from "../../src/server/service-policy.js";
-import type { WebFeedConfig } from "../../src/shared/types.js";
+import { savedArticleConfig, serve } from "../helpers/publisher.js";
+import { localFeedClients, openPollingReader } from "../helpers/refresh.js";
+import { afterTest } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 const start = Date.parse("2026-09-28T12:00:00.000Z");
 const minute = 60_000;
-const cleanups: Array<() => void | Promise<void>> = [];
 const at = (time: number) => vi.setSystemTime(time);
 const rss = (hints = "") => `<rss version="2.0"><channel><title>News</title>
   <link>https://example.test</link><description>News</description>${hints}
@@ -25,67 +21,26 @@ const rss = (hints = "") => `<rss version="2.0"><channel><title>News</title>
 
 async function publisher(handler: (path: string, response: ServerResponse) => void) {
   const requests: string[] = [];
-  const server = createServer((request, response) => {
+  const origin = await serve((request, response) => {
     requests.push(request.url ?? "/");
     handler(request.url ?? "/", response);
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
-  return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, requests };
+  return { origin, requests };
 }
 
-async function reader(webFeedService?: WebFeedService, maxPending?: number) {
-  const directory = await mkdtemp(join(tmpdir(), "feedfold-polling-"));
-  cleanups.push(() => rm(directory, { recursive: true, force: true }));
-  const path = join(directory, "feedfold.db");
-  let database = new AppDatabase(path, 10);
-  const service = () =>
-    new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        2_000,
-        webFeedService,
-        fetch,
-      ),
-      1,
-      maxPending,
-    );
-  let refresh = service();
-  cleanups.push(async () => {
-    await refresh.stop();
-    database.close();
+// These HTTP scenarios advance the process clock between publisher responses.
+const sharedClock = { concurrent: false };
+
+function usePublisherClock() {
+  vi.useFakeTimers({ toFake: ["Date"], now: start });
+  afterTest(() => {
+    vi.useRealTimers();
   });
-  return {
-    get database() {
-      return database;
-    },
-    get refresh() {
-      return refresh;
-    },
-    async restart() {
-      await refresh.stop();
-      database.close();
-      database = new AppDatabase(path, 10);
-      refresh = service();
-    },
-    async check(ids: number[], scheduled = false) {
-      if (scheduled) refresh.requestScheduled(ids);
-      else refresh.request(ids);
-      await refresh.waitForIdle();
-    },
-  };
 }
 
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  vi.useRealTimers();
-  vi.unstubAllEnvs();
-});
-
-describe("publisher-aware polling over HTTP", () => {
+describe("publisher-aware polling over HTTP", sharedClock, () => {
   it("keeps an in-flight response and old article links out of a replacement subscription", async () => {
-    const app = await reader();
+    const app = openPollingReader();
     const site = await publisher((path, response) => {
       if (site.requests.length === 2) {
         app.database.feeds.deleteFeed(1, old.id);
@@ -105,7 +60,7 @@ describe("publisher-aware polling over HTTP", () => {
   });
 
   it("discards a late response when a save keeps the same publisher alive across resubscription", async () => {
-    const app = await reader();
+    const app = openPollingReader();
     const tags: (string | undefined)[] = [];
     const site = await publisher((_path, response) => {
       tags.push(response.req.headers["if-none-match"]);
@@ -133,7 +88,7 @@ describe("publisher-aware polling over HTTP", () => {
       { title: "Replacement", totalCount: 2, refreshing: false },
     ]);
     const active = app.database.feeds.getManualRefreshFeedIds(1);
-    expect(app.database.feeds.getRefreshCandidates(active)).toMatchObject([
+    expect(app.database.sources.getRefreshCandidates(active)).toMatchObject([
       { etag: '"Replacement"' },
     ]);
     expect(app.database.articles.getArticle(1, saved.id)).toMatchObject({
@@ -144,16 +99,15 @@ describe("publisher-aware polling over HTTP", () => {
   });
 
   it("fills the last queue slot with the publisher that has waited longest", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
+    usePublisherClock();
     const site = await publisher((_path, response) => response.end(rss()));
-    const app = await reader(undefined, 1);
+    const app = openPollingReader({ maxPending: 1 });
     const { feeds } = app.database;
     const recent = feeds.createFeed(1, { feedUrl: `${site.origin}/recent` });
     const overdue = feeds.createFeed(1, { feedUrl: `${site.origin}/overdue` });
     await app.check([recent.id]);
     at(start + 24 * 60 * minute);
-    const due = feeds.getDueFeedIds();
+    const due = app.database.sources.getDueFeedIds();
     expect(due).toEqual([overdue.id, recent.id]);
     await app.check(due, true);
     expect(site.requests).toEqual(["/recent", "/overdue"]);
@@ -161,16 +115,12 @@ describe("publisher-aware polling over HTTP", () => {
 
   it("fetches a shared source once when two workers request it at the same time", async () => {
     const site = await publisher((_path, response) => response.end(rss()));
-    const app = await reader();
+    const app = openPollingReader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: site.origin });
     expect(app.refresh.request([feed.id])).toEqual({ requested: 1, refreshingFeedIds: [feed.id] });
-    const second = new AppDatabase(app.database.connection.name);
-    cleanups.push(() => second.close());
-    const worker = new FeedRefreshService(
-      second.feeds,
-      new DefaultFeedSourceLoader((task) => task(), 2_000, undefined, fetch),
-    );
-    cleanups.push(() => worker.stop());
+    const second = openTestDatabase(app.database.connection.name);
+    const worker = new FeedRefreshService(second, localFeedClients(second.quotas));
+    afterTest(() => worker.stop());
     expect(worker.request([feed.id])).toEqual({ requested: 0, refreshingFeedIds: [] });
     await Promise.all([app.refresh.waitForIdle(), worker.waitForIdle()]);
     expect(site.requests).toHaveLength(1);
@@ -184,33 +134,31 @@ describe("publisher-aware polling over HTTP", () => {
   });
 
   it("retries an interrupted download only after its worker stops renewing its lease", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
+    usePublisherClock();
     const site = await publisher((_path, response) => response.end(rss()));
-    const app = await reader();
+    const app = openPollingReader();
     const { feeds, extractions, connection } = app.database;
     const feed = feeds.createFeed(1, { feedUrl: site.origin });
     await app.check([feed.id]);
     const [article] = app.database.articles.listArticlePage(1, { state: "all" }).articles;
     if (!article) throw new Error("Missing story");
-    const source = feeds.sourceIdForFeed(feed.id);
-    const refresh = feeds.claimRefresh(source);
+    const source = app.database.sources.sourceIdForFeed(feed.id);
+    const refresh = app.database.sources.claimRefresh(source);
     extractions.requestExtraction(1, article.id);
     const job = extractions.claimExtraction(article.id);
     if (!job || !refresh) throw new Error("Missing work");
 
-    const second = new AppDatabase(connection.name);
-    cleanups.push(() => second.close());
+    const second = openTestDatabase(connection.name);
     expect(second.extractions.claimExtraction(article.id)).toBeUndefined();
     at(start + minute);
-    app.database.recoverInterruptedWork();
+    app.database.worker.renew();
     at(start + 2 * minute);
-    expect(second.recoverInterruptedWork()).toBe(false);
-    expect(second.feeds.claimRefresh(source)).toBeNull();
+    expect(second.worker.renew()).toBe(false);
+    expect(second.sources.claimRefresh(source)).toBeNull();
     at(start + 3 * minute);
-    expect(second.recoverInterruptedWork()).toBe(true);
-    expect(second.feeds.claimRefresh(source)).toBeTruthy();
-    expect(feeds.isCurrentRefresh(source, refresh)).toBe(false);
+    expect(second.worker.renew()).toBe(true);
+    expect(second.sources.claimRefresh(source)).toBeTruthy();
+    expect(app.database.sources.isCurrentRefresh(source, refresh)).toBe(false);
     expect(second.extractions.claimExtraction(article.id)).toBeDefined();
     extractions.completeExtraction(job, {
       status: "failed",
@@ -234,7 +182,7 @@ describe("publisher-aware polling over HTTP", () => {
       );
       response.end(rss().replace(/<item>.*<\/item>/s, items.join("")));
     });
-    const app = await reader();
+    const app = openPollingReader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: site.origin });
     await app.check([feed.id]);
     expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
@@ -252,8 +200,8 @@ describe("publisher-aware polling over HTTP", () => {
   it("sends a publisher correction to a former subscriber only while the save exists", async () => {
     let title = "One";
     const site = await publisher((_path, response) => response.end(rss().replace("One", title)));
-    const app = await reader();
-    const auth = new AuthService(app.database.auth, 20, { maxAccounts: 3 });
+    const app = openPollingReader();
+    const auth = createTestAuth(app.database, { maxAccounts: 3 });
     const first = await auth.register("collector", "reader-password");
     const second = await auth.register("subscriber", "reader-password");
     if (!first || !second) throw new Error("Missing readers");
@@ -274,7 +222,7 @@ describe("publisher-aware polling over HTTP", () => {
     app.database.feeds.deleteFeed(savedBy, former.id);
 
     const updates: Array<string | undefined> = [];
-    const unsubscribe = app.refresh.subscribe(savedBy, () => {
+    const unsubscribe = app.database.readers.subscribe(savedBy, () => {
       updates.push(app.database.articles.getArticle(savedBy, article.id)?.title);
     });
     await app.check([active.id]);
@@ -300,9 +248,9 @@ describe("publisher-aware polling over HTTP", () => {
       const body = rss("<item><guid>third</guid><title>Third</title></item>");
       response.writeHead(200, { ETag: '"second"' }).end(body.replace("One", "Corrected"));
     });
-    const app = await reader();
-    const { articles, auth, connection, feeds } = app.database;
-    const accounts = new AuthService(auth, 20, { maxAccounts: 3 });
+    const app = openPollingReader();
+    const { articles, connection, feeds } = app.database;
+    const accounts = createTestAuth(app.database, { maxAccounts: 3 });
     const first = await accounts.register("first", "reader-password");
     const second = await accounts.register("second", "reader-password");
     if (!first || !second) throw new Error("Missing readers");
@@ -350,7 +298,7 @@ describe("publisher-aware polling over HTTP", () => {
       else if (response.req.headers["if-none-match"]) response.writeHead(304).end();
       else response.writeHead(200, { ETag: '"v1"' }).end(rss());
     });
-    const app = await reader();
+    const app = openPollingReader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: site.origin });
     for (let i = 0; i < 4; i++) await app.check([feed.id]);
     expect(tags).toEqual([undefined, '"v1"', '"v1"', undefined]);
@@ -360,7 +308,7 @@ describe("publisher-aware polling over HTTP", () => {
   });
 
   it("resumes scheduled checks after the last reader unsubscribes during a refresh", async () => {
-    const app = await reader();
+    const app = openPollingReader();
     const site = await publisher((_path, response) => {
       if (site.requests.length === 2) app.database.feeds.deleteFeed(1, feed.id);
       response.end(rss());
@@ -373,7 +321,7 @@ describe("publisher-aware polling over HTTP", () => {
     await app.check([feed.id]);
     const returned = app.database.feeds.createFeed(1, { feedUrl: site.origin });
     expect(returned.refreshing).toBe(false);
-    expect(app.database.feeds.getDueFeedIds("2099-01-01")).toContain(returned.id);
+    expect(app.database.sources.getDueFeedIds("2099-01-01")).toContain(returned.id);
   });
 
   it("reloads the full feed after unsubscribe removes all but one saved article", async () => {
@@ -384,8 +332,13 @@ describe("publisher-aware polling over HTTP", () => {
       }
       response.writeHead(200, { ETag: '"v1"' }).end(rss());
     });
-    const { database, refresh } = await reader();
-    const subscriptions = new FeedSubscriptionService(database.feeds, refresh);
+    const { database, refresh } = openPollingReader();
+    const subscriptions = new FeedSubscriptionService(
+      database.feeds,
+      refresh,
+      database.quotas,
+      localFeedClients(database.quotas),
+    );
     const subscribe = async () => {
       const feed = await subscriptions.create(1, {
         sourceKind: "published",
@@ -410,10 +363,9 @@ describe("publisher-aware polling over HTTP", () => {
   });
 
   it("ingests articles and keeps polling when a publisher TTL exceeds year 9999", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
+    usePublisherClock();
     const origin = await publisher((_path, response) => response.end(rss("<ttl>4200000000</ttl>")));
-    const app = await reader();
+    const app = openPollingReader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed.xml` });
     await app.check([feed.id]);
     expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
@@ -426,7 +378,7 @@ describe("publisher-aware polling over HTTP", () => {
     expect(next - start).toBeLessThan(20 * minute);
     await app.restart();
     at(next);
-    await app.check(app.database.feeds.getDueFeedIds(), true);
+    await app.check(app.database.sources.getDueFeedIds(), true);
     expect(origin.requests).toEqual(["/feed.xml", "/feed.xml"]);
     expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
       totalCount: 2,
@@ -435,10 +387,9 @@ describe("publisher-aware polling over HTTP", () => {
   });
 
   it("keeps a 10-minute feed behind its 60-minute TTL even for manual refreshes and after restart", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
+    usePublisherClock();
     const origin = await publisher((_path, response) => response.end(rss("<ttl>60</ttl>")));
-    const app = await reader();
+    const app = openPollingReader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed.xml` });
     await app.check([feed.id]);
     expect(origin.requests).toHaveLength(1);
@@ -458,15 +409,14 @@ describe("publisher-aware polling over HTTP", () => {
   });
 
   it("honors a 503 date for only the affected feed after a restart", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
+    usePublisherClock();
     let unavailable = true;
     const origin = await publisher((path, response) => {
       if (path === "/limited" && unavailable)
         response.writeHead(503, { "Retry-After": "Mon, 28 Sep 2026 20:00:00 GMT" });
       response.end(rss());
     });
-    const app = await reader();
+    const app = openPollingReader();
     const limited = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/limited` });
     const other = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/other` });
     await app.check([limited.id, other.id]);
@@ -485,16 +435,16 @@ describe("publisher-aware polling over HTTP", () => {
   });
 });
 
-describe("staggering and shared publisher restrictions", () => {
+describe("staggering and shared publisher restrictions", sharedClock, () => {
+  beforeEach(usePublisherClock);
+
   it("spreads equal-interval sources while keeping ten-minute cadence through restart and interval changes", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     const origin = await publisher((_path, response) => response.end(rss()));
-    const app = await reader();
+    const app = openPollingReader();
     const feeds = Array.from({ length: 12 }, (_, index) =>
       app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/${index}.xml` }),
     );
-    expect(app.database.feeds.getDueFeedIds()).toHaveLength(12);
+    expect(app.database.sources.getDueFeedIds()).toHaveLength(12);
     await app.check(
       feeds.map(({ id }) => id),
       true,
@@ -537,16 +487,14 @@ describe("staggering and shared publisher restrictions", () => {
   });
 
   it("shares a 429 delay across accounts, including requests already queued", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     let limited = true;
     const origin = await publisher((path, response) => {
       if (path === "/limited" && limited) response.writeHead(429, { "Retry-After": "28800" });
       response.end(rss());
     });
     const independent = await publisher((_path, response) => response.end(rss()));
-    const app = await reader();
-    const auth = new AuthService(app.database.auth, 20, { maxAccounts: 100 });
+    const app = openPollingReader();
+    const auth = createTestAuth(app.database, { maxAccounts: 100 });
     const second = (await auth.register("second-reader", "reader-password"))?.user;
     if (!second) throw new Error("Account was not created");
     const first = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/limited` });
@@ -574,24 +522,18 @@ describe("staggering and shared publisher restrictions", () => {
   });
 
   it("rechecks an outbound request after it has waited for network capacity", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     const origin = await publisher((_path, response) => {
       response.writeHead(429, { "Retry-After": "28800" });
       response.end();
     });
-    const app = await reader();
+    const app = openPollingReader();
     const { QuotaService } = await import("../../src/server/quota.js");
     const quotas = new QuotaService(
       app.database.connection,
       serverPolicy({ outboundRequestsConcurrent: 1 }),
     );
-    const refresh = new FeedRefreshService(
-      app.database.feeds,
-      new DefaultFeedSourceLoader((task) => quotas.runOutbound(task), 2_000, undefined, fetch),
-      3,
-    );
-    cleanups.push(() => refresh.stop());
+    const refresh = new FeedRefreshService(app.database, localFeedClients(quotas), 3);
+    afterTest(() => refresh.stop());
     const feeds = ["one", "two"].map((path) =>
       app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/${path}` }),
     );
@@ -601,8 +543,6 @@ describe("staggering and shared publisher restrictions", () => {
   });
 
   it("retains all RSS hints on 304 and replaces omitted hints with a new body", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     let body = rss(
       "<ttl>60</ttl><skipHours><hour>13</hour></skipHours><skipDays><day>Tuesday</day></skipDays>",
     );
@@ -611,7 +551,7 @@ describe("staggering and shared publisher restrictions", () => {
       response.writeHead(status, { ETag: '"v1"' });
       response.end(status === 304 ? undefined : body);
     });
-    const app = await reader();
+    const app = openPollingReader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed.xml` });
     await app.check([feed.id]);
     expect(app.database.feeds.getFeed(1, feed.id)?.nextPollAt).toBe("2026-09-28T14:00:00.000Z");
@@ -647,7 +587,6 @@ describe("staggering and shared publisher restrictions", () => {
   });
 
   it("combines UTC days and hours across midnight", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
     at(Date.parse("2026-09-27T23:30:00.000Z"));
     const origin = await publisher((_path, response) =>
       response.end(
@@ -656,7 +595,7 @@ describe("staggering and shared publisher restrictions", () => {
         ),
       ),
     );
-    const app = await reader();
+    const app = openPollingReader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed.xml` });
     await app.check([feed.id]);
     expect(app.database.feeds.getFeed(1, feed.id)?.nextPollAt).toBe("2026-09-29T01:00:00.000Z");
@@ -671,13 +610,11 @@ describe("staggering and shared publisher restrictions", () => {
   it.each([null, "-1", "1.5", "2026-09-29", "999999999999999999999"])(
     "uses ordinary failure retry for invalid or absent Retry-After: %s",
     async (header) => {
-      vi.useFakeTimers({ toFake: ["Date"] });
-      at(start);
       const origin = await publisher((_path, response) => {
         response.writeHead(503, header === null ? {} : { "Retry-After": header });
         response.end();
       });
-      const app = await reader();
+      const app = openPollingReader();
       const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed.xml` });
       await app.check([feed.id]);
       expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
@@ -686,19 +623,19 @@ describe("staggering and shared publisher restrictions", () => {
         lastHttpStatus: 503,
       });
       expect(
-        app.database.feeds.getDueFeedIds(new Date(start + 10 * minute - 1).toISOString()),
+        app.database.sources.getDueFeedIds(new Date(start + 10 * minute - 1).toISOString()),
       ).toEqual([]);
       at(start + 10 * minute);
-      await app.check(app.database.feeds.getDueFeedIds(), true);
+      await app.check(app.database.sources.getDueFeedIds(), true);
       expect(origin.requests).toHaveLength(2);
     },
   );
 });
 
-describe("publisher policy at the actual request destination", () => {
+describe("publisher policy at the actual request destination", sharedClock, () => {
+  beforeEach(usePublisherClock);
+
   it("keeps each unavailable Nitter provider's deadline while loading a healthy fallback", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     const posts = `<rss version="2.0"><channel><title>Posts</title>
       <link>https://x.com/reader</link><description>Posts</description>
       <item><guid>12345</guid><title>New post</title>
@@ -712,8 +649,9 @@ describe("publisher policy at the actual request destination", () => {
       response.writeHead(503, { "Retry-After": "28800" }).end();
     });
     const available = await publisher((_path, response) => response.end(posts));
-    vi.stubEnv("NITTER_BASE_URLS", [primary.origin, secondary.origin, available.origin].join(","));
-    const app = await reader();
+    const app = openPollingReader({
+      origins: [primary.origin, secondary.origin, available.origin].join(","),
+    });
     const first = app.database.feeds.createFeed(1, { feedUrl: "https://x.com/reader" });
     const other = app.database.feeds.createFeed(1, { feedUrl: "https://x.com/other" });
     await app.check([first.id, other.id]);
@@ -750,8 +688,6 @@ describe("publisher policy at the actual request destination", () => {
   it.each(["page", "script", "iframe"])(
     "honors publisher cooldowns through a web %s's redirect chain and resumes afterward",
     async (resource) => {
-      vi.useFakeTimers({ toFake: ["Date"] });
-      at(start);
       let posts = 2;
       const entries = () =>
         Array.from(
@@ -801,27 +737,15 @@ describe("publisher policy at the actual request destination", () => {
         settleQuietMs: 50,
         settleTimeoutMs: 1_000,
       });
-      cleanups.push(() => web.close());
-      const app = await reader(web);
-      const config: WebFeedConfig = {
-        pageUrl: `${source.origin}/start`,
-        selectors: {
-          item: "main > article",
-          link: "a",
-          title: "a",
-          date: null,
-          author: null,
-          summary: null,
-          image: null,
-        },
-      };
+      afterTest(() => web.close());
+      const app = openPollingReader({ web });
+      const config = savedArticleConfig(`${source.origin}/start`);
       const initial = await web.extract(config);
       const feed = app.database.feeds.createWebFeed(1, {
         title: "News",
-        pageUrl: config.pageUrl,
         folderId: null,
         config,
-        parsed: initial.parsed,
+        ...initial,
       });
       expect(feed.totalCount).toBe(2);
       const limited = app.database.feeds.createFeed(1, {
@@ -850,8 +774,6 @@ describe("publisher policy at the actual request destination", () => {
   );
 
   it("checks redirected origins and keeps a different origin available", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     let limited = true;
     const destination = await publisher((_path, response) => {
       if (limited) response.writeHead(429, { "Retry-After": "28800" });
@@ -862,7 +784,7 @@ describe("publisher policy at the actual request destination", () => {
         response.writeHead(302, { Location: `${destination.origin}/feed.xml` });
       response.end(rss());
     });
-    const app = await reader();
+    const app = openPollingReader();
     const redirect = app.database.feeds.createFeed(1, { feedUrl: `${source.origin}/redirect` });
     const anotherRedirect = app.database.feeds.createFeed(1, {
       feedUrl: `${source.origin}/another`,
@@ -883,8 +805,6 @@ describe("publisher policy at the actual request destination", () => {
   });
 
   it("persists a retry deadline from the redirected feed", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     const origin = await publisher((path, response) => {
       response.writeHead(
         path === "/feed" ? 307 : 503,
@@ -892,7 +812,7 @@ describe("publisher policy at the actual request destination", () => {
       );
       response.end();
     });
-    const app = await reader();
+    const app = openPollingReader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed` });
     await app.check([feed.id]);
     expect(origin.requests).toEqual(["/feed", "/articles.xml"]);
@@ -905,8 +825,6 @@ describe("publisher policy at the actual request destination", () => {
   });
 
   it("skips cooled Nitter providers for other X feeds while trying available origins", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     let limited = true;
     const primary = await publisher((_path, response) => {
       response.writeHead(403).end();
@@ -918,8 +836,9 @@ describe("publisher policy at the actual request destination", () => {
     const available = await publisher((_path, response) =>
       response.end(rss().replace(/<item>[\s\S]*<\/item>/, "")),
     );
-    vi.stubEnv("NITTER_BASE_URLS", [primary.origin, fallback.origin, available.origin].join(","));
-    const app = await reader();
+    const app = openPollingReader({
+      origins: [primary.origin, fallback.origin, available.origin].join(","),
+    });
     const one = app.database.feeds.createFeed(1, { feedUrl: "https://x.com/first" });
     const two = app.database.feeds.createFeed(1, { feedUrl: "https://x.com/second" });
     await app.check([one.id, two.id]);
@@ -950,17 +869,15 @@ describe("publisher policy at the actual request destination", () => {
     `<skipHours>${Array.from({ length: 24 }, (_, hour) => `<hour>${hour}</hour>`).join("")}</skipHours>`,
     "<skipDays><day>Monday</day><day>Tuesday</day><day>Wednesday</day><day>Thursday</day><day>Friday</day><day>Saturday</day><day>Sunday</day></skipDays>",
   ])("does not poll a feed with no allowed UTC window", async (hints) => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    at(start);
     const origin = await publisher((_path, response) => response.end(rss(hints)));
-    const app = await reader();
+    const app = openPollingReader();
     const feed = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed.xml` });
     await app.check([feed.id]);
     at(start + 8 * 24 * 60 * minute);
     await app.restart();
     await app.check([feed.id]);
     expect(origin.requests).toHaveLength(1);
-    expect(app.database.feeds.getDueFeedIds()).toEqual([]);
+    expect(app.database.sources.getDueFeedIds()).toEqual([]);
   });
 });
 
@@ -972,7 +889,7 @@ describe("polling lifecycle", () => {
       arrived.resolve();
       void complete.promise.then(() => response.end(rss()));
     });
-    const app = await reader();
+    const app = openPollingReader();
     const first = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/first` });
     const queued = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/queued` });
     app.refresh.request([first.id, queued.id]);
@@ -987,8 +904,6 @@ describe("polling lifecycle", () => {
 });
 
 it("checks a redirect against a cooldown received during the initial request", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  at(start);
   const release = Promise.withResolvers<void>();
   const origin = await publisher((path, response) => {
     if (path === "/feed") {
@@ -997,20 +912,12 @@ it("checks a redirect against a cooldown received during the initial request", a
       response.writeHead(429, { "Retry-After": "28800" }).end();
     }
   });
-  const app = await reader();
-  const refresh = new FeedRefreshService(
-    app.database.feeds,
-    new DefaultFeedSourceLoader(
-      (task) => app.database.feeds.runOutbound(task),
-      2_000,
-      undefined,
-      fetch,
-    ),
-    2,
-  );
-  cleanups.push(() => refresh.stop());
+  const app = openPollingReader();
+  const refresh = new FeedRefreshService(app.database, localFeedClients(app.database.quotas), 2);
+  afterTest(() => refresh.stop());
   const redirected = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/feed` });
   const limited = app.database.feeds.createFeed(1, { feedUrl: `${origin.origin}/limited` });
+  const requestedAt = Date.now();
   refresh.request([redirected.id, limited.id]);
   await vi.waitFor(() =>
     expect(app.database.feeds.getFeed(1, limited.id)?.lastHttpStatus).toBe(429),
@@ -1019,6 +926,6 @@ it("checks a redirect against a cooldown received during the initial request", a
   await refresh.waitForIdle();
   expect(origin.requests).toEqual(["/feed", "/limited"]);
   const deadline = app.database.feeds.getFeed(1, limited.id)?.nextPollAt as string;
-  expect(Date.parse(deadline)).toBeGreaterThanOrEqual(start + 480 * minute);
+  expect(Date.parse(deadline)).toBeGreaterThanOrEqual(requestedAt + 480 * minute);
   expect(app.database.feeds.getFeed(1, redirected.id)?.nextPollAt).toBe(deadline);
 });

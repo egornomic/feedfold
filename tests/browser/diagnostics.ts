@@ -1,7 +1,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { chromium, type Page } from "playwright-core";
-import { beforeEach, expect } from "vitest";
+import { type Browser, type BrowserContextOptions, chromium, type Page } from "playwright-core";
+import { afterAll, beforeAll, beforeEach, type TestContext } from "vitest";
+import { afterTest, currentTest } from "../helpers/resources.js";
 
 type Capture = {
   errors: string[];
@@ -9,16 +10,29 @@ type Capture = {
   expected: string[];
   lastFrame?: Buffer;
 };
-let current: Capture | undefined;
+let browser: Browser;
+beforeAll(async () => {
+  browser = await chromium.launch({ headless: true });
+}, 30_000);
+afterAll(async () => browser?.close(), 30_000);
 
-export function expectPageErrors(...messages: string[]) {
-  if (!current) throw new Error("No active browser test.");
-  current.expected = messages;
+const captures = new WeakMap<TestContext, Capture>();
+
+function activeCapture() {
+  const test = currentTest();
+  const capture = test && captures.get(test);
+  if (!capture) throw new Error("Open a browser context inside a test");
+  return capture;
 }
 
-beforeEach(({ task, onTestFailed }) => {
+export function expectPageErrors(...messages: string[]) {
+  activeCapture().expected = messages;
+}
+
+beforeEach((context) => {
+  const { task, onTestFailed, expect } = context;
   const capture: Capture = { errors: [], uncaught: [], expected: [] };
-  current = capture;
+  captures.set(context, capture);
   onTestFailed(async () => {
     const directory = process.env.FEEDFOLD_TEST_ARTIFACTS ?? "test-results/browser";
     await mkdir(directory, { recursive: true });
@@ -46,14 +60,12 @@ beforeEach(({ task, onTestFailed }) => {
     console.error(`Browser diagnostics saved at ${diagnostics}`);
   });
   return () => {
-    current = undefined;
+    captures.delete(context);
     expect(capture.uncaught, "Uncaught browser errors").toEqual(capture.expected);
   };
 });
 
-function capturePage(page: Page) {
-  const capture = current;
-  if (!capture) return;
+function capturePage(page: Page, capture: Capture) {
   page.on("pageerror", (error) => capture.uncaught.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") capture.errors.push(message.text());
@@ -73,22 +85,23 @@ function capturePage(page: Page) {
     });
 }
 
-export async function launchBrowser() {
-  const browser = await chromium.launch({ headless: true });
-  browser.on("context", (context) => {
-    context.on("page", capturePage);
-    // Browser layout errors reach window without a JavaScript exception.
-    void context.exposeBinding("reportWindowError", (_, message: string) => {
-      current?.uncaught.push(message);
-    });
-    void context.addInitScript(() => {
-      window.addEventListener("error", (event) => {
-        if (!event.error && event.message) {
-          const report = Reflect.get(window, "reportWindowError");
-          void report(event.message);
-        }
-      });
+// Chromium is shared. Cookies, pages and error reports belong to one test.
+export async function openBrowserContext(options: BrowserContextOptions) {
+  const owner = activeCapture();
+  const context = await browser.newContext(options);
+  afterTest(() => context.close());
+  context.on("page", (page) => capturePage(page, owner));
+  // Browser layout errors reach window without a JavaScript exception.
+  await context.exposeBinding("reportWindowError", (_, message: string) => {
+    owner.uncaught.push(message);
+  });
+  await context.addInitScript(() => {
+    window.addEventListener("error", (event) => {
+      if (!event.error && event.message) {
+        const report = Reflect.get(window, "reportWindowError");
+        void report(event.message);
+      }
     });
   });
-  return browser;
+  return context;
 }

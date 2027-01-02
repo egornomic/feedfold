@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type ApiRuntime, createApiClient } from "../../src/client/api/api-client.js";
-import { createBrowserRequest } from "../../src/client/api/browser-api.js";
+import type { createApiClient } from "../../src/client/api/api-client.js";
+import { createDemoClient } from "../../src/demo/client.js";
 import { createDemoData } from "../../src/demo/fixtures.js";
 import { DemoStore } from "../../src/demo/store.js";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import type { ArticleQuery, RuleCondition } from "../../src/shared/types.js";
+import type { ArticleQuery } from "../../src/shared/api/inputs.js";
+import type { RuleCondition } from "../../src/shared/rules.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { webReader } from "../helpers/reader-api.js";
+import { createTestAuth } from "../helpers/session.js";
 
 describe.each(["demo", "server"] as const)("%s reader business rules", (mode) => {
   let api: ReturnType<typeof createApiClient>;
@@ -51,13 +53,12 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
       isSaved: false,
       publishedAt: `2026-10-14T0${index}:00:00Z`,
     }));
-    let request: ApiRuntime["request"];
     if (mode === "demo") {
       const store = new DemoStore(undefined, data);
-      request = async (operation, payload) => store.invoke(operation, payload);
+      api = createDemoClient(store, "reader.opml");
     } else {
       const database = new AppDatabase(":memory:");
-      const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+      const auth = createTestAuth(database, { maxAccounts: 100 });
       const session = await auth.register("reader-rules", "reader-password");
       if (!session) throw new Error("Account was not created");
       const server = await createTestApp(database, auth);
@@ -80,7 +81,7 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
           feedUrl: feed.feedUrl,
           folderId: folderIds.get(feed.folderId ?? 0) ?? null,
         });
-        completeFeedRefresh(database.feeds, created.id, {
+        completeFeedRefresh(database, created.id, {
           httpStatus: 200,
           etag: null,
           parsed: {
@@ -101,23 +102,8 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
           },
         });
       }
-      request = createBrowserRequest(async <T>(path: string, init?: RequestInit): Promise<T> => {
-        const response = await fetch(`${origin}${path}`, {
-          ...init,
-          headers: {
-            ...(init?.body ? { "content-type": "application/json" } : {}),
-            cookie: `feedfold_session=${session.token}`,
-          },
-        });
-        if (!response.ok) throw new Error((await response.json()).error);
-        return response.status === 204 ? (undefined as T) : response.json();
-      });
+      api = webReader(origin, `feedfold_session=${session.token}`);
     }
-    api = createApiClient({
-      request,
-      subscribeReaderDataInvalidations: () => () => {},
-      exportOpml: async () => {},
-    });
     const bootstrap = await api.bootstrap();
     parentId = bootstrap.folders.find((folder) => folder.name === "Parent")?.id ?? 0;
     childId = bootstrap.folders.find((folder) => folder.name === "Child")?.id ?? 0;

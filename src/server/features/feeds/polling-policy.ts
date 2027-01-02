@@ -1,5 +1,7 @@
 import type Sqlite from "better-sqlite3";
-import type { PublisherHints } from "../shared.js";
+import { tryWrite, writeBeforeRequest } from "../../background/writes.js";
+import type { PublisherPolicy } from "../../network/publisher.js";
+import type { PublisherHints } from "./publication.js";
 
 const HOUR_MS = 3_600_000;
 const DAYS = [
@@ -22,12 +24,7 @@ export class FeedRequestDeferred extends Error {
     }
 }
 
-export interface FeedRequestPolicy {
-    beforeRequest(url: string): void;
-    afterResponse(url: string, status: number, retryAfter: string | null): void;
-}
-
-export function retryAfterDeadline(
+function retryAfterDeadline(
     value: string | null,
     receivedAt: number,
 ): number | null {
@@ -64,10 +61,7 @@ export function retryAfterDeadline(
         : null;
 }
 
-export function allowedPollingTime(
-    earliest: number,
-    hints: PublisherHints,
-): number {
+function allowedPollingTime(earliest: number, hints: PublisherHints): number {
     let candidate = earliest;
     // RSS has a weekly repeating schedule. No allowed hour in a week means no polling window.
     for (let hour = 0; hour <= 7 * 24; hour += 1) {
@@ -84,6 +78,8 @@ export function allowedPollingTime(
 }
 
 export class FeedPollingPolicy {
+    private readonly pendingCooldowns = new Set<() => void>();
+
     constructor(private readonly sqlite: Sqlite.Database) {}
 
     nextPollAt(
@@ -135,21 +131,31 @@ export class FeedPollingPolicy {
         }
     }
 
-    forSource(sourceId: number): FeedRequestPolicy {
+    // A publisher may ask us to pause while another process owns the writer.
+    // Record the original deadline before the next request or refresh result.
+    saveCooldowns() {
+        for (const save of this.pendingCooldowns) {
+            save();
+            this.pendingCooldowns.delete(save);
+        }
+    }
+
+    startAttempt(sourceId: number, url: string) {
+        this.saveCooldowns();
+        this.assertAllowed(sourceId, url);
+        this.sqlite
+            .prepare(
+                "UPDATE feed_sources SET request_origin = ?, last_attempt_at = ? WHERE id = ?",
+            )
+            .run(new URL(url).origin, new Date().toISOString(), sourceId);
+    }
+
+    forSource(sourceId: number): PublisherPolicy {
         return {
-            beforeRequest: (url) => {
-                this.assertAllowed(sourceId, url);
-                this.sqlite
-                    .prepare(
-                        "UPDATE feed_sources SET request_origin = ?, " +
-                            "last_attempt_at = ? WHERE id = ?",
-                    )
-                    .run(
-                        new URL(url).origin,
-                        new Date().toISOString(),
-                        sourceId,
-                    );
-            },
+            beforeRequest: (url, signal) =>
+                writeBeforeRequest(this.sqlite, signal, () =>
+                    this.startAttempt(sourceId, url),
+                ),
             afterResponse: (url, status, retryAfter) => {
                 if (status !== 429 && status !== 503) {
                     return;
@@ -159,24 +165,28 @@ export class FeedPollingPolicy {
                     return;
                 }
                 const until = new Date(deadline).toISOString();
-                if (status === 429) {
-                    // Conservative Feedfold policy: 429 pauses the actual
-                    // origin across all accounts.
-                    this.sqlite
-                        .prepare(`INSERT INTO feed_origin_cooldowns (origin, retry_after_at)
+                const origin = new URL(url).origin;
+                this.pendingCooldowns.add(() => {
+                    if (status === 429) {
+                        // Conservative Feedfold policy: 429 pauses the actual
+                        // origin across all accounts.
+                        this.sqlite
+                            .prepare(`INSERT INTO feed_origin_cooldowns (origin, retry_after_at)
             VALUES (?, ?)
             ON CONFLICT(origin) DO UPDATE
             SET retry_after_at = MAX(retry_after_at, excluded.retry_after_at)`)
-                        .run(new URL(url).origin, until);
-                } else {
-                    this.sqlite
-                        .prepare(`INSERT INTO feed_source_cooldowns
+                            .run(origin, until);
+                    } else {
+                        this.sqlite
+                            .prepare(`INSERT INTO feed_source_cooldowns
                 (source_id, origin, retry_after_at)
             SELECT id, ?, ? FROM feed_sources WHERE id = ?
             ON CONFLICT(source_id, origin) DO UPDATE
             SET retry_after_at = MAX(retry_after_at, excluded.retry_after_at)`)
-                        .run(new URL(url).origin, until, sourceId);
-                }
+                            .run(origin, until, sourceId);
+                    }
+                });
+                tryWrite(this.sqlite, () => this.saveCooldowns());
             },
         };
     }

@@ -1,0 +1,114 @@
+.reading-workspace > .inline-state {
+    grid-column: 1 / -1;
+    overflow: auto;
+}
+
+.inline-state > svg {
+    display: inline-flex;
+    width: 40px;
+    height: 40px;
+    margin-bottom: var(--space-16);
+    color: var(--accent);
+}
+
+.inline-state.empty-state {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition:
+        opacity var(--duration-surface) var(--ease-out),
+        transform var(--duration-surface) var(--ease-out);
+}
+
+.empty-state h2 {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+}
+
+.empty-state-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-8);
+}
+
+.empty-state-actions > button {
+    min-height: 2.75rem;
+}
+
+@media (width <= 620px) {
+    .empty-state-actions {
+        width: 100%;
+        max-width: 20rem;
+        flex-direction: column;
+    }
+}
+
+/* The page transition already carries the empty reader. */
+:root:is(:active-view-transition, [data-input-modality="keyboard"])
+    .inline-state.empty-state {
+    transition: none;
+}
+
+@starting-style {
+    .inline-state.empty-state {
+        opacity: 0;
+        transform: translateY(4px) scale(0.97);
+    }
+}
+
+.error-state > svg {
+    width: 48px;
+    height: 48px;
+    border: var(--rule);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+}
+
+.skeleton-list .article-card-content {
+    filter: blur(3px);
+}
+
+.skeleton-list .skeleton-line.wide {
+    width: 82%;
+}
+
+.skeleton-list li:nth-child(3n + 2) .skeleton-line.wide {
+    width: 64%;
+}
+
+.skeleton-list li:nth-child(3n) .skeleton-line.wide {
+    width: 74%;
+}
+
+.skeleton-list .article-list-summary-text {
+    height: 2lh;
+    width: 96%;
+}
+
+.article-source-row.skeleton-line {
+    height: var(--control-size-compact);
+}
+
+@media (max-width: 620px) {
+    .skeleton-list li:nth-child(even) .article-list-title {
+        height: 2lh;
+    }
+
+    .article-source-row.skeleton-line {
+        height: var(--control-size-touch);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .inline-state.empty-state {
+        transition: opacity var(--duration-reduced) ease;
+        transform: none;
+    }
+
+    @starting-style {
+        .inline-state.empty-state {
+            transform: none;
+        }
+    }
+}

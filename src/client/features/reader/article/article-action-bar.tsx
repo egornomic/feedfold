@@ -10,6 +10,7 @@ import {
     FileText,
     Languages,
     LoaderCircle,
+    type LucideIcon,
     Mail,
     MailOpen,
     MessageSquareText,
@@ -18,99 +19,159 @@ import {
     Sparkles,
     Star,
 } from "lucide-react";
-import type { AiCustomPrompt, Article } from "../../../../shared/types";
+import type { AppSettings } from "../../../../shared/types";
 import { Menu, MenuItem, MenuPopup } from "../../../ui/menu";
-import type {
-    ArticleSummaryViewState,
-    ArticleTranslationViewState,
-} from "./article-ai-state";
+import { readerShortcuts, shortcutLabel } from "../../navigation/shortcuts";
+import type { ArticleActions } from "../article-actions";
+import type { ArticleEnrichmentController } from "../article-enrichment";
+import type { ArticleView } from "../interaction/article-transition";
 
-interface ArticleActionsProps {
-    article: Article;
-    fullContentVisible: boolean;
-    summaryState: ArticleSummaryViewState;
-    translationState: ArticleTranslationViewState;
-    translationLanguage: string;
-    customPrompts: AiCustomPrompt[];
-    onPrevious: () => void;
-    onNext: () => void;
-    canPrevious: boolean;
-    canNext: boolean;
-    navigationPending: boolean;
-    onToggleRead: (article: Article) => void;
-    onToggleSave: (article: Article) => void;
-    onCopy: (article: Article) => void;
-    onOpenSource: (article: Article) => void;
-    onToggleFullContent: (article: Article) => void;
-    onRunSummaryPrompt: (article: Article, promptId: string | null) => void;
-    onToggleTranslation: (article: Article) => void;
+const fullTextButtons = {
+    loading: { label: "Loading the full article", Icon: LoaderCircle },
+    visible: { label: "Show feed text", Icon: Rss },
+    failed: { label: "Retry full article", Icon: RefreshCw },
+    cached: { label: "Show full article", Icon: FileText },
+    available: { label: "Load full article", Icon: Download },
+};
+
+interface ArticleCommand {
+    label: string;
+    shortcut: string;
+    Icon: LucideIcon;
+    busy?: boolean;
+    onClick: () => void;
 }
 
-export function ArticleActions({
-    article,
-    fullContentVisible,
-    summaryState,
-    translationState,
-    translationLanguage,
-    customPrompts,
-    onPrevious,
-    onNext,
+function translationButton(
+    state: ArticleView["translationState"]["kind"],
+    language: string,
+) {
+    switch (state) {
+        case "translating":
+            return {
+                label: `Translating to ${language}`,
+                Icon: LoaderCircle,
+                busy: true,
+            };
+        case "translated":
+            return { label: "Show original article", Icon: BookOpenText };
+        case "failed":
+            return { label: `Retry ${language} translation`, Icon: Languages };
+        default:
+            return { label: `Translate to ${language}`, Icon: Languages };
+    }
+}
+
+export function ArticleActionBar({
+    view: {
+        article,
+        text: { fullContent },
+        summaryState,
+        translationState,
+    },
+    settings: { translationLanguage, customPrompts, singleKeyShortcuts },
+    actions,
+    enrichment,
     canPrevious,
     canNext,
-    navigationPending,
-    onToggleRead,
-    onToggleSave,
-    onCopy,
-    onOpenSource,
-    onToggleFullContent,
-    onRunSummaryPrompt,
-    onToggleTranslation,
-}: ArticleActionsProps) {
+}: {
+    view: ArticleView;
+    settings: AppSettings;
+    actions: ArticleActions;
+    enrichment: Pick<
+        ArticleEnrichmentController,
+        | "toggleFullContent"
+        | "runArticleSummaryPrompt"
+        | "toggleArticleTranslation"
+    >;
+    canPrevious: boolean;
+    canNext: boolean;
+}) {
     const summaryMenuId = `article-${article.id}-summary-menu`;
     const moreMenuId = `article-${article.id}-more-menu`;
-    const fullContentAvailable = Boolean(article.url) && !article.media;
-    const cachedFullContent =
-        article.extractionStatus === "complete" && Boolean(article.contentHtml);
-    const fullContentLoading =
-        fullContentVisible &&
-        (article.extractionStatus === "pending" ||
-            article.extractionStatus === "processing");
-    const fullContentLoaded = fullContentVisible && cachedFullContent;
-    const fullContentFailed =
-        fullContentVisible && article.extractionStatus === "failed";
-    const fullContentLabel = fullContentLoading
-        ? "Loading the full article"
-        : fullContentLoaded
-          ? "Show feed text"
-          : fullContentFailed
-            ? "Retry full article"
-            : cachedFullContent
-              ? "Show full article"
-              : "Load full article";
-    const FullContentIcon = fullContentLoading
-        ? LoaderCircle
-        : fullContentLoaded
-          ? Rss
-          : fullContentFailed
-            ? RefreshCw
-            : cachedFullContent
-              ? FileText
-              : Download;
     const summaryOpen = summaryState.kind !== "closed";
-    const translationLabel =
-        translationState.kind === "translating"
-            ? `Translating to ${translationLanguage}`
-            : translationState.kind === "translated"
-              ? "Show original article"
-              : translationState.kind === "failed"
-                ? `Retry ${translationLanguage} translation`
-                : `Translate to ${translationLanguage}`;
-    const readTooltip = article.isRead
-        ? "Mark as unread (U)"
-        : "Mark as read (U)";
-    const savedTooltip = article.isSaved
-        ? "Remove from Saved (S)"
-        : "Save article (S)";
+    // The toolbar and the phone menu offer the same actions.
+    const fullText =
+        fullContent === "unavailable"
+            ? null
+            : {
+                  ...fullTextButtons[fullContent],
+                  shortcut: readerShortcuts.fullText,
+                  busy: fullContent === "loading",
+                  onClick: () => void enrichment.toggleFullContent(article),
+              };
+    const translation = {
+        ...translationButton(translationState.kind, translationLanguage),
+        shortcut: readerShortcuts.translate,
+        onClick: () => enrichment.toggleArticleTranslation(article),
+    };
+    const read = {
+        label: article.isRead ? "Mark as unread" : "Mark as read",
+        Icon: article.isRead ? MailOpen : Mail,
+        shortcut: readerShortcuts.read,
+        onClick: () => actions.toggleRead(article),
+    };
+    const copy = {
+        label: "Copy article link",
+        Icon: Copy,
+        shortcut: readerShortcuts.copy,
+        onClick: () => void actions.copyArticleUrl(article),
+    };
+    const source = {
+        label: "Open article source",
+        Icon: ExternalLink,
+        shortcut: readerShortcuts.source,
+        onClick: () => actions.openArticleSource(article),
+    };
+    const savedLabel = article.isSaved ? "Remove from Saved" : "Save article";
+    function buttonLabel(label: string, key: string) {
+        const text = shortcutLabel(label, key, singleKeyShortcuts);
+        return { "aria-label": text, "data-tooltip": text };
+    }
+
+    function toolbarButton(
+        { label, shortcut, Icon, busy, onClick }: ArticleCommand,
+        className: string,
+        pressed?: boolean,
+    ) {
+        return (
+            <button
+                type="button"
+                className={className}
+                disabled={busy}
+                aria-pressed={pressed}
+                onClick={onClick}
+                {...buttonLabel(label, shortcut)}
+            >
+                <Icon
+                    className={busy ? "spin" : undefined}
+                    aria-hidden="true"
+                    size={16}
+                />
+            </button>
+        );
+    }
+
+    function menuItem({
+        label,
+        shortcut,
+        Icon,
+        busy,
+        onClick,
+    }: ArticleCommand) {
+        return (
+            <MenuItem disabled={busy} onClick={onClick}>
+                <Icon
+                    className={busy ? "spin" : undefined}
+                    aria-hidden="true"
+                    size={15}
+                />
+                <span>{label}</span>
+                {singleKeyShortcuts && <kbd>{shortcut}</kbd>}
+            </MenuItem>
+        );
+    }
+
     return (
         <div
             className="article-actions"
@@ -120,41 +181,28 @@ export function ArticleActions({
             <button
                 className="article-navigation-action"
                 type="button"
-                disabled={!canPrevious || navigationPending}
-                onClick={onPrevious}
-                aria-label="Previous article (K)"
-                data-tooltip="Previous article (K)"
+                disabled={!canPrevious}
+                onClick={() => void actions.moveArticle(-1)}
+                {...buttonLabel("Previous article", readerShortcuts.previous)}
             >
                 <ArrowLeft aria-hidden="true" size={16} />
             </button>
             <button
                 className="article-navigation-action"
                 type="button"
-                disabled={!canNext || navigationPending}
-                onClick={onNext}
-                aria-label="Next article (J)"
-                data-tooltip="Next article (J)"
+                disabled={!canNext}
+                onClick={() => void actions.moveArticle(1)}
+                {...buttonLabel("Next article", readerShortcuts.next)}
             >
                 <ArrowRight aria-hidden="true" size={16} />
             </button>
             <span className="action-divider" aria-hidden="true" />
-            {fullContentAvailable ? (
-                <button
-                    className="full-content-action"
-                    type="button"
-                    disabled={fullContentLoading}
-                    aria-pressed={fullContentLoaded}
-                    onClick={() => onToggleFullContent(article)}
-                    aria-label={`${fullContentLabel} (W)`}
-                    data-tooltip={`${fullContentLabel} (W)`}
-                >
-                    <FullContentIcon
-                        className={fullContentLoading ? "spin" : undefined}
-                        aria-hidden="true"
-                        size={16}
-                    />
-                </button>
-            ) : null}
+            {fullText &&
+                toolbarButton(
+                    fullText,
+                    "full-content-action",
+                    fullContent === "visible",
+                )}
             <Menu.Root modal={false}>
                 <Menu.Trigger
                     className="summary-action"
@@ -192,12 +240,14 @@ export function ArticleActions({
                 >
                     <MenuItem
                         onClick={() => {
-                            onRunSummaryPrompt(article, null);
+                            enrichment.runArticleSummaryPrompt(article, null);
                         }}
                     >
                         <Sparkles aria-hidden="true" size={15} />
                         <span>Summarize</span>
-                        <kbd>M</kbd>
+                        {singleKeyShortcuts && (
+                            <kbd>{readerShortcuts.summary}</kbd>
+                        )}
                     </MenuItem>
                     {customPrompts.length > 0 ? (
                         <hr className="context-menu-separator" />
@@ -206,7 +256,10 @@ export function ArticleActions({
                         <MenuItem
                             key={prompt.id}
                             onClick={() => {
-                                onRunSummaryPrompt(article, prompt.id);
+                                enrichment.runArticleSummaryPrompt(
+                                    article,
+                                    prompt.id,
+                                );
                             }}
                         >
                             <MessageSquareText aria-hidden="true" size={15} />
@@ -215,49 +268,19 @@ export function ArticleActions({
                     ))}
                 </MenuPopup>
             </Menu.Root>
-            <button
-                className="translation-action"
-                type="button"
-                disabled={translationState.kind === "translating"}
-                aria-pressed={translationState.kind === "translated"}
-                onClick={() => onToggleTranslation(article)}
-                aria-label={`${translationLabel} (T)`}
-                data-tooltip={`${translationLabel} (T)`}
-            >
-                {translationState.kind === "translating" ? (
-                    <LoaderCircle
-                        className="spin"
-                        aria-hidden="true"
-                        size={16}
-                    />
-                ) : translationState.kind === "translated" ? (
-                    <BookOpenText aria-hidden="true" size={16} />
-                ) : (
-                    <Languages aria-hidden="true" size={16} />
-                )}
-            </button>
+            {toolbarButton(
+                translation,
+                "translation-action",
+                translationState.kind === "translated",
+            )}
             <span className="action-divider" aria-hidden="true" />
-            <button
-                className="read-state-action"
-                type="button"
-                aria-label={readTooltip}
-                aria-pressed={article.isRead}
-                onClick={() => onToggleRead(article)}
-                data-tooltip={readTooltip}
-            >
-                {article.isRead ? (
-                    <MailOpen aria-hidden="true" size={16} />
-                ) : (
-                    <Mail aria-hidden="true" size={16} />
-                )}
-            </button>
+            {toolbarButton(read, "read-state-action", article.isRead)}
             <button
                 className={`save-state-action${article.isSaved ? " is-saved" : ""}`}
                 type="button"
                 aria-pressed={article.isSaved}
-                onClick={() => onToggleSave(article)}
-                aria-label={savedTooltip}
-                data-tooltip={savedTooltip}
+                onClick={() => actions.toggleSave(article)}
+                {...buttonLabel(savedLabel, readerShortcuts.save)}
             >
                 <Star
                     aria-hidden="true"
@@ -265,24 +288,12 @@ export function ArticleActions({
                     fill={article.isSaved ? "currentColor" : "none"}
                 />
             </button>
-            <button
-                className="copy-action"
-                type="button"
-                onClick={() => onCopy(article)}
-                aria-label="Copy article link (C)"
-                data-tooltip="Copy article link (C)"
-            >
-                <Copy aria-hidden="true" size={16} />
-            </button>
-            <button
-                className="open-source-action"
-                type="button"
-                onClick={() => onOpenSource(article)}
-                aria-label="Open article source (O)"
-                data-tooltip="Open article source (O)"
-            >
-                <ExternalLink aria-hidden="true" size={16} />
-            </button>
+            {article.url && (
+                <>
+                    {toolbarButton(copy, "copy-action")}
+                    {toolbarButton(source, "open-source-action")}
+                </>
+            )}
             <Menu.Root modal={false}>
                 <Menu.Trigger
                     className="article-more-action"
@@ -297,82 +308,26 @@ export function ArticleActions({
                     className="article-more-menu context-action-menu"
                     aria-label="More article actions"
                 >
-                    {fullContentAvailable ? (
+                    {fullText && (
                         <>
-                            <MenuItem
-                                disabled={fullContentLoading}
-                                onClick={() => {
-                                    onToggleFullContent(article);
-                                }}
-                            >
-                                <FullContentIcon
-                                    className={
-                                        fullContentLoading ? "spin" : undefined
-                                    }
-                                    aria-hidden="true"
-                                    size={15}
-                                />
-                                <span>{fullContentLabel}</span>
-                                <kbd>W</kbd>
-                            </MenuItem>
+                            {menuItem(fullText)}
                             <hr className="context-menu-separator" />
                         </>
-                    ) : null}
-                    <MenuItem
-                        disabled={translationState.kind === "translating"}
-                        onClick={() => {
-                            onToggleTranslation(article);
-                        }}
-                    >
-                        {translationState.kind === "translating" ? (
-                            <LoaderCircle
-                                className="spin"
-                                aria-hidden="true"
-                                size={15}
-                            />
-                        ) : translationState.kind === "translated" ? (
-                            <BookOpenText aria-hidden="true" size={15} />
-                        ) : (
-                            <Languages aria-hidden="true" size={15} />
-                        )}
-                        <span>{translationLabel}</span>
-                        <kbd>T</kbd>
-                    </MenuItem>
+                    )}
+                    {menuItem(translation)}
                     <hr className="context-menu-separator" />
-                    <MenuItem
-                        onClick={() => {
-                            onToggleRead(article);
-                        }}
-                    >
-                        {article.isRead ? (
-                            <Mail aria-hidden="true" size={15} />
-                        ) : (
-                            <MailOpen aria-hidden="true" size={15} />
-                        )}
-                        <span>
-                            {article.isRead ? "Mark as unread" : "Mark as read"}
-                        </span>
-                        <kbd>U</kbd>
-                    </MenuItem>
-                    <hr className="context-menu-separator" />
-                    <MenuItem
-                        onClick={() => {
-                            onCopy(article);
-                        }}
-                    >
-                        <Copy aria-hidden="true" size={15} />
-                        <span>Copy article link</span>
-                        <kbd>C</kbd>
-                    </MenuItem>
-                    <MenuItem
-                        onClick={() => {
-                            onOpenSource(article);
-                        }}
-                    >
-                        <ExternalLink aria-hidden="true" size={15} />
-                        <span>Open article source</span>
-                        <kbd>O</kbd>
-                    </MenuItem>
+                    {/* The menu shows the target state. The toolbar shows the current state. */}
+                    {menuItem({
+                        ...read,
+                        Icon: article.isRead ? Mail : MailOpen,
+                    })}
+                    {article.url && (
+                        <>
+                            <hr className="context-menu-separator" />
+                            {menuItem(copy)}
+                            {menuItem(source)}
+                        </>
+                    )}
                 </MenuPopup>
             </Menu.Root>
         </div>

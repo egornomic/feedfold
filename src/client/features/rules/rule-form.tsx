@@ -1,103 +1,65 @@
-import { Check, ListFilter, LoaderCircle, Plus, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ruleDefinitionChanged } from "../../../shared/article-rules";
+import { useMutation } from "@tanstack/react-query";
+import { Check, ListFilter, LoaderCircle, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { contentMatcher, matchContent } from "../../../shared/content-filter";
 import { ruleScope } from "../../../shared/folder-tree";
-import type {
-    ArticleCondition,
-    BootstrapData,
-    ParagraphCondition,
-    Rule,
-    RuleAction,
-    RuleConditionOperator,
-    RuleField,
-} from "../../../shared/types";
-import { errorMessage, type RuleInput } from "../../api/api";
-import { DropdownSelect } from "../../ui/dropdown";
-import { collapseWhileExiting, motionExitDuration } from "../../ui/motion";
-import { PassageFold } from "../../ui/passage-fold";
-import type { ReaderDataMutations } from "../reader/reader-data";
-import { filterRuleName } from "../reader/reader-state";
-import { ContentRuleFields } from "./content-rule-fields";
-import type { RuleFormPreset } from "./rule-form-types";
 import {
-    RULE_ACTION_COPY,
-    RULE_FIELD_LABELS,
-    RuleActionIcon,
-} from "./rule-presentation";
+    type ParagraphCondition,
+    RULE_NAME_MAX_LENGTH,
+    RULE_PATTERN_MAX_LENGTH,
+    type Rule,
+    type RuleScope,
+    ruleDefinitionChanges,
+} from "../../../shared/rules";
+import type { BootstrapData } from "../../../shared/types";
+import { errorMessage } from "../../api/api-contract";
+import { useLibraryEdits } from "../../library/edits";
+import { DialogError } from "../../ui/dialog";
+import { PassageFold } from "../../ui/passage-fold";
+import { ArticleRuleFields } from "./article-rule-fields";
+import { ContentRuleFields } from "./content-rule-fields";
+import {
+    articleRuleDraft,
+    filterRuleName,
+    type RuleFormPreset,
+} from "./rule-draft";
 import { RulePreview } from "./rule-preview";
-import { RuleScopeSelect } from "./rule-scope-select";
+import { RuleScopeSelect, useRuleScopes } from "./rule-scope-select";
 import { RuleSwitch } from "./rule-switch";
 import "./rule-form.css";
-
-interface EditableRuleCondition extends ArticleCondition {
-    id: number;
-    motion?: "open" | "closed";
-}
-
-const fieldOptions = Object.entries(RULE_FIELD_LABELS).map(
-    ([value, label]) => ({ value, label }),
-);
 
 export function RuleForm({
     bootstrap,
     initial,
     preset,
-    mutations,
-    onCancel,
-    onSaved,
-    showToast,
+    onClose,
 }: {
     bootstrap: BootstrapData;
     initial?: Rule | undefined;
     preset?: RuleFormPreset | undefined;
-    mutations: ReaderDataMutations;
-    onCancel: () => void;
-    onSaved: (rule: Rule) => Promise<void> | void;
-    showToast: (message: string) => void;
+    onClose: () => void;
 }) {
+    const edits = useLibraryEdits();
     const source = initial ?? preset;
     const [name, setName] = useState(() => {
-        const savedName = source?.name;
+        const savedName = initial?.name;
         const phrase = initial?.conditions[0]?.pattern ?? preset?.pattern;
         return savedName && (!phrase || filterRuleName(phrase) !== savedName)
             ? savedName
             : "";
     });
-    const [scope, setScope] = useState(
-        source?.feedId
-            ? `feed:${source.feedId}`
-            : source?.folderId
-              ? `folder:${source.folderId}`
-              : "all",
-    );
-    const nextConditionId = useRef(initial?.conditions.length ?? 1);
-    const conditionList = useRef<HTMLOListElement>(null);
-    const conditionRemovalTimers = useRef(new Map<number, number>());
-
-    const [conditions, setConditions] = useState<EditableRuleCondition[]>(
-        () => {
-            const values = initial?.conditions.filter(
-                (c) => c.field !== "paragraph",
-            ) ?? [
-                {
-                    field: preset?.field ?? "title",
-                    pattern: preset?.pattern ?? "",
-                },
-            ];
-            return values.map((condition, id) => ({ ...condition, id }));
-        },
-    );
-    const [conditionOperator, setConditionOperator] =
-        useState<RuleConditionOperator>(initial?.conditionOperator ?? "or");
-    const active = conditions.filter((item) => item.motion !== "closed");
-    const [articleAction, setArticleAction] = useState<RuleAction>(
-        initial?.action ?? "hide",
+    const [scope, setScope] = useState<RuleScope>({
+        feedId: source?.feedId ?? null,
+        folderId: source?.folderId ?? null,
+    });
+    const [article, setArticle] = useState(() =>
+        articleRuleDraft(initial, preset),
     );
     const [contentMode, setContentMode] = useState(
         Boolean(preset?.content) || initial?.action === "hide_content",
     );
-    const action = contentMode ? "hide_content" : articleAction;
+    const action = contentMode ? "hide_content" : article.action;
     const [paragraph, setParagraph] = useState<ParagraphCondition>(() => {
         const first = initial?.conditions[0];
         return first?.field === "paragraph"
@@ -110,38 +72,36 @@ export function RuleForm({
               };
     });
     const [enabled, setEnabled] = useState(initial?.enabled ?? true);
-    const [saving, setSaving] = useState(false);
-
-    useEffect(
-        () => () => {
-            for (const timer of conditionRemovalTimers.current.values()) {
-                window.clearTimeout(timer);
-            }
-        },
-        [],
-    );
-
-    const [scopeType, rawId] = scope.split(":");
-    const feedId = scopeType === "feed" ? Number(rawId) : null;
-    const folderId = scopeType === "folder" ? Number(rawId) : null;
+    const scopes = useRuleScopes(bootstrap, scope);
+    const { feedId, folderId } = scope;
     const criteria = {
         feedId,
         folderId,
         conditions: contentMode
             ? [{ ...paragraph, pattern: paragraph.pattern.trim() }]
-            : active.map(({ field, pattern }) => ({
+            : article.conditions.map(({ field, pattern }) => ({
                   field,
                   pattern: pattern.trim(),
               })),
-        conditionOperator,
+        conditionOperator: article.conditionOperator,
     };
+    const changes =
+        initial && ruleDefinitionChanges(initial, { ...criteria, action });
     const previewCriteria =
-        initial && !ruleDefinitionChanged(initial, { ...criteria, action })
-            ? { ...criteria, ruleId: initial.id }
-            : criteria;
-    const complete = criteria.conditions.every(
-        ({ pattern }) => pattern.length > 0 && pattern.length <= 500,
+        initial && !changes ? { ...criteria, ruleId: initial.id } : criteria;
+    const validPatterns = criteria.conditions.every(
+        ({ pattern }) =>
+            pattern.length > 0 && pattern.length <= RULE_PATTERN_MAX_LENGTH,
     );
+    let instruction: string | null = null;
+    if (!scopes.selected) {
+        instruction = "Choose a new feed or folder under “Apply to”.";
+    } else if (!validPatterns) {
+        instruction = contentMode
+            ? "Enter a word or phrase to see the passages it would hide."
+            : "Enter text for each condition to see matching articles.";
+    }
+    const complete = instruction === null;
     const filter = useMemo(
         () => (contentMode ? contentMatcher(paragraph) : null),
         [contentMode, paragraph],
@@ -165,143 +125,49 @@ export function RuleForm({
             : null;
     }, [selection, complete, feedId, folderId, bootstrap.folders, filter]);
     const firstPattern = criteria.conditions[0]?.pattern;
-    const canSave = complete && !saving;
+    const defaultName = firstPattern ? filterRuleName(firstPattern) : "";
+    const save = useMutation({
+        mutationFn: () => {
+            const ruleName = name.trim() || defaultName;
+            if (!initial) {
+                return edits.createRule({
+                    ...criteria,
+                    name: ruleName,
+                    action,
+                    enabled,
+                });
+            }
+            return edits.updateRule(initial.id, {
+                ...changes,
+                ...(ruleName !== initial.name && { name: ruleName }),
+                ...(enabled !== initial.enabled && { enabled }),
+            });
+        },
+        onSuccess: (rule) => {
+            toast(initial ? `Saved ${rule.name}` : `Added ${rule.name}`);
+        },
+    });
+
+    const canSave = complete && !save.isPending;
     const saveLabel = preset?.pattern ? "Save and return" : "Save rule";
     function changeMode(content: boolean) {
         if (content === contentMode) {
             return;
         }
-        const first = active[0];
+        const first = article.conditions[0];
         if (content && !paragraph.pattern && firstPattern) {
             setParagraph({ ...paragraph, pattern: firstPattern });
         } else if (!content && first && !first.pattern && firstPattern) {
-            updateCondition(first.id, { pattern: firstPattern });
+            setArticle({
+                ...article,
+                conditions: article.conditions.with(0, {
+                    ...first,
+                    pattern: firstPattern,
+                }),
+            });
         }
         setContentMode(content);
     }
-
-    function updateCondition(
-        id: number,
-        patch: Partial<EditableRuleCondition>,
-    ) {
-        setConditions((items) =>
-            items.map((item) =>
-                item.id === id ? { ...item, ...patch } : item,
-            ),
-        );
-    }
-
-    function focusCondition(id: number) {
-        window.requestAnimationFrame(() =>
-            conditionList.current
-                ?.querySelector<HTMLInputElement>(`#rule-condition-value-${id}`)
-                ?.focus(),
-        );
-    }
-
-    function addCondition() {
-        const id = nextConditionId.current++;
-        const field = conditions.at(-1)?.field ?? "title";
-        setConditions((items) => [
-            ...items,
-            { id, field, pattern: "", motion: "open" },
-        ]);
-        focusCondition(id);
-    }
-
-    function removeCondition(id: number, row: HTMLElement | null) {
-        const index = active.findIndex((item) => item.id === id);
-        const neighbor = active[index - 1] ?? active[index + 1];
-        if (!neighbor || conditionRemovalTimers.current.has(id)) {
-            return;
-        }
-        function finish() {
-            conditionRemovalTimers.current.delete(id);
-            setConditions((items) => items.filter((item) => item.id !== id));
-        }
-        const duration = motionExitDuration();
-        if (duration) {
-            updateCondition(id, { motion: "closed" });
-            if (row) {
-                collapseWhileExiting(row, duration);
-            }
-            conditionRemovalTimers.current.set(
-                id,
-                window.setTimeout(finish, duration),
-            );
-        } else {
-            finish();
-        }
-        focusCondition(neighbor.id);
-    }
-
-    function renderCondition(
-        { id, field, pattern, motion }: EditableRuleCondition,
-        index: number,
-    ) {
-        const fieldId = `rule-condition-field-${id}`;
-        const valueId = `rule-condition-value-${id}`;
-        return (
-            <li
-                className="rule-condition-row"
-                key={id}
-                data-motion-state={motion}
-                inert={motion === "closed"}
-            >
-                <div className="rule-condition-control rule-condition-field-control">
-                    <label className="sr-only" htmlFor={fieldId}>
-                        Field for condition {index + 1}
-                    </label>
-                    <DropdownSelect
-                        id={fieldId}
-                        value={field}
-                        options={fieldOptions}
-                        onChange={(value) =>
-                            updateCondition(id, { field: value as RuleField })
-                        }
-                    />
-                </div>
-                <span className="rule-condition-comparator">contains</span>
-                <div className="rule-condition-control">
-                    <label className="sr-only" htmlFor={valueId}>
-                        {field === "media" ? "Media value" : "Text to match"}{" "}
-                        for condition {index + 1}
-                    </label>
-                    <input
-                        id={valueId}
-                        required
-                        aria-invalid={pattern.trim().length > 500}
-                        data-dialog-initial-focus={
-                            (!contentMode && index === 0) || undefined
-                        }
-                        disabled={contentMode}
-                        value={pattern}
-                        placeholder={field === "media" ? "short" : "sponsored"}
-                        onChange={(event) =>
-                            updateCondition(id, { pattern: event.target.value })
-                        }
-                    />
-                </div>
-                {active.length > 1 && motion !== "closed" && (
-                    <button
-                        className="icon-button rule-condition-remove"
-                        type="button"
-                        onClick={(event) =>
-                            removeCondition(
-                                id,
-                                event.currentTarget.closest("li"),
-                            )
-                        }
-                        aria-label={`Remove condition ${index + 1}${pattern ? `: ${pattern}` : ""}`}
-                    >
-                        <X aria-hidden="true" size={16} />
-                    </button>
-                )}
-            </li>
-        );
-    }
-
-    const defaultName = firstPattern ? filterRuleName(firstPattern) : "";
 
     return (
         <form
@@ -321,24 +187,7 @@ export function RuleForm({
                 if (!canSave) {
                     return;
                 }
-                const input: RuleInput = {
-                    ...criteria,
-                    name: name.trim() || defaultName,
-                    action,
-                    enabled,
-                };
-                setSaving(true);
-                const save = initial
-                    ? mutations.updateRule(initial.id, input)
-                    : mutations.createRule(input);
-                void save
-                    .then(onSaved)
-                    .catch((error) =>
-                        showToast(
-                            `Could not save the rule: ${errorMessage(error)}`,
-                        ),
-                    )
-                    .finally(() => setSaving(false));
+                save.mutate(undefined, { onSuccess: onClose });
             }}
         >
             <div className="management-dialog-heading">
@@ -377,7 +226,7 @@ export function RuleForm({
                 <button
                     className="icon-button"
                     type="button"
-                    onClick={onCancel}
+                    onClick={onClose}
                     aria-label={
                         preset?.pattern ? "Back to article" : "Close rule form"
                     }
@@ -387,122 +236,20 @@ export function RuleForm({
             </div>
             <div className="rule-form-body">
                 <div className="rule-form-sections">
-                    {contentMode && (
+                    {contentMode ? (
                         <ContentRuleFields
                             paragraph={paragraph}
                             onChange={setParagraph}
                         />
+                    ) : (
+                        <ArticleRuleFields
+                            article={article}
+                            onChange={setArticle}
+                        />
                     )}
-                    <section
-                        hidden={contentMode}
-                        aria-labelledby="rule-conditions-heading"
-                    >
-                        <div className="rule-condition-heading">
-                            <h3 id="rule-conditions-heading">Conditions</h3>
-                            {criteria.conditions.length > 1 && (
-                                <RuleSwitch
-                                    legend="How to match conditions"
-                                    first={{ label: "Match any" }}
-                                    second={{ label: "Match all" }}
-                                    showSecond={conditionOperator === "and"}
-                                    onChange={(all) =>
-                                        setConditionOperator(all ? "and" : "or")
-                                    }
-                                />
-                            )}
-                        </div>
-                        <ol className="rule-condition-list" ref={conditionList}>
-                            {conditions.map(renderCondition)}
-                        </ol>
-                        {criteria.conditions.some(
-                            (c) => c.pattern.length > 500,
-                        ) && (
-                            <p role="alert">
-                                Use up to 500 characters per condition.
-                            </p>
-                        )}
-                        <div className="rule-condition-actions">
-                            <button
-                                className="quiet-button"
-                                type="button"
-                                onClick={addCondition}
-                            >
-                                <Plus aria-hidden="true" size={15} />
-                                Add condition
-                            </button>
-                            {conditions.some(
-                                (condition) => condition.field === "media",
-                            ) ? (
-                                <small>
-                                    For media type, use <code>short</code>,{" "}
-                                    <code>video</code>, <code>article</code>, or{" "}
-                                    <code>youtube</code>.
-                                </small>
-                            ) : null}
-                        </div>
-                    </section>
-                    {!contentMode && (
-                        <section
-                            className="rule-action"
-                            aria-labelledby="rule-action-heading"
-                        >
-                            <h3 id="rule-action-heading">Action</h3>
-                            <fieldset
-                                className="rule-action-options"
-                                aria-describedby="rule-action-description"
-                            >
-                                <legend className="sr-only">Rule action</legend>
-                                {(["hide", "keep", "mark_read"] as const).map(
-                                    (value) => (
-                                        <label
-                                            className="rule-action-option"
-                                            key={value}
-                                        >
-                                            <input
-                                                type="radio"
-                                                aria-label={
-                                                    RULE_ACTION_COPY[value]
-                                                        .label
-                                                }
-                                                name="rule-action"
-                                                value={value}
-                                                checked={action === value}
-                                                onChange={() =>
-                                                    setArticleAction(value)
-                                                }
-                                            />
-                                            <RuleActionIcon
-                                                action={value}
-                                                size={16}
-                                            />
-                                            {RULE_ACTION_COPY[value].shortLabel}
-                                        </label>
-                                    ),
-                                )}
-                            </fieldset>
-                            <p id="rule-action-description">
-                                {Object.entries(RULE_ACTION_COPY).map(
-                                    ([value, copy]) => (
-                                        <span
-                                            key={value}
-                                            aria-hidden={action !== value}
-                                        >
-                                            {copy.description}
-                                        </span>
-                                    ),
-                                )}
-                            </p>
-                        </section>
-                    )}
-
                     <div className="form-grid">
                         <div className="field">
-                            <RuleScopeSelect
-                                folders={bootstrap.folders}
-                                feeds={bootstrap.feeds}
-                                value={scope}
-                                onChange={setScope}
-                            />
+                            <RuleScopeSelect {...scopes} onChange={setScope} />
                         </div>
                         <label className="field">
                             <span>
@@ -513,7 +260,7 @@ export function RuleForm({
                             </span>
                             <input
                                 aria-label="Rule name"
-                                maxLength={200}
+                                maxLength={RULE_NAME_MAX_LENGTH}
                                 value={name}
                                 placeholder={defaultName || "Use matching text"}
                                 onChange={(event) =>
@@ -526,13 +273,18 @@ export function RuleForm({
                 <RulePreview
                     key={contentMode ? "content" : "articles"}
                     criteria={previewCriteria}
-                    complete={complete}
+                    instruction={instruction}
                     filter={filter}
                     current={currentExample}
                     action={action}
                 />
             </div>
             <div className="form-actions">
+                {save.error && (
+                    <DialogError
+                        message={`Could not save the rule: ${errorMessage(save.error)}`}
+                    />
+                )}
                 <label className="rule-enabled-field">
                     <button
                         className={enabled ? "switch is-on" : "switch"}
@@ -548,19 +300,19 @@ export function RuleForm({
                 <button
                     className="secondary-button"
                     type="button"
-                    onClick={onCancel}
+                    onClick={onClose}
                 >
                     {preset?.pattern ? "Back to article" : "Cancel"}
                 </button>
                 <button
                     className="primary-button"
                     type="submit"
-                    aria-busy={saving}
+                    aria-busy={save.isPending}
                     disabled={!canSave}
                     aria-label={saveLabel}
                     aria-keyshortcuts="Meta+Enter Control+Enter"
                 >
-                    {saving ? (
+                    {save.isPending ? (
                         <LoaderCircle
                             className="spin"
                             aria-hidden="true"

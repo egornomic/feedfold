@@ -1,9 +1,5 @@
 import type { BootstrapData } from "../../../shared/types.js";
-import { folderHierarchy } from "../feeds/folder-hierarchy.js";
-
-export function jumpShortcut() {
-    return /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
-}
+import { folderTree } from "../../library/folders.js";
 
 export interface Destination {
     key: string;
@@ -18,9 +14,7 @@ export function destinations({
     feeds,
     folders,
 }: Pick<BootstrapData, "feeds" | "folders">) {
-    const paths = new Map(
-        folderHierarchy(folders).map(({ folder, path }) => [folder.id, path]),
-    );
+    const { paths } = folderTree(folders);
     const items: Destination[] = [];
     function add(
         scope: Destination["scope"],

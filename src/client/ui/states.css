@@ -1,0 +1,61 @@
+.error-message {
+    display: flex;
+    gap: inherit;
+    text-align: start;
+}
+
+.with-inline-icon > svg {
+    flex-shrink: 0;
+    align-self: start;
+    height: 1lh;
+}
+
+.skeleton-line,
+.skeleton-block {
+    border-radius: 4px;
+    background: rgb(from var(--text) r g b / 7%);
+    animation: skeleton-pulse 1.35s var(--ease-in-out) infinite alternate;
+}
+
+.skeleton-line {
+    width: 72%;
+    height: 1lh;
+}
+
+.skeleton-line.wide {
+    width: 90%;
+}
+.skeleton-line.short {
+    width: 35%;
+}
+
+.skeleton-block {
+    width: 100%;
+    height: 12.9em;
+}
+
+@keyframes skeleton-pulse {
+    from {
+        opacity: 0.48;
+    }
+    to {
+        opacity: 0.88;
+    }
+}
+
+:root[data-input-modality="keyboard"] :is(.skeleton-line, .skeleton-block) {
+    animation: none;
+}
+
+@media (max-width: 620px) {
+    .skeleton-block {
+        height: 21.3em;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .skeleton-line,
+    .skeleton-block {
+        animation: none;
+    }
+}

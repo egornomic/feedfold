@@ -1,20 +1,29 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, linkSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { createDemoData } from "../../src/demo/fixtures.js";
 import { AppDatabase } from "../../src/server/database.js";
 import { AuthService } from "../../src/server/features/auth/service.js";
-import type { ParsedFeed } from "../../src/server/features/shared.js";
-import {
-    type Feed,
-    normalizeFeedPollInterval,
-} from "../../src/shared/types.js";
+import type { ParsedFeed } from "../../src/server/features/feeds/publication.js";
+import { INITIAL_ARTICLE_LIMIT } from "../../src/shared/feed-preview.js";
+import type { Feed } from "../../src/shared/types.js";
 
 // A full page plus a continuation, with older items for bulk read and search.
 function observations(): ParsedFeed {
     const siteUrl = "https://example.com/observatory";
     const now = Date.now();
+    // Start with weekly reports. The next refresh adds hourly observations
+    // inside the delivery window and leaves the newest demo stories on top.
+    const agesInHours = [
+        ...Array.from(
+            { length: 240 - INITIAL_ARTICLE_LIMIT },
+            (_, hour) => 48 + hour,
+        ),
+        ...Array.from(
+            { length: INITIAL_ARTICLE_LIMIT },
+            (_, week) => (week + 2) * 7 * 24,
+        ),
+    ];
     const skies = [
         "Clear skies",
         "High clouds",
@@ -25,14 +34,13 @@ function observations(): ParsedFeed {
     return {
         title: "Observatory log",
         siteUrl,
-        articles: Array.from({ length: 240 }, (_, index) => {
-            const publishedAt = new Date(
-                now - (index + 2) * 86_400_000,
-            ).toISOString();
-            const summary = `Visibility was ${2 + ((index * 7) % 29)} km at sunset.`;
+        articles: agesInHours.map((hours, index) => {
+            const publishedAt = new Date(now - hours * 3_600_000).toISOString();
+            const time = publishedAt.slice(0, 16).replace("T", " ");
+            const summary = `Visibility was ${2 + ((index * 7) % 29)} km.`;
             return {
                 externalId: String(index),
-                title: `${skies[index % skies.length]} on ${publishedAt.slice(0, 10)}`,
+                title: `${skies[index % skies.length]} on ${time} UTC`,
                 url: `${siteUrl}/${index}`,
                 author: index % 2 ? "Mei Chen" : "Léa Martin",
                 publishedAt,
@@ -44,16 +52,10 @@ function observations(): ParsedFeed {
     };
 }
 
-const directory = resolve(".codex/runtime");
-const path = process.argv[2] ?? resolve(directory, "feedfold.db");
-if (!existsSync(path)) {
-    mkdirSync(directory, { recursive: true });
-    const temporaryPath = `${path}.${process.pid}.tmp`;
+async function populate(temporaryPath: string) {
     const database = new AppDatabase(temporaryPath);
     try {
-        const auth = new AuthService(database.auth, 20, {
-            registrationMode: "open",
-        });
+        const auth = new AuthService(database.auth, database.requestLimits);
         const session = await auth.register("demo", "demo");
         if (!session) {
             throw new Error("Could not create the development account");
@@ -64,16 +66,10 @@ if (!existsSync(path)) {
             (file) => `data:image/webp;base64,${readFileSync(file, "base64")}`,
         );
         database.connection.transaction(() => {
+            const { customPrompts, ...settings } = demo.settings;
             database.settings.updateSettings(userId, {
-                ...demo.settings,
-                pollIntervalMinutes: normalizeFeedPollInterval(
-                    demo.settings.pollIntervalMinutes,
-                ),
-                customPromptChanges: demo.settings.customPrompts.map(
-                    (prompt) => ({
-                        add: { ...prompt, id: randomUUID() },
-                    }),
-                ),
+                ...settings,
+                customPromptChanges: customPrompts.map((add) => ({ add })),
             });
             const folders = new Map<number, number>();
             function storedFolderId(id: number | null): number | null {
@@ -101,8 +97,8 @@ if (!existsSync(path)) {
                 )
                 .pluck();
             function publish(feedId: number, parsed: ParsedFeed) {
-                database.feeds.completeSourceRefresh(
-                    database.feeds.sourceIdForFeed(feedId),
+                database.ingestion.completeRefresh(
+                    database.sources.sourceIdForFeed(feedId),
                     {
                         httpStatus: 200,
                         etag: null,
@@ -128,9 +124,9 @@ if (!existsSync(path)) {
                 if (source.sourceKind === "web") {
                     assert(siteUrl);
                     feed = database.feeds.createWebFeed(userId, {
+                        httpStatus: 200,
                         title,
                         folderId,
-                        pageUrl: siteUrl,
                         parsed,
                         config: {
                             pageUrl: siteUrl,
@@ -155,7 +151,7 @@ if (!existsSync(path)) {
                     publish(feed.id, parsed);
                 }
                 feeds.set(source.id, feed.id);
-                const sourceId = database.feeds.sourceIdForFeed(feed.id);
+                const sourceId = database.sources.sourceIdForFeed(feed.id);
                 for (const article of articles) {
                     const id = findArticle.get(sourceId, String(article.id));
                     assert(id);
@@ -194,18 +190,40 @@ if (!existsSync(path)) {
                 siteUrl: archive.siteUrl,
                 feedUrl: `${archive.siteUrl}/feed.xml`,
             });
-            // New subscriptions import only the ten latest entries on the first refresh.
             publish(log.id, {
                 ...archive,
-                articles: archive.articles.slice(-10),
+                articles: archive.articles.slice(-INITIAL_ARTICLE_LIMIT),
             });
             publish(log.id, archive);
             database.feeds.updateFeed(userId, log.id, { paused: true });
         })();
-        auth.endSession(session.token);
+        auth.sessions.end(session.token);
     } finally {
         database.close();
     }
-    renameSync(temporaryPath, path);
+}
+
+async function seed(path: string) {
+    if (existsSync(path)) {
+        return;
+    }
+    mkdirSync(dirname(path), { recursive: true });
+    const temporaryPath = `${path}.${process.pid}.tmp`;
+    try {
+        await populate(temporaryPath);
+        // Another startup may already have published a library and accepted edits.
+        try {
+            linkSync(temporaryPath, path);
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+                return;
+            }
+            throw error;
+        }
+    } finally {
+        rmSync(temporaryPath, { force: true });
+    }
     console.log("Created the local demo reader with paused sample feeds.");
 }
+
+await seed(process.argv[2] ?? resolve(".codex/runtime/feedfold.db"));

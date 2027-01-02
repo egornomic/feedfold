@@ -1,0 +1,318 @@
+import { Folder, MousePointer2, Rss, Trash2, X } from "lucide-react";
+import { lazy, type ReactNode, useCallback, useEffect, useRef } from "react";
+import type { BootstrapData } from "../../shared/types";
+import {
+    AddFeedToFolderForm,
+    DeleteFolderForm,
+    FolderForm,
+    MoveFeedForm,
+    RenameFeedForm,
+    UnsubscribeForm,
+} from "../features/feeds/feed-actions";
+import { WebFeedSelectionPanel } from "../features/feeds/feed-selection";
+import { FeedSettingsPanel } from "../features/feeds/feed-settings";
+import type { RuleFormPreset } from "../features/rules/rule-draft";
+import type { ManagementRequest } from "../session/interface";
+import { Modal, useDialog } from "../ui/dialog";
+
+const RuleForm = lazy(async () => ({
+    default: (await import("../features/rules/rule-form")).RuleForm,
+}));
+
+function DialogHeading({
+    icon,
+    title,
+    detail,
+    onClose,
+}: {
+    icon: ReactNode;
+    title: string;
+    detail: string;
+    onClose: () => void;
+}) {
+    return (
+        <header className="management-dialog-heading">
+            <span className="dialog-icon" aria-hidden="true">
+                {icon}
+            </span>
+            <div>
+                <h2 id="management-dialog-title">{title}</h2>
+                <p>{detail}</p>
+            </div>
+            <button
+                className="icon-button"
+                type="button"
+                onClick={onClose}
+                aria-label="Close dialog"
+            >
+                <X aria-hidden="true" size={18} />
+            </button>
+        </header>
+    );
+}
+
+interface LibraryDialogProps {
+    request: ManagementRequest;
+    bootstrap: BootstrapData;
+    onClose: () => void;
+    onUnsubscribed: (feedId: number) => void;
+}
+
+function editorFor(
+    { request, bootstrap, onUnsubscribed }: LibraryDialogProps,
+    close: () => void,
+) {
+    function editor(
+        title: string,
+        detail: string,
+        icon: ReactNode,
+        content: ReactNode,
+    ) {
+        return {
+            label: undefined,
+            content: (
+                <>
+                    <DialogHeading
+                        title={title}
+                        detail={detail}
+                        icon={icon}
+                        onClose={close}
+                    />
+                    {content}
+                </>
+            ),
+        };
+    }
+
+    function rule(preset: RuleFormPreset) {
+        return {
+            label: preset.content ? "Hide from article" : "Create rule",
+            content: (
+                <RuleForm
+                    bootstrap={bootstrap}
+                    preset={preset}
+                    onClose={close}
+                />
+            ),
+        };
+    }
+
+    if ("feedId" in request) {
+        const feed = bootstrap.feeds.find((item) => item.id === request.feedId);
+        if (!feed) {
+            return null;
+        }
+        switch (request.kind) {
+            case "feed-settings":
+                return editor(
+                    feed.title,
+                    "Feed details and refresh status",
+                    <Rss size={16} />,
+                    <FeedSettingsPanel
+                        onClose={close}
+                        bootstrap={bootstrap}
+                        feed={feed}
+                    />,
+                );
+            case "web-feed-selection":
+                return editor(
+                    "Edit page selection",
+                    feed.title,
+                    <MousePointer2 size={16} />,
+                    <WebFeedSelectionPanel onClose={close} feed={feed} />,
+                );
+            case "rename-feed":
+                return editor(
+                    "Rename feed",
+                    feed.title,
+                    <Rss size={16} />,
+                    <RenameFeedForm onClose={close} feed={feed} />,
+                );
+            case "move-feed":
+                return editor(
+                    "Move to folder",
+                    feed.title,
+                    <Rss size={16} />,
+                    <MoveFeedForm
+                        feed={feed}
+                        folders={bootstrap.folders}
+                        onClose={close}
+                    />,
+                );
+            case "unsubscribe-feed":
+                return editor(
+                    "Unsubscribe from this feed?",
+                    feed.title,
+                    <Trash2 size={16} />,
+                    <UnsubscribeForm
+                        feed={feed}
+                        onClose={close}
+                        onUnsubscribed={onUnsubscribed}
+                    />,
+                );
+            case "create-feed-rule":
+                return rule({ feedId: feed.id });
+        }
+    }
+
+    if (request.kind === "create-content-rule") {
+        const { article, pattern, full, sourceLine } = request;
+        return rule({
+            feedId: article.feedId,
+            pattern,
+            content: { article, full, sourceLine },
+        });
+    }
+    const icon = <Folder size={16} />;
+    if (request.kind === "create-folder") {
+        return editor(
+            "Add folder",
+            "Organize subscriptions",
+            icon,
+            <FolderForm bootstrap={bootstrap} onClose={close} />,
+        );
+    }
+    const folder = bootstrap.folders.find(
+        (item) => item.id === request.folderId,
+    );
+    if (!folder) {
+        return null;
+    }
+    switch (request.kind) {
+        case "folder-settings":
+            return editor(
+                "Folder settings",
+                folder.name,
+                icon,
+                <FolderForm
+                    bootstrap={bootstrap}
+                    initial={folder}
+                    onClose={close}
+                />,
+            );
+        case "create-subfolder":
+            return editor(
+                "Add subfolder",
+                folder.name,
+                icon,
+                <FolderForm
+                    bootstrap={bootstrap}
+                    defaultParentId={folder.id}
+                    onClose={close}
+                />,
+            );
+        case "delete-folder":
+            return editor(
+                "Delete this folder?",
+                folder.name,
+                <Trash2 size={16} />,
+                <DeleteFolderForm onClose={close} folder={folder} />,
+            );
+        case "add-feed-to-folder":
+            return editor(
+                "Move feed to folder",
+                folder.name,
+                icon,
+                <AddFeedToFolderForm
+                    folder={folder}
+                    feeds={bootstrap.feeds}
+                    onClose={close}
+                />,
+            );
+        case "create-folder-rule":
+            return rule({ folderId: folder.id });
+    }
+}
+
+// A moved or removed item may no longer have its original menu trigger.
+function restoreFocus(original: Element | null, request: ManagementRequest) {
+    // The reader may have focused another control during the closing animation.
+    if (document.activeElement && document.activeElement !== document.body) {
+        return;
+    }
+    const feedSelector =
+        "feedId" in request
+            ? `[data-management-feed-id="${request.feedId}"]`
+            : null;
+    const folderSelector =
+        "folderId" in request
+            ? `[data-management-folder-id="${request.folderId}"]`
+            : null;
+    if (original instanceof HTMLElement && original.isConnected) {
+        original.focus({ preventScroll: true });
+        return;
+    }
+    const selectors = [
+        feedSelector,
+        folderSelector,
+        ".menu-button",
+        "[data-management-focus-fallback]",
+    ];
+    for (const selector of selectors) {
+        if (!selector) {
+            continue;
+        }
+        for (const candidate of document.querySelectorAll<HTMLElement>(
+            selector,
+        )) {
+            const bounds = candidate.getBoundingClientRect();
+            if (
+                !candidate.closest("[inert]") &&
+                bounds.width > 0 &&
+                bounds.height > 0 &&
+                bounds.right > 0 &&
+                bounds.bottom > 0 &&
+                bounds.left < window.innerWidth &&
+                bounds.top < window.innerHeight &&
+                (!(candidate instanceof HTMLButtonElement) ||
+                    !candidate.disabled)
+            ) {
+                candidate.focus({ preventScroll: true });
+                return;
+            }
+        }
+    }
+}
+
+export default function LibraryDialog(props: LibraryDialogProps) {
+    const { request, onClose } = props;
+    const original = useRef(document.activeElement);
+    const closed = useRef(false);
+    const finishClose = useCallback(() => {
+        if (closed.current) {
+            return;
+        }
+        closed.current = true;
+        onClose();
+        window.requestAnimationFrame(() =>
+            restoreFocus(original.current, request),
+        );
+    }, [onClose, request]);
+
+    const dialog = useDialog(finishClose, { openRequest: request });
+    const editor = editorFor(props, dialog.close);
+    const targetRemoved = editor === null;
+    useEffect(() => {
+        if (targetRemoved) {
+            finishClose();
+        }
+    }, [targetRemoved, finishClose]);
+
+    if (!editor) {
+        return null;
+    }
+    return (
+        <Modal
+            dialog={dialog}
+            origin={request.origin}
+            finalFocus={false}
+            className={`management-dialog${request.kind === "web-feed-selection" ? " is-wide" : ""}`}
+            aria-labelledby={
+                editor.label ? undefined : "management-dialog-title"
+            }
+            aria-label={editor.label}
+        >
+            {editor.content}
+        </Modal>
+    );
+}

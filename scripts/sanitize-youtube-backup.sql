@@ -7,7 +7,7 @@ DELETE FROM background_workers;
 DELETE FROM quota_leases;
 -- Keep reader-owned content. Removing a synced subscription releases its
 -- memberships through the same foreign keys as a normal unsubscribe.
-DELETE FROM rules WHERE youtube_generated = 1
+DELETE FROM rules WHERE owner = 'youtube'
     AND user_id IN (SELECT user_id FROM youtube_connections);
 -- Drop cached channel entries before the subscription links disappear.
 -- Other publishers may have readers waiting to resume from their snapshots.

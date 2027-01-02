@@ -1,7 +1,8 @@
 import { X } from "lucide-react";
 import { type CSSProperties, useEffect } from "react";
 import { Toaster, toast } from "sonner";
-import { onAppUpdate, reloadForUpdate } from "./updates";
+import { onAppUpdate, reloadForUpdate } from "../platform/updates";
+import "./reader-toaster.css";
 
 const TOASTER_OFFSET = {
     top: "max(var(--space-16), env(safe-area-inset-top, 0px))",

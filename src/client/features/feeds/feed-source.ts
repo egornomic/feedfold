@@ -1,24 +1,14 @@
+import type { FeedInput } from "../../../shared/api/inputs.js";
 import type { AddFeedSourceType } from "../../../shared/app-routes.js";
-import { telegramChannelName } from "../../../shared/telegram.js";
-import { xTimeline } from "../../../shared/x.js";
+import { MAX_FEED_TITLE_LENGTH } from "../../../shared/feed-options.js";
 import {
-    youtubeChannelFeedUrl,
-    youtubeFeedChannelId,
-} from "../../../shared/youtube.js";
-
-const youtubeHosts = new Set([
-    "youtube.com",
-    "www.youtube.com",
-    "m.youtube.com",
-]);
-
-export function feedSourceKey(url: string): string {
-    const channel = telegramChannelName(url);
-    if (channel) {
-        return `https://t.me/${channel.toLowerCase()}`;
-    }
-    return xTimeline(url)?.feedUrl.toLowerCase() ?? url;
-}
+    type FeedChoices,
+    publishedFeedChoices,
+} from "../../../shared/feed-preview.js";
+import { telegramChannelName } from "../../../shared/telegram.js";
+import type { Feed } from "../../../shared/types.js";
+import { xTimeline } from "../../../shared/x.js";
+import { isYouTubeHost, resolveYouTubeFeed } from "../../../shared/youtube.js";
 
 function websiteUrl(value: string) {
     return /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`;
@@ -55,16 +45,16 @@ export function feedSourceUrl(
 
     if (sourceType === "youtube") {
         const base = "https://www.youtube.com";
-        if (link && youtubeHosts.has(link.host)) {
-            const channelId = youtubeFeedChannelId(link);
-            if (channelId) {
-                return youtubeChannelFeedUrl(channelId);
-            }
+        if (link && isYouTubeHost(link)) {
             const channel = link.pathname.match(
                 /^\/(?:@[^/@]+|(?:channel|user|c)\/[^/]+)(?=\/|$)/,
             );
             if (channel) {
                 return base + channel[0];
+            }
+            const feed = resolveYouTubeFeed(link);
+            if (feed) {
+                return feed;
             }
         }
         if (/^[^\s/@?#]+$/.test(handle)) {
@@ -90,4 +80,27 @@ export function feedSourceUrl(
         return timeline.profileUrl;
     }
     throw new Error("Enter an X profile URL or @handle.");
+}
+
+export function suggestedFeedTitle(title: string) {
+    if (title.length <= MAX_FEED_TITLE_LENGTH) {
+        return title;
+    }
+    const last = new Intl.Segmenter()
+        .segment(title)
+        .containing(MAX_FEED_TITLE_LENGTH - 1);
+    return `${title.slice(0, last?.index).trimEnd()}…`;
+}
+
+export function publishedSubscription(
+    { title, feedUrl, siteUrl }: Pick<Feed, "title" | "feedUrl" | "siteUrl">,
+    choices: FeedChoices,
+): FeedInput {
+    return {
+        sourceKind: "published",
+        title: suggestedFeedTitle(title),
+        feedUrl,
+        siteUrl,
+        ...publishedFeedChoices(feedUrl, choices),
+    };
 }

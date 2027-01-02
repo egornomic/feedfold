@@ -1,0 +1,154 @@
+/* Reserve space until an unsized photo supplies its own aspect ratio. */
+.article-media-placeholder,
+img[data-image-lightbox-trigger],
+.article-content img[data-pending-size] {
+    aspect-ratio: auto 4 / 3;
+}
+
+.article-content img[data-pending-size] {
+    display: inline-block;
+}
+
+.article-content button:has(> img[data-pending-size]:not([width])),
+.article-content img[data-pending-size]:not([width]) {
+    width: 100%;
+}
+
+.article-content button[data-image-lightbox-trigger] {
+    min-width: var(--space-24);
+    min-height: var(--space-24);
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+.article-content button[data-image-lightbox-trigger]:has(img[hidden]) {
+    min-height: var(--control-size);
+    margin-block-end: var(--space-4);
+    padding-inline: var(--space-12);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--accent);
+    font:
+        var(--weight-semibold) var(--type-supporting) / var(--leading-ui)
+        var(--font-ui);
+}
+
+[data-image-lightbox-trigger]:not(a),
+a[data-image-lightbox-trigger] img {
+    cursor: zoom-in;
+}
+
+.image-lightbox {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    background: rgb(from var(--bg) r g b / 78%);
+    color: var(--text);
+}
+
+.image-lightbox-close {
+    position: absolute;
+    z-index: 1;
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(from var(--bg) r g b / 50%);
+    color: var(--text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .image-lightbox-close:hover {
+        background: rgb(from var(--bg) r g b / 75%);
+        color: var(--text);
+    }
+}
+
+.image-lightbox-close:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+}
+
+.image-lightbox-stage {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    align-items: flex-start;
+    justify-content: flex-start;
+    overflow: auto;
+    padding: var(--space-64) max(var(--space-24), env(safe-area-inset-right))
+        var(--space-64) max(var(--space-24), env(safe-area-inset-left));
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    touch-action: pan-x pan-y;
+}
+
+.image-lightbox-stage picture {
+    display: contents;
+}
+
+.image-lightbox-stage img {
+    display: block;
+    cursor: zoom-out;
+    flex: 0 0 auto;
+    margin: auto;
+    opacity: 1;
+    transition: opacity var(--duration-fast) var(--ease-out);
+    user-select: none;
+    -webkit-user-drag: none;
+}
+
+.image-lightbox-stage img[data-loading="true"] {
+    opacity: 0;
+}
+
+.image-lightbox-stage img.is-fit {
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.image-lightbox-error {
+    margin: auto;
+    display: grid;
+    justify-items: center;
+    gap: var(--space-8);
+    text-align: center;
+    font-size: var(--type-supporting);
+}
+
+.image-lightbox-error a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
+    color: inherit;
+    text-decoration: underline;
+}
+
+@media (forced-colors: active) {
+    .image-lightbox {
+        background: Canvas;
+        color: CanvasText;
+    }
+
+    .image-lightbox-close {
+        background: ButtonFace;
+        color: ButtonText;
+        outline: 1px solid ButtonText;
+    }
+}

@@ -30,10 +30,7 @@ const demoApiPath = fileURLToPath(
     new URL("./src/demo/api.ts", import.meta.url),
 );
 const stressApiPath = fileURLToPath(
-    new URL("./src/demo/stress-api.ts", import.meta.url),
-);
-const stressHttpPath = fileURLToPath(
-    new URL("./src/demo/stress-http.ts", import.meta.url),
+    new URL("./src/demo/development/api.ts", import.meta.url),
 );
 
 function legalPages(server: ViteDevServer | PreviewServer): void {
@@ -315,14 +312,6 @@ export default defineConfig(({ command, mode }) => ({
                           replacement:
                               command === "serve" ? stressApiPath : demoApiPath,
                       },
-                      ...(command === "serve"
-                          ? [
-                                {
-                                    find: /^(?:(?:\.\.\/)+api\/|\.\/)http-request(?:\.js)?$/,
-                                    replacement: stressHttpPath,
-                                },
-                            ]
-                          : []),
                   ]
                 : [],
     },
@@ -365,17 +354,12 @@ export default defineConfig(({ command, mode }) => ({
                             test: "node_modules/lucide-react/",
                             minShareCount: 2,
                         },
+                        // Split entry screens by the imports they share. New
+                        // setup dependencies must not pull in the whole reader.
                         {
-                            name: "forms",
-                            test: /src\/client\/(ui\/dialog|api\/use-request-mutation)\./,
-                        },
-                        {
-                            name: "reader-data",
-                            test: /shared\/(telegram|x)\.ts$|features\/(reader\/reader-data|feeds\/(feed-favicon|feed-source-options|folder-hierarchy|feed-format))\./,
-                        },
-                        {
-                            name: "swipe",
-                            test: "src/client/features/reader/interaction/article-swipe.ts",
+                            name: "entry",
+                            test: /src\/client\/features\/(auth|landing|onboarding)\//,
+                            entriesAware: true,
                         },
                         {
                             name: "reader",

@@ -6,11 +6,7 @@ import {
     useRef,
 } from "react";
 import { swipeSpring } from "../../ui/motion.js";
-import {
-    type ArticleSwipeIntent,
-    articleSwipeIntent,
-    articleSwipeOffset,
-} from "../reader/interaction/article-swipe.js";
+import { type SwipeIntent, swipeIntent, swipeOffset } from "../../ui/swipe.js";
 
 const DISMISS_DISTANCE_RATIO = 0.4;
 const DISMISS_VELOCITY = 500;
@@ -27,7 +23,7 @@ export function drawerSwipeOffset(
     // The open position is the edge: dragging further outward only stretches.
     return offset < 0
         ? Math.max(offset, -width)
-        : articleSwipeOffset(offset, width, false);
+        : swipeOffset(offset, width, false);
 }
 
 /** A drawer closes after a long drag or a quick flick back toward the edge it came from. */
@@ -44,7 +40,7 @@ export function drawerSwipeDismisses(
 
 interface DrawerGesture {
     pointerId: number;
-    intent: ArticleSwipeIntent;
+    intent: SwipeIntent;
     base: number;
     baseOpacity: number;
     offset: number;
@@ -186,7 +182,7 @@ export function useDrawerSwipe(
             }
             const distance = event.clientX - current.startX;
             if (current.intent === "pending") {
-                current.intent = articleSwipeIntent(
+                current.intent = swipeIntent(
                     distance,
                     event.clientY - current.startY,
                 );

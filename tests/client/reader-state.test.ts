@@ -1,30 +1,28 @@
 import { QueryClient } from "@tanstack/react-query";
 import { assert, describe, expect, it } from "vitest";
-import {
-  articleStates,
-  invalidateArticleSummaries,
-  readerKeys,
-} from "../../src/client/api/query.js";
 import { destinations, jumpResults } from "../../src/client/features/navigation/jump.js";
+import { articleSettingsInvalidation } from "../../src/client/features/reader/article/article-ai-state.js";
 import {
   articleLabel,
   storyGroups,
   storyLabel,
 } from "../../src/client/features/reader/article/article-format.js";
-import { updateReaderArticleStates } from "../../src/client/features/reader/article-state.js";
 import {
-  articleSettingsInvalidation,
-  filterRuleName,
   firstUnseenArticlePage,
+  readerHeading,
   readerPageQuery,
-  readerRouteForSelection,
-  readerScopeLabel,
-  readerScopeUnreadCount,
   reconcileArticles,
-  refreshFeedIds,
-  updateBootstrapCounts,
 } from "../../src/client/features/reader/reader-state.js";
+import { filterRuleName } from "../../src/client/features/rules/rule-draft.js";
+import {
+  updateBootstrapCounts,
+  updateReaderArticleStates,
+} from "../../src/client/library/article-state.js";
+import { articleStates, readerKeys } from "../../src/client/library/cache.js";
+import { invalidateArticleSummaries } from "../../src/client/library/queries.js";
+import { refreshFeedIds } from "../../src/client/library/refresh.js";
 import { AppDatabase } from "../../src/server/database.js";
+import { ALL_FEEDS, feedScope, readerRoute } from "../../src/shared/app-routes.js";
 import type { Article, BootstrapData } from "../../src/shared/types.js";
 import { feed, folder, readerArticle, seedReaderBacklog } from "../helpers/reader-backlog.js";
 
@@ -38,7 +36,7 @@ function bootstrap(): BootstrapData {
       feed(13, { title: "Loose notes" }),
     ],
     settings: {
-      pollIntervalMinutes: 20,
+      pollIntervalMinutes: 30,
       ordering: "chronological",
       sortDirection: "newest",
       groupRelatedArticles: true,
@@ -114,23 +112,23 @@ describe("jump to a feed or folder", () => {
 
 describe("reader state", () => {
   it("keeps the active search, folder and selected story when loading saved articles", () => {
-    const route = readerRouteForSelection("saved", null, 2, "design systems");
+    const route = readerRoute({ scope: "folder", scopeId: 2 }, "saved", "design systems");
     expect(readerPageQuery(route, "magazine", 7)).toMatchObject({
       state: "saved",
       folderId: 2,
       search: "design systems",
       anchorId: 7,
     });
-    const nested = readerRouteForSelection("unread", 10, 2, "");
+    const nested = readerRoute(feedScope(10), "unread", "");
     expect(readerPageQuery(nested, "magazine")).toMatchObject({ state: "unread", feedId: 10 });
   });
 
   it("targets explicit feeds, nested folder feeds, or every feed for refresh", () => {
     const data = bootstrap();
-    expect(refreshFeedIds(data, 12, 1)).toEqual([12]);
-    expect(refreshFeedIds(data, null, null)).toBeUndefined();
+    expect(refreshFeedIds(data, feedScope(12))).toEqual([12]);
+    expect(refreshFeedIds(data, ALL_FEEDS)).toBeUndefined();
     data.feeds.push(feed(14, { folderId: 2, paused: true }));
-    expect(refreshFeedIds(data, null, 1)).toEqual([10, 11]);
+    expect(refreshFeedIds(data, { scope: "folder", scopeId: 1 })).toEqual([10, 11]);
   });
 
   it("keeps the source article at its prior position when a rule hides it", () => {
@@ -339,7 +337,7 @@ describe("reader state", () => {
       const [first, second] = page.articles;
       assert.isDefined(first);
       assert.isDefined(second);
-      client.setQueryData(readerKeys.bootstrap, database.bootstrap.getBootstrap(1));
+      client.setQueryData(readerKeys.bootstrap, database.getBootstrap(1));
       client.setQueryData(readerKeys.queue, [first]);
       client.setQueryData(readerKeys.article(second.id), second);
 
@@ -353,7 +351,7 @@ describe("reader state", () => {
       database.articles.updateArticleState(1, second.id, { isSaved: true });
       undo();
 
-      expect(client.getQueryData(readerKeys.bootstrap)).toEqual(database.bootstrap.getBootstrap(1));
+      expect(client.getQueryData(readerKeys.bootstrap)).toEqual(database.getBootstrap(1));
       expect(client.getQueryData(readerKeys.queue)).toMatchObject([
         { id: first.id, isRead: false },
       ]);
@@ -381,13 +379,13 @@ describe("reader state", () => {
       database.feeds.updateFeed(1, feed.id, { folderId: child.id });
       const [story] = database.articles.listArticlePage(1, { state: "all" }).articles;
       assert.isDefined(story);
-      client.setQueryData(readerKeys.bootstrap, database.bootstrap.getBootstrap(1));
+      client.setQueryData(readerKeys.bootstrap, database.getBootstrap(1));
       for (const isRead of [true, false]) {
         updateReaderArticleStates(client, [story], { isRead });
         updateReaderArticleStates(client, [story], { isRead });
         database.articles.updateArticleState(1, story.id, { isRead });
         const preview = client.getQueryData<BootstrapData>(readerKeys.bootstrap);
-        const persisted = database.bootstrap.getBootstrap(1);
+        const persisted = database.getBootstrap(1);
         expect(preview?.counts).toEqual(persisted.counts);
         expect(preview?.folders).toEqual(persisted.folders);
         expect(preview?.feeds).toEqual(persisted.feeds);
@@ -437,16 +435,23 @@ describe("reader state", () => {
 
   it("reports the name and unread count of the active reader scope", () => {
     const data = bootstrap();
-    expect(readerScopeLabel(data, 11, null, "unread")).toBe("Interfaces");
-    expect(readerScopeLabel(data, null, 1, "saved")).toBe("Engineering");
     data.counts.unread = 9;
     assert.isDefined(data.feeds[1]);
     assert.isDefined(data.folders[0]);
     data.feeds[1] = { ...data.feeds[1], unreadCount: 4 };
     data.folders[0] = { ...data.folders[0], unreadCount: 7 };
 
-    expect(readerScopeUnreadCount(data, null, null)).toBe(9);
-    expect(readerScopeUnreadCount(data, 11, null)).toBe(4);
-    expect(readerScopeUnreadCount(data, null, 1)).toBe(7);
+    expect(readerHeading(data, readerRoute(ALL_FEEDS, "unread", ""))).toEqual({
+      title: "Feed",
+      unreadCount: 9,
+    });
+    expect(readerHeading(data, readerRoute(feedScope(11), "unread", ""))).toEqual({
+      title: "Interfaces",
+      unreadCount: 4,
+    });
+    expect(readerHeading(data, readerRoute({ scope: "folder", scopeId: 1 }, "saved", ""))).toEqual({
+      title: "Engineering",
+      unreadCount: 7,
+    });
   });
 });

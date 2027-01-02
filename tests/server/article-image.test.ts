@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstSafeImageUrl } from "../../src/server/article-image.js";
+import { firstSafeImageUrl } from "../../src/server/content/images.js";
 
 describe("article thumbnails", () => {
   it.each([

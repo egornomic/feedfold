@@ -1,88 +1,37 @@
-import { stories } from "../newspaper/stories";
+import type { ReadingProgress } from "../newspaper/reading";
 import type { Umbrella } from "./canopy";
 import {
-    blue,
     clamp,
     type Drawing,
     type Geometry,
     lerp,
-    type Point,
     randomStream,
-    tau,
 } from "./drawing";
-import {
-    type Glyph,
-    type Headline,
-    inkDepth,
-    padding,
-    stamp,
-    typeface,
-    typeset,
-} from "./glyphs";
+import { Dust } from "./dust";
+import { inkDepth, padding, typeface, typeset } from "./glyphs";
 import { interruptions } from "./interruptions";
-import { Letters } from "./letters";
-import {
-    type InkFilter,
-    Papers,
-    type PrintLayer,
-    printOpacity,
-    windCarry,
-} from "./papers";
+import type { Letters } from "./letters";
+import { type InkFilter, Papers } from "./papers";
 import { Peel } from "./peel";
 import type { Poster } from "./poster";
-import type { Water } from "./water";
+import {
+    bend,
+    clipStrip,
+    drawStrip,
+    type Strip,
+    stripDistance,
+    stripPose,
+} from "./strip";
 
-const bendLength = 3.2;
 const stillTilt = -0.108;
-const randomSpin = () =>
-    (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.random() * 2.2);
-const highlightedPaper = (night: boolean) => (night ? "#ffd36a" : blue);
 const allInk = () => true;
-
-type Dust = Point & {
-    background: boolean;
-    layer: PrintLayer | null;
-    size: number;
-    speed: number;
-    glyph: Glyph;
-    age: number;
-    angle: number;
-    spin: number;
-    vx: number;
-};
-
-export type Strip = Point &
-    Headline & {
-        home: number;
-        edge: boolean;
-        background: boolean;
-        face: Map<string, Glyph>;
-        layer: PrintLayer | null;
-        peel: Peel | null;
-        direction: number;
-        initialSize: number;
-        speed: number;
-        fall: number;
-        curl: number;
-        compression: number;
-        breeze: number;
-        tilt: number;
-        end: number;
-        opacity: number;
-        cut: number;
-        story: number;
-    };
 
 // Start with an interruption that fits between the type clouds and the
 // cloth. Later ones can be longer and feed through a word at a time.
 function openingIndex({ face, size }: Strip, room: number) {
-    const widths = interruptions.map((text) => {
-        let width = 2 * padding;
-        for (const char of text) {
-            width += (face.get(char)?.advance ?? 0) * size;
-        }
-        return width;
-    });
+    const widths = interruptions.map(
+        (text) => typeset(text, face, size).length,
+    );
     if (widths[0] !== undefined && widths[0] <= room) {
         return 0;
     }
@@ -92,85 +41,30 @@ function openingIndex({ face, size }: Strip, room: number) {
     );
 }
 
-// Work in the strip's own coordinates. Along the line is positive x.
-// The last three em buckle outwards under load. A quadratic bend shares
-// position and tangent with the straight paper at both ends.
-function bend(a: Strip, along: number) {
-    const length = a.size * bendLength;
-    const u = Math.max(0, 1 + along / length);
-    const t = Math.min(1, u);
-    const weight = t * (2 * u - t);
-    const turn = -a.curl;
-    const shorten = Math.abs(turn) * 0.62;
-    const gradient = (2 * t) / length;
-    const dx = 1 - shorten * gradient;
-    const dy = turn * gradient;
-    return {
-        x: along - shorten * weight,
-        y: turn * weight,
-        angle: Math.atan2(dy, dx),
-        dx,
-        dy,
-    };
-}
-
-function backing(
-    c: Drawing,
-    a: Strip,
-    start: number,
-    end: number,
-    height: number,
-) {
-    if (!a.curl) {
-        c.fillRect(start, -height / 2, end - start, height);
-        return;
-    }
-    const from = Math.max(start, -a.size * bendLength);
-    c.beginPath();
-    c.moveTo(start, -height / 2);
-    for (const side of [-1, 1]) {
-        for (let i = 0; i <= 10; i++) {
-            const t = side < 0 ? i / 10 : 1 - i / 10;
-            const p = bend(a, lerp(from, end, t));
-            const offset = (side * height) / 2;
-            c.lineTo(
-                p.x - Math.sin(p.angle) * offset,
-                p.y + Math.cos(p.angle) * offset,
-            );
-        }
-    }
-    c.lineTo(start, height / 2);
-    c.fill();
-}
-
 export class Rain {
     private readonly random = randomStream(6238);
     private readonly strips: Strip[] = [];
     private readonly sideSpan: number;
     private readonly papers: Papers;
-    private readonly dust: Dust[] = [];
+    private readonly dust: Dust;
     private activeStrips: Strip[] = [];
-    private activeDust: Dust[] = [];
     private wind = 0;
     private gustSpeed = 0;
     private opening = 0;
     private sequence = 0;
     private outside = 0;
     private unread: readonly number[];
-    readonly letters: Letters;
     opacity = 1;
     hover: Strip | null = null;
 
     constructor(
         private readonly g: Geometry,
-        private readonly c: Drawing,
         private readonly sky: Poster,
-        water: Water,
-        unread: readonly number[],
+        private readonly letters: Letters,
+        progress: ReadingProgress,
     ) {
         this.papers = new Papers(g);
-        this.letters = new Letters(g, water);
-        this.unread = unread;
+        this.unread = progress.unread;
         const { w, x, R, s, portrait } = g;
         const margin = x - R;
         const sides = Math.max(
@@ -240,34 +134,8 @@ export class Rain {
         this.strips.sort(
             (a, b) => ((a.home * 0.618) % 1) - ((b.home * 0.618) % 1),
         );
-        const chars = interruptions.join("").replaceAll(" ", "");
-        const count = Math.round(clamp(w / (s * 16), 32, 140));
-        for (let i = 0; i < count; i++) {
-            // Spread even a partial set of unread stories across the sky.
-            const px = ((i * 0.618 + this.random() / count) % 1) * w;
-            const end = Math.abs(px - x) < R ? g.heightAt(px) : g.floor;
-            const depth = this.random();
-            const glyph = typeface(false, true).get(
-                chars.charAt(Math.floor(this.random() * chars.length)),
-            );
-            if (!glyph) {
-                continue;
-            }
-            this.dust.push({
-                background: i % 3 !== 0,
-                layer: null,
-                x: px,
-                y: lerp(this.cloud(px), end, this.random()),
-                glyph,
-                size: (9 + depth * 7) * s * 0.75,
-                age: 1,
-                angle: Math.random() * tau,
-                spin: randomSpin(),
-                vx: 0,
-                speed: (64 + depth * 92) * s,
-            });
-        }
-        this.setUnread(unread);
+        this.dust = new Dust(g, this.papers, sky, this.random);
+        this.setProgress(progress);
     }
 
     private cloud(x: number) {
@@ -278,16 +146,12 @@ export class Rain {
     // the other lanes to the print when daylight returns.
     uncoverPapers() {
         for (const a of this.strips) {
-            const tail = this.pose(a, a.y - a.length);
+            const tail = stripPose(a, a.y - a.length);
             if (!a.background && !a.peel && tail.y < this.cloud(tail.x)) {
                 this.reset(a);
             }
         }
-        for (const a of this.dust) {
-            if (!a.background && a.y < this.cloud(a.x)) {
-                a.y = -1;
-            }
-        }
+        this.dust.uncoverPapers();
     }
 
     private storyAt(index: number) {
@@ -349,31 +213,14 @@ export class Rain {
         }
     }
 
-    note(x: number, y: number) {
-        const glyph = typeface(true, true).get("♪");
-        if (glyph) {
-            this.letters.release({
-                glyph,
-                x,
-                y: y - 10 * this.g.s,
-                size: 16 * this.g.s,
-                alpha: 1,
-            });
-        }
-    }
-
-    setUnread(unread: readonly number[]) {
+    setProgress({ unread, unreadFraction }: ReadingProgress) {
         const restart = !this.unread.length && !!unread.length;
         this.unread = unread;
-        const fraction = unread.length / stories.length;
         this.activeStrips = this.strips.slice(
             0,
-            Math.ceil(this.strips.length * fraction),
+            Math.ceil(this.strips.length * unreadFraction),
         );
-        this.activeDust = this.dust.slice(
-            0,
-            Math.round(this.dust.length * fraction),
-        );
+        this.dust.setDensity(unreadFraction);
         this.hover = null;
         if (!unread.length) {
             this.letters.clear();
@@ -407,24 +254,7 @@ export class Rain {
             if (!a.line.length || !visible(a.layer)) {
                 continue;
             }
-            if (a.peel) {
-                const p = this.pose(a);
-                const dy = y - p.y;
-                const dx = x - p.x - p.tilt * dy;
-                const cos = Math.cos(p.angle),
-                    sin = Math.sin(p.angle);
-                const along = Math.abs(dx * cos + dy * sin);
-                const d = Math.abs(dy * cos - dx * sin);
-                if (p.lift > 0.1 && along < a.length / 2 + 5 && d < distance) {
-                    best = a;
-                    distance = d;
-                }
-                continue;
-            }
-            if (y < a.y - a.length - 5 || y > a.y - a.cut + 5) {
-                continue;
-            }
-            const d = Math.abs(x - a.x - a.tilt * (y - a.end));
+            const d = stripDistance(a, x, y);
             if (d < distance) {
                 best = a;
                 distance = d;
@@ -437,31 +267,8 @@ export class Rain {
         this.gustSpeed = clamp(this.gustSpeed + dx * 0.004, -0.5, 0.5);
     }
 
-    // Lift just the part that's still in the rain. Keep the original type,
-    // including the spacing and the cut left by letters already shed.
     lift(a: Strip) {
-        const bottom = a.y - a.cut;
-        const tail = a.y - a.length;
-        const top = a.peel ? tail : Math.max(tail, 0);
-        const y = (top + bottom) / 2;
-        const center = this.pose(a, y);
-        const clipping = {
-            story: a.story,
-            x: center.x,
-            y: center.y,
-            tilt: center.tilt,
-            angle: center.angle,
-            length: Math.max(1, bottom - top),
-            size: a.size,
-            color: highlightedPaper(this.sky.night),
-            night: this.sky.night,
-            type: a.line
-                .filter((p) => !p.space && a.y - p.offset > top - a.size)
-                .map((p) => ({
-                    glyph: p.glyph,
-                    x: a.direction * (a.y - p.offset - y),
-                })),
-        };
+        const clipping = clipStrip(a, this.sky.night);
         this.hover = null;
         this.reset(a);
         return clipping;
@@ -484,7 +291,7 @@ export class Rain {
             // few degrees of rotation as the line meets the cloth.
             a.direction = source.direction;
             a.breeze = breeze;
-            a.peel = new Peel(source);
+            a.peel = new Peel(source, this.g.w);
         }
         const { x, R, s, floor } = this.g;
         const pad = a.size * 0.62;
@@ -634,72 +441,7 @@ export class Rain {
         }
     }
 
-    private pose(a: Strip, y = a.y - a.length / 2) {
-        const x = a.x + a.tilt * (y - a.end);
-        return (
-            a.peel?.pose(x, a.tilt, this.g.w) ?? {
-                x,
-                y,
-                angle: (a.direction * Math.PI) / 2,
-                tilt: a.tilt,
-                lift: 1,
-            }
-        );
-    }
-
-    private drawStrip(a: Strip, active: boolean, opacity: number) {
-        if (!a.line.length || a.y - a.cut <= 0) {
-            return;
-        }
-        const { c } = this;
-        const { night } = this.sky;
-        const pigment = night ? (active ? 0 : 2) : active ? 1 : 0;
-        const lead = a.peel ? a.length / 2 : a.y - a.end;
-        const pose = this.pose(a, a.y - lead);
-        c.save();
-        c.translate(pose.x, pose.y);
-        c.transform(1, 0, pose.tilt, 1, 0, 0);
-        c.rotate(pose.angle);
-        const height = a.size * 1.14;
-        if (active) {
-            c.save();
-            c.scale(a.direction, a.direction);
-            c.fillStyle = highlightedPaper(night);
-            c.globalAlpha = opacity;
-            backing(c, a, lead - a.length, lead - a.cut, height);
-            c.restore();
-        }
-        const alpha = lerp(
-            a.layer?.opacity ?? printOpacity,
-            a.opacity,
-            pose.lift,
-        );
-        c.globalAlpha = opacity * (active ? 1 : alpha * (night ? 0.81 : 1));
-        for (const piece of a.line) {
-            if (!piece.space && (a.peel || a.y - piece.offset > -a.size)) {
-                const along = lead - piece.offset;
-                if (!a.curl || along < -a.size * bendLength) {
-                    stamp(c, piece.glyph, pigment, a.size, a.direction * along);
-                } else {
-                    const p = bend(a, along);
-                    c.save();
-                    c.translate(a.direction * p.x, a.direction * p.y);
-                    c.rotate(p.angle);
-                    stamp(c, piece.glyph, pigment, a.size);
-                    c.restore();
-                }
-            }
-        }
-        c.restore();
-    }
-
-    private dustOpacity(size: number) {
-        return ((this.sky.night ? 0.31 : 0.43) * size) / (12 * this.g.s);
-    }
-
     tick(dt: number, t: number, roof: Umbrella) {
-        const { w, x, R, floor, s } = this.g;
-        this.letters.move(dt, roof, this.opacity);
         if (!this.sky.night) {
             this.papers.move(dt, this.hover?.peel?.pinned);
         }
@@ -715,94 +457,30 @@ export class Rain {
                 this.step(a, dt, breeze, roof);
             }
         }
-        const lean = this.wind + breeze;
-        for (const a of this.activeDust) {
-            if (a.y < 0 && !this.sky.night && !a.background) {
-                const letter = this.papers.pluck();
-                if (!letter) {
-                    continue;
-                }
-                Object.assign(a, letter);
-                a.age = 0;
-            }
-            a.age = clamp(a.age + dt / 0.55);
-            // The ink starts at the angle of its printed row. Build up
-            // spin as the letter pulls away and carry it into the landing.
-            const free = clamp(a.age * 1.65);
-            const spin = a.spin * free;
-            const carry = a.layer ? a.vx * windCarry : 0;
-            const vx = lerp(a.vx, carry + lean * a.speed * 0.5, a.age);
-            const vy = a.speed * free;
-            a.angle += spin * dt;
-            a.y += vy * dt;
-            a.x += vx * dt;
-            const under = Math.abs(a.x - x) < R;
-            const end = under ? roof.surface(a.x) : floor;
-            const size = a.size;
-            const slope = under ? roof.slope(a.x, size) : 0;
-            const contact = end - inkDepth(a.glyph, size, slope, a.angle, 0);
-            if (a.y >= contact || a.x < 0 || a.x > w) {
-                if (a.x >= 0 && a.x <= w && a.y - end < 18 * s) {
-                    this.letters.release(
-                        {
-                            glyph: a.glyph,
-                            x: a.x,
-                            y: contact,
-                            size,
-                            alpha: this.dustOpacity(a.size),
-                            angle: a.angle,
-                            spin,
-                            vx,
-                            vy,
-                        },
-                        !under,
-                    );
-                }
-                a.x = this.random() * w;
-                a.y = -this.random() * 120 * s;
-                a.layer = null;
-                a.spin = randomSpin();
-            }
-        }
+        this.dust.move(dt, this.wind + breeze, roof, this.letters);
     }
 
-    private drawInk(includes: InkFilter) {
-        const { c, sky, opacity } = this;
+    private drawInk(c: Drawing, includes: InkFilter) {
+        const { sky, opacity } = this;
         if (!opacity) {
             return;
         }
-        for (const a of this.activeDust) {
-            if (a.y < 0 || !includes(a.layer)) {
-                continue;
-            }
-            c.globalAlpha =
-                opacity *
-                lerp(
-                    a.layer?.opacity ?? printOpacity,
-                    this.dustOpacity(a.size),
-                    a.age,
-                );
-            c.save();
-            c.translate(a.x, a.y);
-            c.rotate(a.angle);
-            stamp(c, a.glyph, sky.night ? 2 : 0, a.size);
-            c.restore();
-        }
+        this.dust.draw(c, opacity, includes);
         for (const a of this.activeStrips) {
             if (includes(a.layer)) {
-                this.drawStrip(a, a === this.hover, opacity);
+                drawStrip(c, a, sky.night, a === this.hover, opacity);
             }
         }
     }
 
-    paint() {
-        const { c, sky } = this;
+    paint(c: Drawing) {
+        const { sky } = this;
         c.save();
         c.clip(sky.wetArea);
         if (sky.night) {
-            this.drawInk(allInk);
+            this.drawInk(c, allInk);
         } else {
-            this.papers.draw(c, (includes) => this.drawInk(includes));
+            this.papers.draw(c, (includes) => this.drawInk(c, includes));
         }
         c.restore();
     }

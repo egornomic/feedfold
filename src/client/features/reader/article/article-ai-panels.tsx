@@ -7,7 +7,8 @@ import {
 } from "lucide-react";
 import { motion, useIsPresent, useReducedMotion } from "motion/react";
 import { lazy, Suspense } from "react";
-import type { AiCustomPrompt, Article } from "../../../../shared/types";
+import type { AiCustomPrompt } from "../../../../shared/ai";
+import type { Article } from "../../../../shared/types";
 import { preloadMathFonts } from "../../../fonts/preload";
 import { surfaceTransition } from "../../../ui/motion";
 import type {
@@ -177,7 +178,10 @@ export function ArticleSummaryPanel({
             ) : null}
 
             {state.kind === "failed" ? (
-                <div className="article-summary-error" role="alert">
+                <div
+                    className="article-summary-error with-inline-icon"
+                    role="alert"
+                >
                     <AlertTriangle aria-hidden="true" size={16} />
                     <div>
                         <strong>{copy.failed}</strong>
@@ -214,7 +218,7 @@ export function ArticleTranslationNotice({
     if (state.kind === "translating") {
         return (
             <div
-                className="article-extraction-state article-translation-state"
+                className="article-extraction-state with-inline-icon article-translation-state"
                 role="status"
             >
                 <LoaderCircle className="spin" aria-hidden="true" size={18} />
@@ -231,7 +235,7 @@ export function ArticleTranslationNotice({
     if (state.kind === "setup-needed") {
         return (
             <div
-                className="article-extraction-state article-translation-state"
+                className="article-extraction-state with-inline-icon article-translation-state"
                 role="note"
             >
                 <Languages aria-hidden="true" size={18} />
@@ -253,7 +257,7 @@ export function ArticleTranslationNotice({
     }
     return (
         <div
-            className="article-extraction-state article-translation-state extraction-failed"
+            className="article-extraction-state with-inline-icon article-translation-state extraction-failed"
             role="alert"
         >
             <AlertTriangle aria-hidden="true" size={18} />

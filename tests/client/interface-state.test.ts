@@ -49,7 +49,7 @@ it("keeps the sidebar choice across keyboard navigation and returns focus after 
     await key("Escape");
     await waitFor("focus to return to Add folder", () => document.activeElement === addFolder);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(fixture.database.bootstrap.getBootstrap(1).folders).toEqual([]);
+    expect(fixture.database.getBootstrap(1).folders).toEqual([]);
   } finally {
     await fixture.close();
   }

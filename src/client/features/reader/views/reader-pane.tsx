@@ -1,76 +1,81 @@
 import { ArrowDown, List } from "lucide-react";
 import { motion, useTransform } from "motion/react";
-import { type ComponentProps, useLayoutEffect } from "react";
-import type { Article } from "../../../../shared/types";
+import { useLayoutEffect } from "react";
+import type { AppSettings, Article } from "../../../../shared/types";
 import { useDelayedPending } from "../../../ui/loading";
-import { ArticleActions } from "../article/article-action-bar";
-import { ArticleDocument, type ArticleView } from "../article/article-document";
+import type { AnimationOrigin } from "../../../ui/motion";
+import { MINIMUM_SWIPE_DISTANCE } from "../../../ui/swipe";
+import { ArticleActionBar } from "../article/article-action-bar";
+import { ArticleDocument } from "../article/article-document";
 import { ArticleGroup } from "../article/article-group";
+import type { ArticleActions } from "../article-actions";
+import type { ArticleEnrichmentController } from "../article-enrichment";
+import type { ArticleQueueController } from "../article-queue";
 import { useArticleGestures } from "../interaction/article-gestures";
-import { MINIMUM_SWIPE_DISTANCE } from "../interaction/article-swipe";
 import {
-    type ArticleNavigation,
+    type ArticleView,
     useArticleTransition,
 } from "../interaction/article-transition";
+import type { ReaderNavigation } from "../navigation";
 import { ArticleContentSkeleton, InlineError } from "../reader-states";
 
-type ReaderProps = ArticleNavigation &
-    Omit<
-        ComponentProps<typeof ArticleActions>,
-        keyof ArticleView | "navigationPending" | "onNext" | "onPrevious"
-    > &
-    Pick<
-        ComponentProps<typeof ArticleDocument>,
-        | "showYouTubeDescriptions"
-        | "onFeedAction"
-        | "onRegenerateSummary"
-        | "onOpenAiSettings"
-        | "onFilterSelection"
-    > &
-    Pick<
-        ComponentProps<typeof ArticleGroup>,
-        "onOpen" | "onAdvance" | "hasNext" | "singleKeyShortcuts"
-    > & {
-        view: ArticleView;
-        previousArticle: Article | undefined;
-        nextArticle: Article | undefined;
-        focusHeading: number | undefined;
-        onFocusHeading: () => void;
-        onRetryContent: () => void;
-        onBack: (keyboard: boolean) => void;
+export function ReaderPane({
+    article,
+    queue,
+    actions,
+    enrichment,
+    settings,
+    route,
+}: {
+    article: Article;
+    queue: ArticleQueueController;
+    actions: ArticleActions;
+    enrichment: ArticleEnrichmentController;
+    settings: AppSettings;
+    route: ReaderNavigation;
+}) {
+    const { articles, activeArticleIndex, contentLoaded, contentError } = queue;
+    const previousArticle = articles[activeArticleIndex - 1];
+    const nextArticle = articles[activeArticleIndex + 1];
+    const view: ArticleView = {
+        article,
+        story: queue.activeStory,
+        contentLoaded,
+        contentError,
+        text: enrichment.textFor(article),
+        summaryState: enrichment.summaryState,
+        translationState: enrichment.translationState,
     };
-
-export function ReaderPane(props: ReaderProps) {
-    const {
-        view,
-        previousArticle,
-        nextArticle,
-        focusHeading,
-        onFocusHeading,
-        onBack,
-        onToggleFullContent,
-    } = props;
-    const { article, contentLoaded, contentError } = view;
+    const { keyboardFocus, clearKeyboardFocus } = actions;
+    const focusHeading =
+        !route.pending &&
+        keyboardFocus?.kind === "article" &&
+        keyboardFocus.articleId === route.routedArticleId
+            ? keyboardFocus.articleId
+            : undefined;
     // A group or a prepared player is usable while the body loads. Show
     // the next group's titles as soon as its skip action becomes available.
     const waiting = !contentLoaded && !contentError;
     const loading = useDelayedPending(waiting, article.id);
     const transition = useArticleTransition(
         view,
-        props,
+        {
+            canPrevious: activeArticleIndex > 0,
+            canNext: !!nextArticle || queue.canCheckForMore,
+            moveArticle: actions.moveArticle,
+        },
         waiting && !loading && !article.media && !view.story,
     );
     const { activeView: active, stage, slides, reduced } = transition;
+    const navigationReady =
+        !transition.pending && active.article.id === article.id;
     const pull =
-        !active.fullContentVisible &&
-        active.article.url &&
-        !active.article.media
-            ? () => onToggleFullContent(active.article)
+        active.text.fullContent === "available" ||
+        active.text.fullContent === "cached"
+            ? () => void enrichment.toggleFullContent(active.article)
             : undefined;
     const { pullY, pullState, ...gestures } = useArticleGestures(
         transition,
-        props.canPrevious,
-        props.canNext,
         pull,
     );
     const pullReady = pullState === "ready";
@@ -90,9 +95,29 @@ export function ReaderPane(props: ReaderProps) {
         const heading = header?.querySelector("h2") ?? header;
         if (heading) {
             heading.focus({ preventScroll: true });
-            onFocusHeading();
+            clearKeyboardFocus();
         }
-    }, [active.article.id, focusHeading, onFocusHeading, stage]);
+    }, [active.article.id, focusHeading, clearKeyboardFocus, stage]);
+
+    function filterSelectedText(
+        article: Article,
+        text: string,
+        origin: AnimationOrigin,
+    ) {
+        const pattern = text.replace(/\s+/g, " ").trim();
+        if (pattern) {
+            route.openRulesFromArticle({
+                article,
+                origin,
+                pattern,
+                articleIndex: Math.max(
+                    0,
+                    queue.articles.findIndex((item) => item.id === article.id),
+                ),
+                returnRoute: route.readerRoute,
+            });
+        }
+    }
 
     // React must never move a prepared iframe in the DOM. Keep siblings
     // in stable ID order as the active page and its neighbours change.
@@ -125,7 +150,9 @@ export function ReaderPane(props: ReaderProps) {
                         type="button"
                         aria-label="Back to articles"
                         data-tooltip="Back to articles"
-                        onClick={(event) => onBack(event.detail === 0)}
+                        onClick={(event) =>
+                            actions.returnToQueue(event.detail === 0)
+                        }
                     >
                         <List aria-hidden="true" size={16} />
                     </button>
@@ -133,13 +160,13 @@ export function ReaderPane(props: ReaderProps) {
                         className="reader-action-divider"
                         aria-hidden="true"
                     />
-                    <ArticleActions
-                        {...props}
-                        {...active}
-                        navigationPending={
-                            transition.pending ||
-                            active.article.id !== article.id
-                        }
+                    <ArticleActionBar
+                        view={active}
+                        settings={settings}
+                        actions={actions}
+                        enrichment={enrichment}
+                        canPrevious={transition.canPrevious && navigationReady}
+                        canNext={transition.canNext && navigationReady}
                     />
                 </div>
             </div>
@@ -191,14 +218,34 @@ export function ReaderPane(props: ReaderProps) {
                             inert={!selected}
                         >
                             <ArticleDocument
-                                {...props}
+                                settings={settings}
+                                onToggleFullContent={
+                                    enrichment.toggleFullContent
+                                }
+                                onRegenerateSummary={
+                                    enrichment.regenerateArticleSummary
+                                }
+                                onOpenAiSettings={() =>
+                                    route.navigate({
+                                        kind: "settings",
+                                        category: "ai",
+                                    })
+                                }
+                                onFilterSelection={filterSelectedText}
                                 article={article}
                                 view={page}
                                 active={selected}
                                 groupNavigation={
                                     page?.story && (
                                         <ArticleGroup
-                                            {...props}
+                                            onOpen={actions.openArticle}
+                                            onAdvance={actions.moveArticle}
+                                            hasNext={
+                                                !!nextArticle || queue.hasMore
+                                            }
+                                            singleKeyShortcuts={
+                                                settings.singleKeyShortcuts
+                                            }
                                             story={page.story}
                                             article={article}
                                         />
@@ -209,7 +256,7 @@ export function ReaderPane(props: ReaderProps) {
                                         <InlineError
                                             title="Could not load the article"
                                             detail={page.contentError}
-                                            retry={props.onRetryContent}
+                                            retry={queue.retryRoutedArticle}
                                         />
                                     ) : (
                                         loading && <ArticleContentSkeleton />

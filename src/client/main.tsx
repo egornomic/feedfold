@@ -4,13 +4,13 @@ import "./fonts/plex.css";
 import { assert } from "../shared/assert";
 import { App, startSession } from "./app/app";
 import { ApplicationBoundary } from "./app/application-boundary";
-import { registerUpdates } from "./app/updates";
 import { onPageSwap, skipTransition } from "./features/landing/entry-motion";
 import { isDesktopApp } from "./platform/desktop";
+import { registerUpdates } from "./platform/updates";
 import "./styles/base.css";
 import "./ui/overlays.css";
 
-if (import.meta.env.PROD && !isDesktopApp() && "serviceWorker" in navigator) {
+if (import.meta.env.PROD && !isDesktopApp && "serviceWorker" in navigator) {
     // Registration must not depend on the reader mounting successfully.
     void registerUpdates().catch((error) =>
         console.error("Could not register feedfold updates.", error),
@@ -20,7 +20,7 @@ if (import.meta.env.PROD && !isDesktopApp() && "serviceWorker" in navigator) {
 const root = document.getElementById("root");
 assert(root, "The feedfold root element is missing.");
 const StressApp = import.meta.env.DEV
-    ? (await import("../demo/stress-app")).StressApp
+    ? (await import("../demo/development/app")).StressApp
     : null;
 const application = StressApp ? (
     <StressApp />

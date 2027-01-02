@@ -2,42 +2,38 @@ import {
     type QueryClient,
     QueryClientProvider,
     queryOptions,
-    useMutation,
     useQuery,
     useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { preconnect } from "react-dom";
-import type { SessionUser } from "../../shared/types";
+import type { SessionUser } from "../../shared/auth";
+import { api } from "../api/api";
+import type { readerApi } from "../api/api-client";
 import {
     ApiError,
     AUTH_REQUIRED_EVENT,
-    api,
-    appUrl,
     errorMessage,
-} from "../api/api";
-import type { readerApi } from "../api/api-client";
+} from "../api/api-contract";
 import { forgetStartupAccount } from "../api/browser-api";
+import { startupRoute } from "../features/navigation/route";
+import { onboardingSource } from "../features/onboarding/onboarding-state";
+import { readerPageQuery } from "../features/reader/reader-state";
+import { createQueryClient, readerKeys } from "../library/cache";
 import {
     articlePagesQuery,
     articleQuery,
     bootstrapQuery,
-    createQueryClient,
-    readerKeys,
     rulesQuery,
-} from "../api/query";
-import { onboardingSource } from "../features/onboarding/onboarding-state";
+} from "../library/queries";
+import { appUrl } from "../platform/app-url";
 import {
     restoreStartupAppearance,
-    storedArticleFilter,
-    storedReadingMode,
-} from "../features/reader/reader-preferences";
-import { readerPageQuery } from "../features/reader/reader-state";
-import { isDesktopApp } from "../platform/desktop";
+    startupReadingOptions,
+} from "../session/preferences";
 import { screenQuery } from "../ui/loading";
 import { SessionLoading, StartupError } from "../ui/startup";
 import { Entry } from "./entry";
-import { startupRoute } from "./route";
 
 const readerBundle = screenQuery("reader", () => {
     preconnect("https://i.ytimg.com");
@@ -49,12 +45,8 @@ function preloadReader(
     accountId: string,
     reader: ReturnType<typeof readerApi>,
 ) {
-    const storage = window.localStorage;
-    const mode = storedReadingMode(accountId, storage);
-    const route = startupRoute(
-        import.meta.env.BASE_URL,
-        storedArticleFilter(accountId, storage, mode) ?? "unread",
-    );
+    const { mode, filter } = startupReadingOptions(accountId);
+    const route = startupRoute(filter);
     void client.prefetchQuery({ ...bootstrapQuery(reader), retry: false });
     void client.prefetchQuery({ ...rulesQuery(reader), retry: false });
     if (route.kind === "reader") {
@@ -78,7 +70,7 @@ const sessionQuery = queryOptions({
         const session = api.session();
         const startup = api.startupReader?.(session);
         // Desktop and demo data are local. Only the screen needs a head start.
-        const local = isDesktopApp() || !api.startupReader;
+        const local = !api.startupReader;
         if (local) {
             void client.prefetchQuery(readerBundle);
         } else if (startup && !onboardingSource(startup.accountId)) {
@@ -139,11 +131,6 @@ function Session() {
     const client = useQueryClient();
     const [onboardingComplete, setOnboardingComplete] = useState(false);
     const session = useQuery(sessionQuery);
-    const { mutateAsync: logout } = useMutation({
-        mutationFn: api.logout,
-        onSettled: () => signedOut(),
-    });
-
     const clearSession = useCallback(() => {
         // Keep the observed session query so subscribers receive the signed-out value.
         client.removeQueries({
@@ -172,8 +159,11 @@ function Session() {
     const opening =
         session.isPending || (!!user && !needsSetup && reader.isPending);
     useLayoutEffect(
-        () => (opening ? restoreStartupAppearance() : undefined),
-        [opening],
+        () =>
+            opening
+                ? restoreStartupAppearance(user?.id ?? api.startupAccountId())
+                : undefined,
+        [opening, user?.id],
     );
     if (session.isPending) {
         return <SessionLoading checkingSession />;
@@ -212,14 +202,5 @@ function Session() {
         return <SessionLoading />;
     }
     const AppShell = reader.data.default;
-    return (
-        <AppShell
-            key={user.id}
-            user={user}
-            onLogout={async () => {
-                await logout();
-            }}
-            onAccountDeleted={signedOut}
-        />
-    );
+    return <AppShell key={user.id} user={user} onSignedOut={signedOut} />;
 }

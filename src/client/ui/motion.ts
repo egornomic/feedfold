@@ -1,8 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-const MOTION_EXIT_MS = 140;
-const REDUCED_MOTION_EXIT_MS = 200;
-
 // A critically damped spring with a 0.32 s response for swipe releases.
 const SWIPE_OMEGA = (2 * Math.PI) / 0.32;
 export const swipeSpring = {
@@ -14,7 +11,7 @@ export const swipeSpring = {
     restSpeed: 5,
 } as const;
 
-export type MotionState = "open" | "closed";
+type MotionState = "open" | "closed";
 
 export type AnimationOrigin = { x: number; y: number };
 
@@ -54,15 +51,6 @@ export function setTriggerOrigin(
 
 export function interactionMotionIsInstant(): boolean {
     return document.documentElement.dataset.inputModality === "keyboard";
-}
-
-export function motionExitDuration(): number {
-    if (interactionMotionIsInstant()) {
-        return 0;
-    }
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? REDUCED_MOTION_EXIT_MS
-        : MOTION_EXIT_MS;
 }
 
 export function useMotionPresence(
@@ -108,28 +96,6 @@ export function useMotionPresence(
         ref,
         state,
     };
-}
-
-// A leaving element gives its space back while it fades, so its siblings close the gap in the same
-// motion instead of jumping once the fade ends.
-export function collapseWhileExiting(element: HTMLElement, duration: number) {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        return;
-    }
-    element.animate(
-        [
-            {
-                height: `${element.offsetHeight}px`,
-                paddingBlock: getComputedStyle(element).paddingBlock,
-            },
-            { height: "0px", paddingBlock: "0px" },
-        ],
-        {
-            duration,
-            easing: "cubic-bezier(0.23, 1, 0.32, 1)",
-            fill: "forwards",
-        },
-    );
 }
 
 export function cssTimeMilliseconds(

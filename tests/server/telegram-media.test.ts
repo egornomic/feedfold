@@ -1,23 +1,14 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { createApp } from "../../src/server/app.js";
-import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
-import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
-import { TelegramMediaService } from "../../src/server/telegram-media.js";
-import type { TelegramArticleMedia } from "../../src/shared/types.js";
+import { describe, expect, it } from "vitest";
+import { DesktopApi } from "../../src/desktop/api.js";
+import { serverPolicy } from "../../src/server/service-policy.js";
+import type { TelegramArticleMedia } from "../../src/shared/telegram.js";
+import { createTestApp } from "../helpers/app.js";
+import { desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+import { fetchFrom, serve } from "../helpers/publisher.js";
+import { afterTest } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 const EMBED_HTML = `<!doctype html><html><body>
   <div class="tgme_widget_message" data-post="Example_Channel/42">
@@ -33,9 +24,8 @@ const EMBED_HTML = `<!doctype html><html><body>
 
 describe("Telegram article media", () => {
   it("resolves fresh media for an owned article and exposes stable authenticated URLs", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-telegram-media-test-"));
-    const database = new AppDatabase(join(directory, "feedfold.db"));
-    const authService = new AuthService(database.auth, 20, { maxAccounts: 100 });
+    const database = openTestDatabase(":memory:", 20, serverPolicy({ outboundRequestsPerDay: 1 }));
+    const authService = createTestAuth(database, { maxAccounts: 100 });
     const reader = await authService.register("reader", "reader-password");
     const otherReader = await authService.register("other", "reader-password");
     if (!reader || !otherReader) throw new Error("Expected test accounts");
@@ -44,7 +34,7 @@ describe("Telegram article media", () => {
       feedUrl: "https://t.me/Example_Channel",
       title: "Example Channel",
     });
-    completeFeedRefresh(database.feeds, feed.id, {
+    completeFeedRefresh(database, feed.id, {
       httpStatus: 200,
       etag: null,
       parsed: {
@@ -67,31 +57,20 @@ describe("Telegram article media", () => {
     const article = database.articles.listArticlePage(reader.user.id, { state: "all" }).articles[0];
     if (!article) throw new Error("Expected a stored article");
 
-    const extraction = new ExtractionQueue(database.extractions, 1, 1_000);
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task), 1_000),
-      1,
-    );
-    const telegramMedia = new TelegramMediaService(1_000, async () =>
-      Promise.resolve(new Response(EMBED_HTML, { status: 200 })),
-    );
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue: extraction,
-        refreshService: refresh,
-        telegramMediaService: telegramMedia,
-      }),
-      authService,
+    const origin = await serve((request, response) => {
+      const url = new URL(request.url ?? "/", "http://localhost");
+      if (
+        url.pathname.toLowerCase() !== "/example_channel/42" ||
+        url.searchParams.get("embed") !== "1"
+      ) {
+        return response.writeHead(404).end();
+      }
+      return response.writeHead(200, { "Content-Type": "text/html" }).end(EMBED_HTML);
     });
-    cleanups.push(
-      () => rm(directory, { recursive: true, force: true }),
-      () => database.close(),
-      () => Promise.all([refresh.stop(), extraction.stop()]).then(() => undefined),
-      () => app.close(),
-    );
+    const { app, close, services } = await createTestApp(database, authService, {
+      fetchSource: fetchFrom(origin),
+    });
+    afterTest(close);
     const readerCookie = `feedfold_session=${reader.token}`;
     const request = (url: string) =>
       app.inject({ method: "GET", url, headers: { cookie: readerCookie } });
@@ -101,7 +80,13 @@ describe("Telegram article media", () => {
       imageUrl: `/api/articles/${article.id}/telegram-media-preview`,
     });
 
-    const metadataResponse = await request(`/api/articles/${article.id}/telegram-media`);
+    // The preview and the open article have one publisher request left between them.
+    const [previewResponse, metadataResponse] = await Promise.all([
+      request(`/api/articles/${article.id}/telegram-media-preview`),
+      request(`/api/articles/${article.id}/telegram-media`),
+    ]);
+    expect(previewResponse.statusCode).toBe(302);
+    expect(previewResponse.headers.location).toBe("https://cdn.example.test/photo-current.jpg");
     expect(metadataResponse.statusCode).toBe(200);
     expect(metadataResponse.json<TelegramArticleMedia>()).toEqual({
       items: [
@@ -120,9 +105,23 @@ describe("Telegram article media", () => {
       ],
     });
 
-    const previewResponse = await request(`/api/articles/${article.id}/telegram-media-preview`);
-    expect(previewResponse.statusCode).toBe(302);
-    expect(previewResponse.headers.location).toBe("https://cdn.example.test/photo-current.jpg");
+    const desktop = desktopReader(new DesktopApi(services));
+    expect(await desktop.telegramArticleMedia(article.id)).toEqual({
+      items: [
+        {
+          kind: "image",
+          sourceUrl: "https://cdn.example.test/photo-current.jpg",
+          posterUrl: null,
+          aspectRatio: null,
+        },
+        {
+          kind: "video",
+          sourceUrl: "https://cdn.example.test/video-current.mp4?token=fresh",
+          posterUrl: "https://cdn.example.test/poster-current.jpg",
+          aspectRatio: 0.5625,
+        },
+      ],
+    });
 
     const videoResponse = await request(`/api/articles/${article.id}/telegram-media/1/source`);
     expect(videoResponse.statusCode).toBe(302);

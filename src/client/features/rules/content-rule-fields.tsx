@@ -1,5 +1,9 @@
 import { Check } from "lucide-react";
-import type { ParagraphCondition } from "../../../shared/types";
+import type { ParagraphCondition } from "../../../shared/rules";
+import {
+    CONTENT_TARGETS,
+    RULE_PATTERN_MAX_LENGTH,
+} from "../../../shared/rules";
 
 // Show the same paragraph in both options. Only the extent of the highlight changes.
 function TargetIllustration({ section }: { section: boolean }) {
@@ -66,7 +70,7 @@ export function ContentRuleFields({
     paragraph: ParagraphCondition;
     onChange: (paragraph: ParagraphCondition) => void;
 }) {
-    const length = paragraph.pattern.trim().length;
+    const excess = paragraph.pattern.trim().length - RULE_PATTERN_MAX_LENGTH;
     return (
         <>
             <div className="rule-phrase">
@@ -97,15 +101,15 @@ export function ContentRuleFields({
                     onChange={(event) =>
                         onChange({ ...paragraph, pattern: event.target.value })
                     }
-                    aria-invalid={length > 500}
+                    aria-invalid={excess > 0}
                     aria-describedby={
-                        length > 500 ? "rule-phrase-error" : undefined
+                        excess > 0 ? "rule-phrase-error" : undefined
                     }
                 />
-                {length > 500 && (
+                {excess > 0 && (
                     <p id="rule-phrase-error" role="alert">
-                        Shorten the phrase by {length - 500} character
-                        {length === 501 ? "" : "s"}.
+                        Shorten the phrase by {excess} character
+                        {excess === 1 ? "" : "s"}.
                     </p>
                 )}
             </div>
@@ -115,7 +119,7 @@ export function ContentRuleFields({
             >
                 <legend>What to hide</legend>
                 <div className="rule-target-options">
-                    {(["paragraph", "section"] as const).map((target) => (
+                    {CONTENT_TARGETS.map((target) => (
                         <label className="rule-target-option" key={target}>
                             <input
                                 type="radio"

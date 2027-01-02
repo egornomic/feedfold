@@ -1,0 +1,92 @@
+export const MINIMUM_SWIPE_DISTANCE = 64;
+const MINIMUM_INTENT_DISTANCE = 10;
+const HORIZONTAL_DOMINANCE = 1.25;
+const MOMENTUM_DECELERATION_RATE = 0.99;
+const RUBBER_BAND_CONSTANT = 0.55;
+
+export type SwipeDirection = "previous" | "next";
+export type SwipeIntent = "pending" | "horizontal" | "vertical";
+
+interface SwipeGesture {
+    startX: number;
+    startY: number;
+    endX: number;
+    endY: number;
+    horizontalVelocity: number;
+}
+
+export function swipeDirection({
+    startX,
+    startY,
+    endX,
+    endY,
+    horizontalVelocity,
+}: SwipeGesture): SwipeDirection | null {
+    const horizontalDistance = endX - startX;
+    const verticalDistance = endY - startY;
+    const projectedDistance =
+        horizontalDistance +
+        (horizontalVelocity * MOMENTUM_DECELERATION_RATE) /
+            (1 - MOMENTUM_DECELERATION_RATE);
+
+    if (
+        Math.abs(horizontalDistance) < MINIMUM_INTENT_DISTANCE ||
+        Math.abs(projectedDistance) < MINIMUM_SWIPE_DISTANCE ||
+        Math.abs(horizontalDistance) <
+            Math.abs(verticalDistance) * HORIZONTAL_DOMINANCE
+    ) {
+        return null;
+    }
+
+    return projectedDistance < 0 ? "next" : "previous";
+}
+
+export function swipeIntent(
+    horizontalDistance: number,
+    verticalDistance: number,
+): SwipeIntent {
+    if (
+        Math.hypot(horizontalDistance, verticalDistance) <
+        MINIMUM_INTENT_DISTANCE
+    ) {
+        return "pending";
+    }
+
+    const horizontalMagnitude = Math.abs(horizontalDistance);
+    const verticalMagnitude = Math.abs(verticalDistance);
+    if (horizontalMagnitude >= verticalMagnitude * HORIZONTAL_DOMINANCE) {
+        return "horizontal";
+    }
+    if (verticalMagnitude >= horizontalMagnitude * HORIZONTAL_DOMINANCE) {
+        return "vertical";
+    }
+    return "pending";
+}
+
+export function pullOffset(dx: number, dy: number): number {
+    if (dy <= 0 || swipeIntent(dx, dy) !== "vertical") {
+        return 0;
+    }
+    if (dy <= MINIMUM_SWIPE_DISTANCE) {
+        return dy;
+    }
+    const extra = dy - MINIMUM_SWIPE_DISTANCE;
+    return (
+        MINIMUM_SWIPE_DISTANCE +
+        swipeOffset(extra, MINIMUM_SWIPE_DISTANCE, false)
+    );
+}
+
+export function swipeOffset(
+    distance: number,
+    surfaceWidth: number,
+    directionAvailable: boolean,
+): number {
+    if (directionAvailable || surfaceWidth <= 0) {
+        return distance;
+    }
+    return (
+        (distance * surfaceWidth * RUBBER_BAND_CONSTANT) /
+        (surfaceWidth + RUBBER_BAND_CONSTANT * Math.abs(distance))
+    );
+}

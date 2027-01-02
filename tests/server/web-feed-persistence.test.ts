@@ -1,30 +1,21 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import type { ParsedFeed } from "../../src/server/features/shared.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
+import type { ParsedFeed } from "../../src/server/features/feeds/publication.js";
+import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
-import type { WebFeedConfig } from "../../src/shared/types.js";
+import type { WebFeedConfig } from "../../src/shared/api/web-feeds.js";
+import type { Feed } from "../../src/shared/types.js";
 import { completeFeedRefresh, failFeedRefresh } from "../helpers/feeds.js";
+import { localFeedClients } from "../helpers/refresh.js";
+import { temporaryPath } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
 
-const directories: string[] = [];
-const TEST_USER_ID = 1;
-
-afterEach(async () => {
-  for (const directory of directories.splice(0)) {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-async function temporaryDatabase(): Promise<AppDatabase> {
-  const directory = await mkdtemp(join(tmpdir(), "feedfold-web-feed-test-"));
-  directories.push(directory);
-  return new AppDatabase(join(directory, "feedfold.db"));
+function selection(feed: Feed, config: WebFeedConfig) {
+  if (!feed.webSelectionId) throw new Error("Missing current selection");
+  return { savedSelectionId: feed.webSelectionId, config };
 }
+
+const TEST_USER_ID = 1;
 
 function config(pageUrl: string, item = ".card"): WebFeedConfig {
   return {
@@ -57,8 +48,8 @@ function article(externalId: string, title: string, url: string) {
 describe("web feed persistence", () => {
   it("keeps a saved selection healthy when shutdown cancels its previous refresh", async () => {
     const database = new AppDatabase(":memory:");
-    const loader = new DefaultFeedSourceLoader((task) => database.feeds.runOutbound(task));
-    const refresh = new FeedRefreshService(database.feeds, loader, 1);
+    const loader = localFeedClients(database.quotas);
+    const refresh = new FeedRefreshService(database, loader, 1);
     try {
       const active = database.feeds.createFeed(TEST_USER_ID, {
         feedUrl: "https://example.test/active.xml",
@@ -70,15 +61,20 @@ describe("web feed persistence", () => {
         articles: [article("one", "One", `${pageUrl}/one`)],
       };
       const queued = database.feeds.createWebFeed(TEST_USER_ID, {
+        httpStatus: 200,
         title: parsed.title,
-        pageUrl,
         config: config(pageUrl),
         folderId: null,
         parsed,
       });
       refresh.request([active.id, queued.id]);
       expect(database.feeds.getFeed(TEST_USER_ID, queued.id)?.refreshing).toBe(true);
-      database.feeds.updateWebFeedSelection(TEST_USER_ID, queued.id, config(pageUrl), parsed);
+      database.feeds.updateWebFeedSelection(
+        TEST_USER_ID,
+        queued.id,
+        selection(queued, config(pageUrl)),
+        { parsed: parsed, httpStatus: 200 },
+      );
       await refresh.stop();
       expect(database.feeds.getFeed(TEST_USER_ID, queued.id)).toMatchObject({
         refreshing: false,
@@ -99,7 +95,7 @@ describe("web feed persistence", () => {
     });
     const desktopDatabase = new AppDatabase(":memory:");
     try {
-      const auth = new AuthService(database.auth, 20, {
+      const auth = createTestAuth(database, {
         maxAccounts: 100,
         registrationMode: "open",
       });
@@ -110,9 +106,9 @@ describe("web feed persistence", () => {
         const pageUrl = `https://example.test/updates/${index}`;
         return {
           title: "Updates",
-          pageUrl,
           folderId: null,
           config: config(pageUrl),
+          httpStatus: 200,
           parsed: {
             title: "Updates",
             siteUrl: pageUrl,
@@ -127,13 +123,18 @@ describe("web feed persistence", () => {
         `This account can subscribe to up to ${limit} web feeds.`,
       );
       const shared = database.feeds.createWebFeed(otherReader.user.id, input(0));
-      expect(database.feeds.sourceIdForFeed(shared.id)).toBe(
-        database.feeds.sourceIdForFeed(first.id),
+      expect(database.sources.sourceIdForFeed(shared.id)).toBe(
+        database.sources.sourceIdForFeed(first.id),
       );
       const rss = database.feeds.createFeed(1, { feedUrl: "https://example.test/rss" });
       const changed = input(3);
-      database.feeds.updateWebFeedSelection(1, second.id, changed.config, changed.parsed);
-      expect(database.feeds.getWebFeedConfig(1, second.id)).toEqual(changed.config);
+      database.feeds.updateWebFeedSelection(
+        1,
+        second.id,
+        selection(second, changed.config),
+        changed,
+      );
+      expect(database.feeds.webFeedSelection(1, second.id).config).toEqual(changed.config);
       database.feeds.deleteFeed(1, first.id);
       const replacement = database.feeds.createWebFeed(1, input(2));
       expect(new Set(database.feeds.listFeeds(1).map((feed) => feed.id))).toEqual(
@@ -150,14 +151,14 @@ describe("web feed persistence", () => {
   });
 
   it("updates the thumbnail when a web entry's image alone changes", async () => {
-    const database = await temporaryDatabase();
+    const database = new AppDatabase(temporaryPath());
     const pageUrl = "https://example.test/updates";
     const item = article("one", "One", `${pageUrl}/one`);
     const parsed = { title: "News", siteUrl: pageUrl, articles: [item] };
     try {
       const feed = database.feeds.createWebFeed(1, {
+        httpStatus: 200,
         title: parsed.title,
-        pageUrl,
         folderId: null,
         config: config(pageUrl),
         parsed,
@@ -165,7 +166,7 @@ describe("web feed persistence", () => {
       const [original] = database.articles.listArticlePage(1, { state: "all" }).articles;
       if (!original) throw new Error("No article delivered");
       for (const imageUrl of [`${pageUrl}/cover.jpg`, `${pageUrl}/new.jpg`, null]) {
-        completeFeedRefresh(database.feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: { ...parsed, articles: [{ ...item, imageUrl }] },
@@ -178,7 +179,7 @@ describe("web feed persistence", () => {
   });
 
   it("limits a new page subscription without importing the skipped backlog later", async () => {
-    const database = await temporaryDatabase();
+    const database = new AppDatabase(temporaryPath());
     const pageUrl = "https://example.test/updates";
     try {
       const initialArticles = Array.from({ length: 12 }, (_, index) => {
@@ -186,8 +187,8 @@ describe("web feed persistence", () => {
         return article(`web:${number}`, `Update ${number}`, `${pageUrl}/${number}`);
       });
       const feed = database.feeds.createWebFeed(TEST_USER_ID, {
+        httpStatus: 200,
         title: "Updates",
-        pageUrl,
         folderId: null,
         config: config(pageUrl),
         parsed: { title: "Updates", siteUrl: pageUrl, articles: initialArticles },
@@ -201,7 +202,7 @@ describe("web feed persistence", () => {
           .sort(),
       ).toEqual(Array.from({ length: 10 }, (_, index) => `Update ${index + 1}`).sort());
 
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -226,9 +227,9 @@ describe("web feed persistence", () => {
   it.each([false, true])(
     "keeps a saved link and downloaded text through a repair (shared selection: %s)",
     async (shared) => {
-      const database = await temporaryDatabase();
+      const database = new AppDatabase(temporaryPath());
       try {
-        const auth = new AuthService(database.auth, 20, { maxAccounts: 2 });
+        const auth = createTestAuth(database, { maxAccounts: 2 });
         await auth.register("reader", "reader-password");
         const other = await auth.register("neighbor", "reader-password");
         if (!other) throw new Error("Missing reader");
@@ -237,9 +238,9 @@ describe("web feed persistence", () => {
         const parsed = { title: "News", siteUrl: pageUrl, articles: [item] };
         const input = {
           title: "Updates",
-          pageUrl,
           config: config(pageUrl),
           folderId: null,
+          httpStatus: 200,
           parsed,
         };
         const feed = database.feeds.createWebFeed(1, input);
@@ -258,13 +259,21 @@ describe("web feed persistence", () => {
           imageUrl: null,
         });
 
-        database.feeds.updateWebFeedSelection(1, feed.id, config(pageUrl, "article"), {
-          ...parsed,
-          articles: [
-            article(item.externalId, "Corrected", item.url),
-            article("new", "Next", `${pageUrl}/next`),
-          ],
-        });
+        database.feeds.updateWebFeedSelection(
+          1,
+          feed.id,
+          selection(feed, config(pageUrl, "article")),
+          {
+            httpStatus: 200,
+            parsed: {
+              ...parsed,
+              articles: [
+                article(item.externalId, "Corrected", item.url),
+                article("new", "Next", `${pageUrl}/next`),
+              ],
+            },
+          },
+        );
         expect(database.articles.getArticle(1, story.id)).toMatchObject({
           title: shared ? "Original" : "Corrected",
           summary: shared ? "Original summary" : "Corrected summary",
@@ -273,14 +282,14 @@ describe("web feed persistence", () => {
           isRead: true,
           isSaved: true,
         });
-        expect(database.bootstrap.getBootstrap(1).counts).toEqual({ all: 2, unread: 1, saved: 1 });
+        expect(database.getBootstrap(1).counts).toEqual({ all: 2, unread: 1, saved: 1 });
         if (shared) {
           expect(database.articles.getArticle(other.user.id, story.id)).toMatchObject({
             title: "Original",
             isRead: false,
             isSaved: false,
           });
-          expect(database.bootstrap.getBootstrap(other.user.id).counts.all).toBe(1);
+          expect(database.getBootstrap(other.user.id).counts.all).toBe(1);
         }
         database.feeds.deleteFeed(1, feed.id);
         expect(database.articles.getArticle(1, story.id)).toMatchObject({
@@ -300,8 +309,8 @@ describe("web feed persistence", () => {
         database.feeds.updateWebFeedSelection(
           1,
           later.id,
-          shared ? input.config : config(pageUrl, "article"),
-          parsed,
+          selection(later, shared ? input.config : config(pageUrl, "article")),
+          { parsed: parsed, httpStatus: 200 },
         );
         expect(database.articles.listArticlePage(1, { state: "all" }).articles).toMatchObject([
           { id: current.id, isRead: false, isSaved: false },
@@ -320,7 +329,7 @@ describe("web feed persistence", () => {
   );
 
   it("atomically saves selections and refreshes stable items without losing history or state", async () => {
-    const database = await temporaryDatabase();
+    const database = new AppDatabase(temporaryPath());
     const pageUrl = "https://example.test/releases";
     try {
       const folder = database.folders.createFolder(TEST_USER_ID, { name: "Releases" });
@@ -334,8 +343,8 @@ describe("web feed persistence", () => {
         ],
       };
       const feed = database.feeds.createWebFeed(TEST_USER_ID, {
+        httpStatus: 200,
         title: "Tracked releases",
-        pageUrl,
         folderId: folder.id,
         config: config(pageUrl),
         parsed: initial,
@@ -350,15 +359,17 @@ describe("web feed persistence", () => {
         lastMatchCount: 3,
         totalCount: 2,
       });
-      const record = database.feeds.getRefreshCandidates([feed.id])[0];
+      const record = database.sources.getRefreshCandidates([feed.id])[0];
       expect(record).toMatchObject({
         sourceKind: "web",
         feedIds: [feed.id],
         webConfig: config(pageUrl),
       });
       if (record?.sourceKind !== "web") throw new Error("Expected a stored web feed config");
-      expect(database.feeds.getWebFeedConfig(TEST_USER_ID, feed.id)).toEqual(config(pageUrl));
-      expect(database.feeds.getWebFeedConfig(999, feed.id)).toBeNull();
+      expect(database.feeds.webFeedSelection(TEST_USER_ID, feed.id).config).toEqual(
+        config(pageUrl),
+      );
+      expect(() => database.feeds.webFeedSelection(999, feed.id)).toThrow("Feed was not found.");
 
       const initialArticles = database.articles.listArticlePage(TEST_USER_ID, {
         state: "all",
@@ -382,7 +393,7 @@ describe("web feed persistence", () => {
         initialArticles[0]?.publishedAt,
       );
 
-      const refreshId = database.feeds.claimRefresh(record.id);
+      const refreshId = database.sources.claimRefresh(record.id);
       if (!refreshId) throw new Error("Missing original refresh");
       const revised: ParsedFeed = {
         title: "Example releases",
@@ -406,12 +417,12 @@ describe("web feed persistence", () => {
         database.feeds.updateWebFeedSelection(
           TEST_USER_ID,
           feed.id,
-          config(pageUrl, "article.release"),
-          revised,
+          selection(feed, config(pageUrl, "article.release")),
+          { parsed: revised, httpStatus: 200 },
         ),
       ).toMatchObject({ lastMatchCount: 2, totalCount: 3, pollIntervalMinutes: 180 });
 
-      expect(database.feeds.getRefreshCandidates([feed.id])[0]).toMatchObject({
+      expect(database.sources.getRefreshCandidates([feed.id])[0]).toMatchObject({
         sourceKind: "web",
         webConfig: config(pageUrl, "article.release"),
         feedIds: [feed.id],
@@ -437,13 +448,13 @@ describe("web feed persistence", () => {
         "https://example.test/releases/two",
       ]);
 
-      failFeedRefresh(database.feeds, feed.id, {
+      failFeedRefresh(database, feed.id, {
         httpStatus: 200,
         error: "Stale selection failed",
         errorKind: "selection_broken",
         refreshId,
       });
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -451,7 +462,6 @@ describe("web feed persistence", () => {
           siteUrl: pageUrl,
           articles: [article("web:stale", "Stale article", "https://example.test/releases/stale")],
         },
-        webMatchCount: 1,
         refreshId,
       });
       expect(database.feeds.getFeed(TEST_USER_ID, feed.id)).toMatchObject({
@@ -465,8 +475,8 @@ describe("web feed persistence", () => {
           .articles.some(({ url }) => url === "https://example.test/releases/stale"),
       ).toBe(false);
 
-      database.feeds.claimRefresh(database.feeds.sourceIdForFeed(feed.id));
-      failFeedRefresh(database.feeds, feed.id, {
+      database.sources.claimRefresh(database.sources.sourceIdForFeed(feed.id));
+      failFeedRefresh(database, feed.id, {
         httpStatus: null,
         error: "The page could not be reached",
         errorKind: "network",
@@ -476,12 +486,12 @@ describe("web feed persistence", () => {
         lastMatchCount: 2,
         totalCount: 3,
       });
-      database.feeds.claimRefresh(database.feeds.sourceIdForFeed(feed.id));
+      database.sources.claimRefresh(database.sources.sourceIdForFeed(feed.id));
       expect(database.feeds.getFeed(TEST_USER_ID, feed.id)).toMatchObject({
         refreshing: true,
         lastErrorKind: "network",
       });
-      failFeedRefresh(database.feeds, feed.id, {
+      failFeedRefresh(database, feed.id, {
         httpStatus: 200,
         error: "The saved page selection no longer matches meaningful items",
         errorKind: "selection_broken",
@@ -492,11 +502,10 @@ describe("web feed persistence", () => {
         totalCount: 3,
       });
 
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: revised,
-        webMatchCount: 2,
       });
       expect(database.feeds.getFeed(TEST_USER_ID, feed.id)).toMatchObject({
         lastErrorKind: null,
@@ -513,11 +522,13 @@ describe("web feed persistence", () => {
       expect(
         database.feeds.updateFeed(TEST_USER_ID, feed.id, { title: "Renamed web feed" }),
       ).toMatchObject({ title: "Renamed web feed", feedUrl: pageUrl });
-      expect(database.feeds.listOpmlFeeds(TEST_USER_ID)).toEqual([]);
+      expect(database.opml.export(TEST_USER_ID)).not.toContain(pageUrl);
 
-      const sourceId = database.feeds.sourceIdForFeed(feed.id);
+      const sourceId = database.sources.sourceIdForFeed(feed.id);
       expect(database.feeds.deleteFeed(TEST_USER_ID, feed.id)).toBe(true);
-      expect(database.feeds.getWebFeedConfig(TEST_USER_ID, feed.id)).toBeNull();
+      expect(() => database.feeds.webFeedSelection(TEST_USER_ID, feed.id)).toThrow(
+        "Feed was not found.",
+      );
       expect(database.articles.getArticle(TEST_USER_ID, first.id)).toMatchObject({
         feedId: null,
         isSaved: true,
@@ -532,14 +543,12 @@ describe("web feed persistence", () => {
   });
 
   it("uses settings only as the starting interval for new feeds", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-web-feed-schedule-test-"));
-    directories.push(directory);
-    const path = join(directory, "feedfold.db");
+    const path = temporaryPath();
     const pageUrl = "https://example.test/publications";
     const database = new AppDatabase(path);
     const webFeed = database.feeds.createWebFeed(TEST_USER_ID, {
+      httpStatus: 200,
       title: "Publications",
-      pageUrl,
       folderId: null,
       config: config(pageUrl),
       parsed: {
@@ -585,15 +594,15 @@ describe("web feed persistence", () => {
   });
 
   it("does not create a web feed without a usable initial selection", async () => {
-    const database = await temporaryDatabase();
+    const database = new AppDatabase(temporaryPath());
     const pageUrl = "https://example.test/jobs";
     try {
       expect(() =>
         database.feeds.createWebFeed(TEST_USER_ID, {
           title: "Jobs",
-          pageUrl,
           folderId: null,
           config: config(pageUrl),
+          httpStatus: 200,
           parsed: { title: "Jobs", siteUrl: pageUrl, articles: [] },
         }),
       ).toThrow("This selection does not match any entries. Choose another entry group.");
@@ -608,7 +617,7 @@ describe("web feed persistence", () => {
         lastErrorKind: null,
         lastMatchCount: null,
       });
-      expect(database.feeds.getRefreshCandidates([published.id])[0]).toMatchObject({
+      expect(database.sources.getRefreshCandidates([published.id])[0]).toMatchObject({
         sourceKind: "published",
         webConfig: null,
       });
@@ -616,17 +625,20 @@ describe("web feed persistence", () => {
         database.feeds.updateWebFeedSelection(
           TEST_USER_ID,
           published.id,
-          config("https://example.test/feed.xml"),
+          { config: config("https://example.test/feed.xml"), savedSelectionId: "unknown" },
           {
-            title: "Not web",
-            siteUrl: null,
-            articles: [article("one", "One", "https://example.test/one")],
+            httpStatus: 200,
+            parsed: {
+              title: "Not web",
+              siteUrl: null,
+              articles: [article("one", "One", "https://example.test/one")],
+            },
           },
         ),
       ).toThrow("Choose a web feed before editing a page selection.");
-      expect(database.feeds.listOpmlFeeds(TEST_USER_ID)).toMatchObject([
-        { title: "Published feed", feedUrl: "https://example.test/feed.xml" },
-      ]);
+      const exported = database.opml.export(TEST_USER_ID);
+      expect(exported).toContain('title="Published feed"');
+      expect(exported).toContain('xmlUrl="https://example.test/feed.xml"');
     } finally {
       database.close();
     }

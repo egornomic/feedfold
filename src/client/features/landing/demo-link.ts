@@ -1,4 +1,4 @@
-import { appUrl } from "../../api/api-contract";
+import { appUrl } from "../../platform/app-url";
 
 const demo = document.querySelector<HTMLMetaElement>(
     'meta[name="feedfold-demo"]',

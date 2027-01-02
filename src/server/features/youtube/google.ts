@@ -1,9 +1,16 @@
 import { z } from "zod";
+import { YOUTUBE_CHANNEL_ID } from "../../../shared/youtube.js";
 import { ApplicationApiError } from "../../errors.js";
+import type { QuotaService } from "../../quota.js";
 import type { YouTubeConfig } from "./config.js";
 
-export const YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
-const channelId = z.string().regex(/^UC[\w-]{22}$/);
+const YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
+const channelId = z.string().regex(YOUTUBE_CHANNEL_ID);
+export const authorizationResponse = z.object({
+    state: z.string().min(1).max(200),
+    code: z.string().max(4096).optional(),
+    error: z.string().max(200).optional(),
+});
 const tokenResponse = z.object({
     access_token: z.string().min(1),
     refresh_token: z.string().min(1).optional(),
@@ -31,7 +38,7 @@ export interface YouTubeChannel {
     title: string;
 }
 
-export class GoogleAccessExpired extends ApplicationApiError {
+class GoogleAccessExpired extends ApplicationApiError {
     constructor() {
         super(409, "Google access expired. Reconnect YouTube to resume sync.");
     }
@@ -39,20 +46,39 @@ export class GoogleAccessExpired extends ApplicationApiError {
 
 export class YouTubeGoogleClient {
     constructor(
-        private readonly config: YouTubeConfig,
-        private readonly runOutbound: <T>(
-            task: () => Promise<T>,
-        ) => Promise<T> = (task) => task(),
+        private readonly config: Omit<YouTubeConfig, "encryptionKey">,
+        private readonly quotas: QuotaService,
     ) {}
 
-    private async request(url: string, init: RequestInit): Promise<Response> {
-        return this.runOutbound(() =>
-            fetch(url, {
+    authorizationUrl(state: string, challenge: string): string {
+        const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+        url.search = new URLSearchParams({
+            client_id: this.config.clientId,
+            redirect_uri: this.config.redirectUri,
+            response_type: "code",
+            scope: YOUTUBE_SCOPE,
+            access_type: "offline",
+            prompt: "consent",
+            state,
+            code_challenge: challenge,
+            code_challenge_method: "S256",
+        }).toString();
+        return url.href;
+    }
+
+    private request(url: string, init: RequestInit) {
+        return this.quotas.runOutbound(async () => {
+            const response = await fetch(url, {
                 ...init,
                 redirect: "error",
                 signal: AbortSignal.timeout(20_000),
-            }),
-        );
+            });
+            return {
+                ok: response.ok,
+                status: response.status,
+                body: await response.text(),
+            };
+        });
     }
 
     private async token(parameters: Record<string, string>) {
@@ -67,8 +93,8 @@ export class YouTubeGoogleClient {
                 }),
             },
         );
+        const result = JSON.parse(response.body);
         if (!response.ok) {
-            const result = (await response.json()) as { error?: string };
             if (result.error === "invalid_grant") {
                 throw new GoogleAccessExpired();
             }
@@ -77,23 +103,37 @@ export class YouTubeGoogleClient {
                 "Google could not authorize this connection. Try again.",
             );
         }
-        return tokenResponse.parse(await response.json());
+        return tokenResponse.parse(result);
     }
 
-    exchange(code: string, verifier: string) {
-        return this.token({
+    async exchange(code: string, verifier: string) {
+        const tokens = await this.token({
             grant_type: "authorization_code",
             code,
             code_verifier: verifier,
             redirect_uri: this.config.redirectUri,
         });
+        if (
+            !tokens.refresh_token ||
+            !tokens.scope?.split(" ").includes(YOUTUBE_SCOPE)
+        ) {
+            throw new ApplicationApiError(
+                400,
+                "Allow read-only YouTube access to connect your subscriptions.",
+            );
+        }
+        return {
+            accessToken: tokens.access_token,
+            refreshToken: tokens.refresh_token,
+        };
     }
 
-    refresh(refreshToken: string) {
-        return this.token({
+    async refresh(refreshToken: string): Promise<string> {
+        const tokens = await this.token({
             grant_type: "refresh_token",
             refresh_token: refreshToken,
         });
+        return tokens.access_token;
     }
 
     private async get(
@@ -116,7 +156,7 @@ export class YouTubeGoogleClient {
                     "changed. Try again later.",
             );
         }
-        return response.json();
+        return JSON.parse(response.body);
     }
 
     async channel(accessToken: string): Promise<YouTubeChannel> {
@@ -143,7 +183,7 @@ export class YouTubeGoogleClient {
     }
 
     async subscriptions(accessToken: string): Promise<YouTubeChannel[]> {
-        const channels = new Map<string, YouTubeChannel>();
+        const channels: YouTubeChannel[] = [];
         const pages = new Set<string>();
         let pageToken: string | undefined;
         do {
@@ -161,7 +201,7 @@ export class YouTubeGoogleClient {
                 ),
             );
             for (const { snippet } of result.items) {
-                channels.set(snippet.resourceId.channelId, {
+                channels.push({
                     id: snippet.resourceId.channelId,
                     title: snippet.title,
                 });
@@ -177,7 +217,7 @@ export class YouTubeGoogleClient {
                 pages.add(pageToken);
             }
         } while (pageToken);
-        return [...channels.values()];
+        return channels;
     }
 
     async revoke(token: string): Promise<void> {
@@ -190,7 +230,7 @@ export class YouTubeGoogleClient {
         );
         // Google returns invalid_token when access has already been revoked.
         if (!response.ok) {
-            const body = (await response.json()) as { error?: string };
+            const body = JSON.parse(response.body);
             if (response.status === 400 && body.error === "invalid_token") {
                 return;
             }

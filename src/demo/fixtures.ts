@@ -1,28 +1,16 @@
-import { youtubeMediaFromUrl } from "../server/article-media.js";
+import type { AiSettings } from "../shared/ai.js";
+import { AI_PROVIDER_IDS, AI_PROVIDER_LABELS } from "../shared/ai.js";
 import { assert } from "../shared/assert.js";
-import {
-    type AiSettings,
-    type AppSettings,
-    type Article,
-    DEFAULT_ARTICLE_ORDERING,
-    type Feed,
-    type Folder,
-    type Rule,
-} from "../shared/types.js";
+import { DEFAULT_FEED_POLL_INTERVAL_MINUTES } from "../shared/feed-options.js";
+import { publishedFeedChoices } from "../shared/feed-preview.js";
+import { localAccount } from "../shared/local-account.js";
+import { DEFAULT_ARTICLE_ORDERING } from "../shared/reading-options.js";
+import type { Rule } from "../shared/rules.js";
+import type { AppSettings, Article, Feed, Folder } from "../shared/types.js";
+import { youtubeMediaFromUrl } from "../shared/youtube.js";
+import { createDemoFeed, type DemoData } from "./data.js";
 
-export interface DemoData {
-    articles: Article[];
-    feeds: Feed[];
-    folders: Folder[];
-    rules: Rule[];
-    settings: AppSettings;
-    aiSettings: AiSettings;
-    samples: Map<
-        number,
-        { digest: string; french: string; fullFrench: string | undefined }
-    >;
-}
-
+export const DEMO_CLIPPING_PROMPT_ID = "ad473f51-fc35-4f6d-9de2-133dae0dbba0";
 export const DEMO_RELEASE_ARTICLE_ID = 17;
 
 interface DemoArticleBase {
@@ -55,6 +43,7 @@ interface DemoFeedSource {
 interface DemoFeedOptions {
     folderId?: number;
     source?: DemoFeedSource;
+    webMatches?: number;
 }
 
 const releaseFeed = "https://github.com/egornomic/feedfold/releases.atom";
@@ -190,32 +179,24 @@ function createFeed(
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-|-$/g, "");
-    return {
+    const siteUrl =
+        options.source?.siteUrl ?? `https://example.com/${feedSlug}`;
+    const feedUrl =
+        options.source?.feedUrl ??
+        (options.webMatches === undefined ? `${siteUrl}/feed.xml` : siteUrl);
+    return createDemoFeed({
         id,
         folderId: options.folderId ?? null,
-        sortDirection: null,
-        deliveryError: null,
         title,
-        feedUrl:
-            options.source?.feedUrl ??
-            `https://example.com/${feedSlug}/feed.xml`,
-        siteUrl: options.source?.siteUrl ?? `https://example.com/${feedSlug}`,
-        sourceKind: id === 6 ? "web" : "published",
-        lastErrorKind: null,
-        lastMatchCount: id === 6 ? 18 : null,
+        feedUrl,
+        siteUrl,
+        sourceKind: options.webMatches === undefined ? "published" : "web",
+        lastMatchCount: options.webMatches ?? null,
         createdAt,
-        pollIntervalMinutes: 30,
-        unreadCount: 0,
-        totalCount: 0,
+        pollIntervalMinutes: DEFAULT_FEED_POLL_INTERVAL_MINUTES,
         paused: false,
-        refreshing: false,
-        lastPostAt: null,
-        lastAttemptAt: createdAt,
-        lastSuccessAt: createdAt,
-        lastHttpStatus: 200,
-        lastError: null,
-        nextPollAt: null,
-    };
+        ...publishedFeedChoices(feedUrl, {}),
+    });
 }
 
 export function createDemoData(
@@ -303,7 +284,10 @@ export function createDemoData(
         createFeed(3, "Type samples", createdAt, { folderId: 2 }),
         createFeed(4, "Sample newsletter", createdAt, { folderId: 3 }),
         createFeed(5, "Code snippets", createdAt, { folderId: 4 }),
-        createFeed(6, "Project log", createdAt, { folderId: 4 }),
+        createFeed(6, "Project log", createdAt, {
+            folderId: 4,
+            webMatches: 18,
+        }),
         createFeed(7, "Recipe box", createdAt, { folderId: 3 }),
     ];
     const feedsById = new Map(feeds.map((feed) => [feed.id, feed]));
@@ -704,7 +688,7 @@ export function createDemoData(
         ordering: DEFAULT_ARTICLE_ORDERING,
         sortDirection: "newest",
         groupRelatedArticles: true,
-        pollIntervalMinutes: 30,
+        pollIntervalMinutes: DEFAULT_FEED_POLL_INTERVAL_MINUTES,
         duplicateArticleWindowDays: 7,
         singleKeyShortcuts: true,
         markReadOnScroll: false,
@@ -714,7 +698,7 @@ export function createDemoData(
         translationPrompt: "Keep the writer’s voice and the paragraph breaks.",
         customPrompts: [
             {
-                id: "clipping",
+                id: DEMO_CLIPPING_PROMPT_ID,
                 name: "Make a clipping",
                 prompt: "Quote the feed preview and credit the source.",
             },
@@ -722,29 +706,12 @@ export function createDemoData(
     };
     const aiSettings: AiSettings = {
         credentialStorageAvailable: true,
-        providers: [
-            {
-                id: "openai",
-                label: "OpenAI",
-                configured: true,
-                defaultModel: "demo",
-                models: [{ id: "demo", label: "Demo model" }],
-            },
-            {
-                id: "gemini",
-                label: "Google Gemini",
-                configured: false,
-                defaultModel: "demo",
-                models: [{ id: "demo", label: "Demo model" }],
-            },
-            {
-                id: "anthropic",
-                label: "Anthropic",
-                configured: false,
-                defaultModel: "demo",
-                models: [{ id: "demo", label: "Demo model" }],
-            },
-        ],
+        providers: AI_PROVIDER_IDS.map((id) => ({
+            id,
+            label: AI_PROVIDER_LABELS[id],
+            configured: id === "openai",
+            defaultModel: "demo",
+        })),
         features: { articleSummary: { provider: "openai", model: "demo" } },
     };
     const rules: Rule[] = [
@@ -796,5 +763,18 @@ export function createDemoData(
         },
     ];
 
-    return { articles, feeds, folders, rules, settings, aiSettings, samples };
+    return {
+        articles,
+        feeds,
+        folders,
+        rules,
+        settings,
+        aiSettings,
+        samples,
+        account: localAccount({
+            id: "demo",
+            username: "demo",
+            hasPassword: false,
+        }),
+    };
 }

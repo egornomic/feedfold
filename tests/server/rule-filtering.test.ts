@@ -1,14 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
-import type { ParsedArticle } from "../../src/server/features/shared.js";
+import { describe, expect, it } from "vitest";
+import type { AppDatabase } from "../../src/server/database.js";
+import type { ParsedArticle } from "../../src/server/features/feeds/publication.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 const TEST_USER_ID = 1;
-const databases: AppDatabase[] = [];
-
-afterEach(() => {
-  for (const database of databases.splice(0).reverse()) database.close();
-});
 
 function article(
   externalId: string,
@@ -34,8 +30,7 @@ function seededDatabase(): {
   scopedFeedId: number;
   outsideFeedId: number;
 } {
-  const database = new AppDatabase(":memory:");
-  databases.push(database);
+  const database = openTestDatabase(":memory:");
 
   const folder = database.folders.createFolder(TEST_USER_ID, { name: "Scoped" });
   const scopedFeed = database.feeds.createFeed(TEST_USER_ID, {
@@ -48,7 +43,7 @@ function seededDatabase(): {
     feedUrl: "https://outside.example.test/feed",
   });
 
-  completeFeedRefresh(database.feeds, scopedFeed.id, {
+  completeFeedRefresh(database, scopedFeed.id, {
     httpStatus: 200,
     etag: null,
     parsed: {
@@ -64,7 +59,7 @@ function seededDatabase(): {
       ],
     },
   });
-  completeFeedRefresh(database.feeds, outsideFeed.id, {
+  completeFeedRefresh(database, outsideFeed.id, {
     httpStatus: 200,
     etag: null,
     parsed: {
@@ -97,7 +92,7 @@ describe("article filtering rules", () => {
       ...article("summary", "Brief", "Editor", new Date().toISOString()),
       summary: "Support   our\nwork",
     };
-    completeFeedRefresh(database.feeds, scopedFeedId, {
+    completeFeedRefresh(database, scopedFeedId, {
       httpStatus: 200,
       etag: null,
       parsed: {
@@ -143,20 +138,20 @@ describe("article filtering rules", () => {
       conditionOperator: "and",
       action: "hide",
     });
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 5,
       saved: 2,
       all: 6,
     });
     database.feeds.updateFeed(TEST_USER_ID, scopedFeedId, { paused: true });
     database.feeds.deleteFeed(TEST_USER_ID, outsideFeedId);
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 4,
       saved: 2,
       all: 5,
     });
     database.feeds.deleteFeed(TEST_USER_ID, scopedFeedId);
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 0,
       saved: 2,
       all: 0,
@@ -215,8 +210,7 @@ describe("article filtering rules", () => {
   });
 
   it("applies saved rules when a feed refresh stores several articles at once", () => {
-    const database = new AppDatabase(":memory:");
-    databases.push(database);
+    const database = openTestDatabase(":memory:");
     const feed = database.feeds.createFeed(TEST_USER_ID, {
       title: "Incoming",
       feedUrl: "https://incoming.example.test/feed",
@@ -236,7 +230,7 @@ describe("article filtering rules", () => {
       action: "mark_read",
     });
 
-    completeFeedRefresh(database.feeds, feed.id, {
+    completeFeedRefresh(database, feed.id, {
       httpStatus: 200,
       etag: null,
       parsed: {
@@ -277,7 +271,7 @@ describe("article filtering rules", () => {
       matchedCount: 1,
     });
     expect(titles(database)).toEqual(["Alpha Rust", "Outside unmatched"]);
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 2,
       saved: 0,
       all: 2,
@@ -302,7 +296,7 @@ describe("article filtering rules", () => {
       "Rust report",
       "Other",
     ]);
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 5,
       saved: 0,
       all: 5,
@@ -361,7 +355,7 @@ describe("article filtering rules", () => {
       { title: "Plain", hiddenByRuleIds: [keepAlpha.id, keepAvery.id] },
     ]);
     expect(titles(database)).toEqual(["Alpha only", "Outside unmatched", "Other"]);
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 3,
       saved: 0,
       all: 3,
@@ -391,7 +385,7 @@ describe("article filtering rules", () => {
       { title: "Rust only", hiddenByRuleIds: [hideRust.id] },
     ]);
     expect(titles(database)).toEqual(["Alpha only", "Outside unmatched", "Other", "Plain"]);
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 4,
       saved: 0,
       all: 4,
@@ -429,7 +423,7 @@ describe("article filtering rules", () => {
       "Other",
       "Plain",
     ]);
-    expect(database.bootstrap.getBootstrap(TEST_USER_ID).counts).toEqual({
+    expect(database.getBootstrap(TEST_USER_ID).counts).toEqual({
       unread: 5,
       saved: 0,
       all: 7,

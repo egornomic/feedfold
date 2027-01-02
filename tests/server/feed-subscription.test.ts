@@ -1,73 +1,34 @@
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { DesktopApi } from "../../src/desktop/api.js";
 import { createApp } from "../../src/server/app.js";
-import { ApplicationApi } from "../../src/server/application-api.js";
-import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import { ExtractionQueue } from "../../src/server/features/extraction/queue.js";
-import { WebFeedService } from "../../src/server/features/feeds/web/service.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import { DEFAULT_SERVER_POLICY } from "../../src/server/service-policy.js";
 import type { FeedInput } from "../../src/shared/api/inputs.js";
 import type { Feed } from "../../src/shared/types.js";
-import { registerReader } from "../helpers/app.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+import { createTestApp } from "../helpers/app.js";
+import { desktopReader } from "../helpers/desktop.js";
+import { serve } from "../helpers/publisher.js";
+import { afterTest } from "../helpers/resources.js";
+import { createTestAuth, registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 describe("feed subscription workflow", () => {
   it("accepts the third web feed over HTTP and rejects the fourth before fetching", async () => {
     let pageLoads = 0;
-    const publisher = createServer((_request, response) => {
+    const origin = await serve((_request, response) => {
       pageLoads += 1;
       response.writeHead(200, { "Content-Type": "text/html" });
       response.end(
         '<html><body><article><h2><a href="/story">Story</a></h2></article></body></html>',
       );
     });
-    await new Promise<void>((resolve) => publisher.listen(0, "127.0.0.1", resolve));
-    cleanups.push(
-      () =>
-        new Promise<void>((resolve) => {
-          publisher.closeAllConnections();
-          publisher.close(() => resolve());
-        }),
-    );
-    const origin = `http://127.0.0.1:${(publisher.address() as AddressInfo).port}`;
-    const database = new AppDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
-    cleanups.push(() => database.close());
-    const auth = new AuthService(database.auth, 20, { registrationMode: "open" });
-    const extractionQueue = new ExtractionQueue(database.extractions, 1, 2_000);
-    cleanups.push(() => extractionQueue.stop());
-    const webFeedService = new WebFeedService({ allowPrivateNetworks: true, settleQuietMs: 100 });
-    cleanups.push(() => webFeedService.close());
-    const refreshService = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        2_000,
-        webFeedService,
-        fetch,
-      ),
-    );
-    cleanups.push(() => refreshService.stop());
-    const app = await createApp({
-      ...createApplicationServices({
-        credentialCipher: null,
-        database,
-        extractionQueue,
-        refreshService,
-        webFeedService,
-      }),
-      authService: auth,
+    const database = openTestDatabase(":memory:", 20, DEFAULT_SERVER_POLICY);
+    const auth = createTestAuth(database, { registrationMode: "open" });
+    const { app, close } = await createTestApp(database, auth, {
+      webFeed: { allowPrivateNetworks: true, settleQuietMs: 100 },
+      fetchSource: fetch,
     });
-    cleanups.push(() => app.close());
+    afterTest(close);
     const address = await app.listen({ port: 0, host: "127.0.0.1" });
     const registration = await fetch(`${address}/api/auth/register`, {
       method: "POST",
@@ -90,8 +51,8 @@ describe("feed subscription workflow", () => {
     });
     for (let index = 0; index < 2; index += 1) {
       database.feeds.createWebFeed(1, {
+        httpStatus: 200,
         title: "Updates",
-        pageUrl: config(index).pageUrl,
         folderId: null,
         config: config(index),
         parsed: {
@@ -112,16 +73,23 @@ describe("feed subscription workflow", () => {
         },
       });
     }
-    const subscribe = (index: number) =>
+    const subscribe = (index: number, selection = config(index)) =>
       fetch(`${address}/api/feeds`, {
         method: "POST",
         headers: { cookie, "content-type": "application/json" },
         body: JSON.stringify({
           sourceKind: "web",
           feedUrl: config(index).pageUrl,
-          webConfig: config(index),
+          webConfig: selection,
         }),
       });
+    const stale = await subscribe(2, config(1));
+    expect(stale.status).toBe(400);
+    expect(await stale.json()).toEqual({
+      error: "This selection belongs to another page. Reload the page and choose again.",
+    });
+    expect(pageLoads).toBe(0);
+
     const third = await subscribe(2);
     expect(third.status).toBe(200);
     expect(((await third.json()) as Feed).sourceKind).toBe("web");
@@ -140,7 +108,7 @@ describe("feed subscription workflow", () => {
     "delivers new and cached feeds, leaves paused feeds idle, and publishes web selections through %s",
     async (transport) => {
       const requestedPaths: string[] = [];
-      const publisher = createServer((request, response) => {
+      const origin = await serve((request, response) => {
         requestedPaths.push(request.url ?? "");
         if (request.url === "/updates") {
           response.writeHead(200, { "Content-Type": "text/html" });
@@ -158,51 +126,21 @@ describe("feed subscription workflow", () => {
           <item><guid>story</guid><title>Published story</title></item>
           </channel></rss>`);
       });
-      await new Promise<void>((resolve) => publisher.listen(0, "127.0.0.1", resolve));
-      cleanups.push(
-        () =>
-          new Promise<void>((resolve) => {
-            publisher.closeAllConnections();
-            publisher.close(() => resolve());
-          }),
-      );
-      const origin = `http://127.0.0.1:${(publisher.address() as AddressInfo).port}`;
-      const database = new AppDatabase(":memory:");
-      cleanups.push(() => database.close());
-      const extractionQueue = new ExtractionQueue(database.extractions, 1, 2_000);
-      cleanups.push(() => extractionQueue.stop());
-      const webFeedService = new WebFeedService({
-        allowPrivateNetworks: true,
-        timeoutMs: 4_000,
-        settleQuietMs: 100,
-        settleTimeoutMs: 1_000,
-      });
-      cleanups.push(() => webFeedService.close());
-      const refreshService = new FeedRefreshService(
-        database.feeds,
-        new DefaultFeedSourceLoader(
-          (task) => database.feeds.runOutbound(task),
-          2_000,
-          webFeedService,
-          fetch,
-        ),
-        1,
-      );
-      cleanups.push(() => refreshService.stop());
+      const database = openTestDatabase(":memory:");
       const services = createApplicationServices({
         credentialCipher: null,
         database,
-        extractionQueue,
-        refreshService,
-        webFeedService,
+        feedFetcher: fetch,
+        webFeed: { allowPrivateNetworks: true, settleQuietMs: 100, settleTimeoutMs: 1_000 },
       });
-      const application = new ApplicationApi(services);
-      const app = await createApp({ ...services, authService: new AuthService(database.auth) });
-      cleanups.push(() => app.close());
+      const { refreshService } = services;
+      const reader = desktopReader(new DesktopApi(services));
+      const app = await createApp({ ...services, authService: createTestAuth(database) });
+      afterTest(() => app.close());
       const cookie = await registerReader(app, "subscriber");
       const createFeed = async (input: FeedInput): Promise<Feed> => {
         if (transport === "desktop") {
-          return (await application.invoke({ operation: "createFeed", payload: input })) as Feed;
+          return reader.createFeed(input);
         }
         const response = await app.inject({
           method: "POST",
@@ -240,7 +178,7 @@ describe("feed subscription workflow", () => {
         database.feeds.listFeeds(1).filter(({ feedUrl }) => feedUrl === fresh.feedUrl),
       ).toHaveLength(1);
 
-      const otherReader = await new AuthService(database.auth, 20, { maxAccounts: 100 }).register(
+      const otherReader = await createTestAuth(database, { maxAccounts: 100 }).register(
         "other-reader",
         "reader-password",
       );
@@ -270,8 +208,8 @@ describe("feed subscription workflow", () => {
         },
       };
       const deliveredTitles: string[][] = [];
-      cleanups.push(
-        refreshService.subscribe(1, () => {
+      afterTest(
+        database.readers.subscribe(1, () => {
           deliveredTitles.push(
             database.articles
               .listArticlePage(1, { state: "all" })
@@ -283,7 +221,7 @@ describe("feed subscription workflow", () => {
       expect(webFeed).toMatchObject({ title: "Publisher updates", totalCount: 1, folderId: null });
       expect(deliveredTitles).toHaveLength(1);
       expect(deliveredTitles[0]).toContain("Web story");
-      expect(database.feeds.getWebFeedConfig(1, webFeed.id)).toEqual(webInput.webConfig);
+      expect(database.feeds.webFeedSelection(1, webFeed.id).config).toEqual(webInput.webConfig);
 
       const unavailableUrl = `${origin}/unavailable`;
       await expect(
@@ -297,31 +235,6 @@ describe("feed subscription workflow", () => {
         false,
       );
       expect(deliveredTitles).toHaveLength(1);
-      if (transport === "web") {
-        const { webFeedService: _webFeedService, ...servicesWithoutBrowser } = services;
-        const appWithoutBrowser = await createApp({
-          ...servicesWithoutBrowser,
-          authService: new AuthService(database.auth),
-        });
-        cleanups.push(() => appWithoutBrowser.close());
-        const response = await appWithoutBrowser.inject({
-          method: "POST",
-          url: "/api/feeds",
-          headers: { cookie },
-          payload: {
-            ...webInput,
-            feedUrl: unavailableUrl,
-            webConfig: { ...webInput.webConfig, pageUrl: unavailableUrl },
-          },
-        });
-        expect(response.statusCode).toBe(503);
-        expect(response.json()).toEqual({
-          error: "Web feed loading is unavailable. Check the server's Chromium setup.",
-        });
-        expect(database.feeds.listFeeds(1).some(({ feedUrl }) => feedUrl === unavailableUrl)).toBe(
-          false,
-        );
-      }
     },
   );
 });

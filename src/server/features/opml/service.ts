@@ -1,198 +1,193 @@
-import { generateOpml, type Opml, parseOpml } from "feedsmith";
-import { inputs } from "../../../shared/api/inputs.js";
-import type { ImportResult } from "../../../shared/types.js";
-import type { QuotaService } from "../../quota.js";
+import type Sqlite from "better-sqlite3";
+import { type Opml, parseOpml } from "feedsmith";
+import { httpUrl } from "../../../shared/api/inputs.js";
+import { feedSourceKey } from "../../../shared/feed-identity.js";
 import {
-    nitterTimelineUrl,
-    publicXLinks,
-    xSubscription,
-} from "../../x-links.js";
+    exportOpml,
+    type ImportResult,
+    type OpmlFeed,
+} from "../../../shared/opml.js";
+import type { XMirrors } from "../../content/x-mirrors.js";
+import { InvalidRequestError } from "../../errors.js";
+import { QuotaExceededError } from "../../quota.js";
+import type { ResourceQuotas } from "../../service-policy.js";
+import { writeTransaction } from "../../sqlite.js";
 import type { FeedService } from "../feeds/service.js";
-import type { FolderService } from "../folders/service.js";
+import type { FolderRepository } from "../folders/repository.js";
 
 type ParsedOutline = Opml.Outline<string>;
 
-export interface OpmlImportOutcome extends ImportResult {
+function readOutlines(source: string): ParsedOutline[] {
+    try {
+        return parseOpml(source).body?.outlines ?? [];
+    } catch (error) {
+        throw new InvalidRequestError(
+            error instanceof Error ? error.message : "Invalid OPML format",
+        );
+    }
+}
+
+function countFeeds(items: ParsedOutline[]): number {
+    return items.reduce(
+        (count, item) =>
+            count + (item.xmlUrl ? 1 : 0) + countFeeds(item.outlines ?? []),
+        0,
+    );
+}
+
+function publicSubscription(feed: OpmlFeed, xMirrors: XMirrors): OpmlFeed {
+    const timeline = xMirrors.timeline(feed.feedUrl);
+    if (!timeline) {
+        return { ...feed, feedUrl: xMirrors.publicLinks(feed.feedUrl) };
+    }
+    return {
+        ...feed,
+        title: feed.title === feed.feedUrl ? timeline.profileUrl : feed.title,
+        feedUrl: xMirrors.rssUrl(timeline.feedUrl),
+        siteUrl: timeline.profileUrl,
+    };
+}
+
+interface OpmlImportOutcome extends ImportResult {
     feedIds: number[];
 }
 
 export class OpmlService {
     constructor(
+        private readonly sqlite: Sqlite.Database,
         private readonly feeds: FeedService,
-        private readonly folders: FolderService,
-        private readonly quotas: QuotaService,
+        private readonly folders: FolderRepository,
+        private readonly limits: Pick<
+            ResourceQuotas,
+            "opmlUploadBytes" | "opmlFeedsPerImport"
+        >,
     ) {}
 
     import(userId: number, source: string): OpmlImportOutcome {
-        const document = parseOpml(source);
-        const outlines = document.body?.outlines ?? [];
-        const countFeeds = (items: ParsedOutline[]): number =>
-            items.reduce(
-                (count, outline) =>
-                    count +
-                    (outline.xmlUrl ? 1 : 0) +
-                    countFeeds(outline.outlines ?? []),
-                0,
+        const bytes = Buffer.byteLength(source, "utf8");
+        const byteLimit = this.limits.opmlUploadBytes;
+        if (byteLimit !== null && bytes > byteLimit) {
+            throw new QuotaExceededError(
+                `This OPML file is larger than the ${
+                    byteLimit >= 1_048_576 && byteLimit % 1_048_576 === 0
+                        ? `${byteLimit / 1_048_576} MiB`
+                        : `${byteLimit.toLocaleString("en-US")} bytes`
+                } upload limit.`,
             );
-        this.quotas.assertOpmlUpload(source, countFeeds(outlines));
-        const result: OpmlImportOutcome = {
-            imported: 0,
-            duplicates: 0,
-            failed: [],
-            feedIds: [],
-        };
-        const existingUrls = new Set(
-            this.feeds
-                .listOpmlFeeds(userId)
-                .map(
-                    ({ feedUrl }) => xSubscription(feedUrl)?.feedUrl ?? feedUrl,
-                ),
+        }
+        const outlines = readOutlines(source);
+        const feedLimit = this.limits.opmlFeedsPerImport;
+        if (feedLimit !== null && countFeeds(outlines) > feedLimit) {
+            throw new QuotaExceededError(
+                `An OPML file can import up to ${feedLimit} ${feedLimit === 1 ? "feed" : "feeds"}.`,
+            );
+        }
+        // A bad subscription only affects that entry. A storage failure must
+        // roll back the file, including its folders, so it can be retried.
+        return writeTransaction(this.sqlite, () =>
+            this.apply(userId, outlines),
         );
-        const folders = this.folders.listOpmlFolders(userId);
-        const visit = (
-            outlines: ParsedOutline[],
-            parentId: number | null,
-        ): void => {
-            for (const outline of outlines) {
-                // Earlier exports can also use a URL for a feed or folder name.
-                for (const key of [
-                    "text",
-                    "title",
-                    "xmlUrl",
-                    "htmlUrl",
-                ] as const) {
-                    if (outline[key]) {
-                        outline[key] = publicXLinks(outline[key]);
-                    }
-                }
-                if (outline.xmlUrl) {
-                    const title =
-                        outline.title?.trim() ||
-                        outline.text?.trim() ||
-                        outline.xmlUrl;
-                    try {
-                        const value = outline.xmlUrl;
-                        const parsed = new URL(value);
-                        if (
-                            parsed.protocol !== "http:" &&
-                            parsed.protocol !== "https:"
-                        ) {
-                            throw new Error(
-                                "The feed URL must begin with http:// or https://.",
-                            );
-                        }
-                        const feedUrl =
-                            xSubscription(parsed)?.feedUrl ?? parsed.href;
-                        if (existingUrls.has(feedUrl)) {
-                            result.duplicates += 1;
-                        } else {
-                            const feed = this.feeds.createFeed(userId, {
-                                importedFrom: "opml",
-                                title,
-                                feedUrl,
-                                siteUrl: outline.htmlUrl
-                                    ? (inputs.url.shape.url.safeParse(
-                                          outline.htmlUrl,
-                                      ).data ?? null)
-                                    : null,
-                                folderId: parentId,
-                            });
-                            existingUrls.add(feedUrl);
-                            result.imported += 1;
-                            result.feedIds.push(feed.id);
-                        }
-                    } catch (error) {
-                        result.failed.push({
-                            title,
-                            url: outline.xmlUrl,
-                            error:
-                                error instanceof Error
-                                    ? error.message
-                                    : String(error),
-                        });
-                    }
-                    if (outline.outlines?.length) {
-                        visit(outline.outlines, parentId);
-                    }
-                    continue;
-                }
+    }
 
-                const name =
-                    outline.text?.trim() || outline.title?.trim() || "Imported";
-                let folder = folders.find(
-                    (candidate) =>
-                        candidate.name === name &&
-                        candidate.parentId === parentId,
-                );
-                if (!folder) {
-                    folder = this.folders.createFolder(userId, {
-                        name,
-                        parentId,
-                    });
-                    folders.push(folder);
+    private apply(
+        userId: number,
+        outlines: ParsedOutline[],
+    ): OpmlImportOutcome {
+        const { xMirrors } = this.feeds;
+        const subscriptions = this.feeds.publishedFeedIds(userId);
+        const folders = this.folders.folderTree(userId);
+        const feedIds: number[] = [];
+        const failed: ImportResult["failed"] = [];
+        let duplicates = 0;
+
+        const subscribe = (
+            outline: ParsedOutline,
+            url: string,
+            folderId: number | null,
+        ) => {
+            const title = xMirrors.publicLinks(
+                outline.title?.trim() || outline.text?.trim() || url,
+            );
+            const address = httpUrl.safeParse(url);
+            if (!address.success) {
+                failed.push({
+                    title,
+                    url,
+                    error:
+                        address.error.issues[0]?.message ?? "Invalid feed URL.",
+                });
+                return;
+            }
+            const feedUrl = this.feeds.publishedFeedUrl(address.data);
+            const key = feedSourceKey(feedUrl);
+            if (subscriptions.has(key)) {
+                duplicates++;
+                return;
+            }
+            try {
+                const id = this.feeds.importFeed(userId, {
+                    importedFrom: "opml",
+                    title,
+                    feedUrl,
+                    siteUrl: outline.htmlUrl
+                        ? (httpUrl.safeParse(outline.htmlUrl).data ?? null)
+                        : null,
+                    folderId,
+                });
+                subscriptions.set(key, id);
+                feedIds.push(id);
+            } catch (error) {
+                if (!(error instanceof InvalidRequestError)) {
+                    throw error;
                 }
-                if (outline.outlines?.length) {
-                    visit(outline.outlines, folder.id);
+                failed.push({ title, url, error: error.message });
+            }
+        };
+
+        const visit = (items: ParsedOutline[], parentId: number | null) => {
+            for (const outline of items) {
+                let folderId = parentId;
+                if (outline.xmlUrl) {
+                    subscribe(
+                        outline,
+                        xMirrors.publicLinks(outline.xmlUrl),
+                        parentId,
+                    );
+                } else {
+                    const name = xMirrors.publicLinks(
+                        outline.text?.trim() ||
+                            outline.title?.trim() ||
+                            "Imported",
+                    );
+                    let folder = folders.find(
+                        (item) =>
+                            item.parentId === parentId && item.name === name,
+                    );
+                    if (!folder) {
+                        folder = this.folders.createFolder(userId, {
+                            name,
+                            parentId,
+                        });
+                        folders.push(folder);
+                    }
+                    folderId = folder.id;
+                }
+                if (outline.outlines) {
+                    visit(outline.outlines, folderId);
                 }
             }
         };
 
         visit(outlines, null);
-        return result;
+        return { imported: feedIds.length, duplicates, failed, feedIds };
     }
 
     export(userId: number): string {
-        const folders = this.folders.listOpmlFolders(userId);
-        const feeds = this.feeds.listOpmlFeeds(userId);
-        const outlinesByFolder = new Map<number | null, Opml.Outline<Date>[]>();
-        const children = (folderId: number | null): Opml.Outline<Date>[] => {
-            const existing = outlinesByFolder.get(folderId);
-            if (existing) {
-                return existing;
-            }
-            const created: Opml.Outline<Date>[] = [];
-            outlinesByFolder.set(folderId, created);
-            return created;
-        };
-
-        for (const feed of feeds) {
-            const timeline = xSubscription(feed.feedUrl);
-            const profile = timeline?.profileUrl;
-            const siteUrl = profile ?? feed.siteUrl;
-            const title =
-                profile && feed.title === feed.feedUrl ? profile : feed.title;
-            children(feed.folderId).push({
-                text: title,
-                title,
-                type: "rss",
-                xmlUrl: timeline
-                    ? nitterTimelineUrl(timeline.feedUrl)
-                    : publicXLinks(feed.feedUrl),
-                ...(siteUrl ? { htmlUrl: siteUrl } : {}),
-            });
-        }
-
-        const byParent = Map.groupBy(folders, (folder) => folder.parentId);
-        const buildFolder = (
-            folder: (typeof folders)[number],
-        ): Opml.Outline<Date> => ({
-            text: folder.name,
-            title: folder.name,
-            outlines: [
-                ...(byParent.get(folder.id) ?? []).map(buildFolder),
-                ...children(folder.id),
-            ],
-        });
-
-        const document: Opml.Document<Date> = {
-            head: { title: "feedfold subscriptions", dateCreated: new Date() },
-            body: {
-                outlines: [
-                    ...(byParent.get(null) ?? []).map(buildFolder),
-                    ...children(null),
-                ],
-            },
-        };
-        return generateOpml(document);
+        const { folders, feeds } = this.feeds.subscriptionsForExport(userId);
+        return exportOpml(
+            "feedfold subscriptions",
+            folders,
+            feeds.map((feed) => publicSubscription(feed, this.feeds.xMirrors)),
+        );
     }
 }

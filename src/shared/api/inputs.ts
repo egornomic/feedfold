@@ -1,32 +1,42 @@
 import { z } from "zod";
+import { AI_PROVIDER_IDS } from "../ai.js";
 import { AI_PROMPT_MAX_LENGTH } from "../ai-prompts.js";
+import { parseHttpUrl } from "../article-links.js";
+import {
+    DUPLICATE_ARTICLE_WINDOW_DAYS,
+    FEED_POLL_INTERVAL_MINUTES,
+    MAX_FEED_TITLE_LENGTH,
+    MAX_FOLDER_NAME_LENGTH,
+    MAX_WEB_FEED_SELECTOR_LENGTH,
+} from "../feed-options.js";
 import {
     ARTICLE_ORDERINGS,
     ARTICLE_SEARCH_MAX_LENGTH,
-    DUPLICATE_ARTICLE_WINDOW_DAYS,
-    type DuplicateArticleWindowDays,
-    FEED_POLL_INTERVAL_MINUTES,
-    type FeedPollIntervalMinutes,
     MARK_READ_AGE_DAYS,
     MARK_READ_BATCH_SIZE,
     MAX_ARTICLE_PAGE_SIZE,
-} from "../types.js";
+    SORT_DIRECTIONS,
+} from "../reading-options.js";
+import {
+    CONDITION_OPERATORS,
+    CONTENT_TARGETS,
+    RULE_ACTIONS,
+    RULE_FIELDS,
+    RULE_NAME_MAX_LENGTH,
+    RULE_PATTERN_MAX_LENGTH,
+} from "../rules.js";
 
 export const resourceId = z.number().int().positive();
 const nullableId = resourceId.nullable();
-const httpUrl = z
+export const httpUrl = z
     .string()
     .trim()
     .min(1)
-    .refine((value) => {
-        try {
-            const url = new URL(value);
-            return url.protocol === "http:" || url.protocol === "https:";
-        } catch {
-            return false;
-        }
-    }, "Enter a URL that begins with http:// or https://.");
-const selector = z.string().trim().min(1).max(2_000);
+    .refine(
+        (value) => parseHttpUrl(value) !== null,
+        "Enter a URL that begins with http:// or https://.",
+    );
+const selector = z.string().trim().min(1).max(MAX_WEB_FEED_SELECTOR_LENGTH);
 const webFeedConfig = z
     .object({
         pageUrl: httpUrl,
@@ -45,7 +55,12 @@ const webFeedConfig = z
     .strict();
 const feedFields = z
     .object({
-        title: z.string().trim().min(1).max(300).exactOptional(),
+        title: z
+            .string()
+            .trim()
+            .min(1)
+            .max(MAX_FEED_TITLE_LENGTH)
+            .exactOptional(),
         feedUrl: httpUrl,
         siteUrl: httpUrl.nullable().exactOptional(),
         folderId: nullableId.exactOptional(),
@@ -56,7 +71,7 @@ const xPosts = z.strictObject({
     includeRetweets: z.boolean(),
 });
 const ordering = z.enum(ARTICLE_ORDERINGS);
-const sortDirection = z.enum(["newest", "oldest"]);
+const sortDirection = z.enum(SORT_DIRECTIONS);
 const promptFields = {
     name: z.string().trim().min(1).max(80),
     prompt: z.string().trim().min(1).max(AI_PROMPT_MAX_LENGTH),
@@ -69,37 +84,31 @@ const promptChange = z.union([
 ]);
 const folderFields = z
     .object({
-        name: z.string().trim().min(1).max(200),
+        name: z.string().trim().min(1).max(MAX_FOLDER_NAME_LENGTH),
         parentId: nullableId.exactOptional(),
         position: z.number().int().min(0).exactOptional(),
         ordering: ordering.nullable().exactOptional(),
         sortDirection: sortDirection.nullable().exactOptional(),
     })
     .strict();
+const rulePattern = z.string().trim().min(1).max(RULE_PATTERN_MAX_LENGTH);
 const ruleFields = z
     .object({
-        name: z.string().trim().min(1).max(200),
+        name: z.string().trim().min(1).max(RULE_NAME_MAX_LENGTH),
         feedId: nullableId.exactOptional(),
         folderId: nullableId.exactOptional(),
         conditions: z
             .array(
                 z.discriminatedUnion("field", [
                     z.strictObject({
-                        field: z.enum([
-                            "title",
-                            "author",
-                            "summary",
-                            "content",
-                            "media",
-                            "any",
-                        ]),
-                        pattern: z.string().trim().min(1).max(500),
+                        field: z.enum(RULE_FIELDS),
+                        pattern: rulePattern,
                     }),
                     z.strictObject({
                         field: z.literal("paragraph"),
-                        pattern: z.string().trim().min(1).max(500),
+                        pattern: rulePattern,
                         wholeWords: z.boolean(),
-                        target: z.enum(["paragraph", "section"]),
+                        target: z.enum(CONTENT_TARGETS),
                     }),
                 ]),
             )
@@ -110,18 +119,12 @@ const ruleFields = z
                     conditions.every(({ field }) => field !== "paragraph"),
                 "Use one word or phrase per content rule.",
             ),
-        conditionOperator: z.enum(["and", "or"]),
-        action: z.enum(["hide", "keep", "mark_read", "hide_content"]),
+        conditionOperator: z.enum(CONDITION_OPERATORS),
+        action: z.enum(RULE_ACTIONS),
         enabled: z.boolean().exactOptional(),
     })
     .strict();
-const aiProvider = z.enum(["gemini", "openai", "anthropic"]);
-const aiRequestCredential = z
-    .object({
-        provider: aiProvider,
-        apiKey: z.string().trim().min(1).max(10_000),
-    })
-    .strict();
+const aiProvider = z.strictObject({ provider: z.enum(AI_PROVIDER_IDS) });
 const articleFilters = z
     .object({
         state: z.enum(["all", "unread", "read", "saved", "hidden"]),
@@ -154,6 +157,9 @@ const continuation = z.strictObject({
     through: z.literal("story").exactOptional(),
 });
 export const inputs = {
+    connectYouTube: z.object({ filterShorts: z.boolean().default(false) }),
+    disconnectYouTube: z.object({ removeFeeds: z.boolean() }),
+    xPostId: z.string().regex(/^\d{1,30}$/),
     url: z.object({ url: httpUrl }).strict(),
     articles: z
         .union([continuation, openList])
@@ -192,13 +198,11 @@ export const inputs = {
         .object({
             promptId: z.uuid().nullable(),
             regenerate: z.boolean(),
-            credential: aiRequestCredential.exactOptional(),
         })
         .strict(),
     translateArticle: z
         .object({
             sourceKind: z.enum(["full", "feed", "excerpt"]),
-            credential: aiRequestCredential.exactOptional(),
         })
         .strict(),
     refresh: z
@@ -219,10 +223,13 @@ export const inputs = {
     updateFeed: feedFields.exactPartial().extend({
         paused: z.boolean().exactOptional(),
         sortDirection: sortDirection.nullable().exactOptional(),
-        xPosts: xPosts.exactOptional(),
+        xPosts: xPosts.exactPartial().exactOptional(),
         includeShorts: z.boolean().exactOptional(),
     }),
-    updateWebFeedSelection: z.object({ config: webFeedConfig }).strict(),
+    updateWebFeedSelection: z.strictObject({
+        config: webFeedConfig,
+        savedSelectionId: z.string().min(1),
+    }),
     createFolder: folderFields,
     updateFolder: folderFields.exactPartial(),
     previewRule: ruleFields
@@ -240,9 +247,10 @@ export const inputs = {
                 .strict()
                 .exactOptional(),
         }),
-    createRule: ruleFields.extend({
-        shortsDefault: z.literal(true).exactOptional(),
-    }),
+    createRule: z.union([
+        ruleFields,
+        z.strictObject({ preset: z.literal("hide-shorts") }),
+    ]),
     updateRule: ruleFields.exactPartial(),
     updateSettings: z
         .object({
@@ -250,24 +258,10 @@ export const inputs = {
             sortDirection: sortDirection.exactOptional(),
             groupRelatedArticles: z.boolean().exactOptional(),
             pollIntervalMinutes: z
-                .custom<FeedPollIntervalMinutes>(
-                    (value) =>
-                        typeof value === "number" &&
-                        FEED_POLL_INTERVAL_MINUTES.includes(
-                            value as FeedPollIntervalMinutes,
-                        ),
-                    "Choose 5, 10, or 30 minutes, or 3, 6, or 12 hours.",
-                )
+                .literal(FEED_POLL_INTERVAL_MINUTES, { error: "number" })
                 .exactOptional(),
             duplicateArticleWindowDays: z
-                .custom<DuplicateArticleWindowDays>(
-                    (value) =>
-                        typeof value === "number" &&
-                        DUPLICATE_ARTICLE_WINDOW_DAYS.includes(
-                            value as DuplicateArticleWindowDays,
-                        ),
-                    "Choose 1, 7, or 30 days.",
-                )
+                .literal(DUPLICATE_ARTICLE_WINDOW_DAYS, { error: "number" })
                 .exactOptional(),
             singleKeyShortcuts: z.boolean().exactOptional(),
             markReadOnScroll: z.boolean().exactOptional(),
@@ -293,25 +287,13 @@ export const inputs = {
             customPromptChanges: z.array(promptChange).exactOptional(),
         })
         .strict(),
-    aiFeature: z.literal("article_summary"),
     aiProvider,
-    updateAiFeature: z
-        .object({
-            provider: aiProvider,
-            model: z.string().trim().min(1).max(200).exactOptional(),
-        })
-        .strict(),
-    saveAiProviderKey: z
-        .object({ apiKey: z.string().trim().min(1).max(10_000) })
-        .strict(),
-    saveBrowserAiKey: z
-        .object({
-            encryptedApiKey: z
-                .string()
-                .max(20_000)
-                .regex(/^browser-v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{23,}$/),
-        })
-        .strict(),
+    updateAiModel: aiProvider.extend({
+        model: z.string().trim().min(1).max(200).exactOptional(),
+    }),
+    saveAiProviderKey: aiProvider.extend({
+        apiKey: z.string().trim().min(1).max(10_000),
+    }),
     importOpml: z.object({ opml: z.string().min(1) }).strict(),
 };
 
@@ -321,9 +303,12 @@ export type PublishedFeedInput = Omit<
     "sourceKind"
 >;
 export type FeedUpdateInput = z.input<typeof inputs.updateFeed>;
+export type WebFeedSelectionInput = z.input<
+    typeof inputs.updateWebFeedSelection
+>;
 export type CustomPromptChange = z.input<typeof promptChange>;
 export type FolderInput = z.input<typeof inputs.createFolder>;
-export type RuleInput = z.input<typeof inputs.createRule>;
+export type RuleInput = z.input<typeof ruleFields>;
 export type ArticleFilters = z.output<typeof articleFilters>;
 export type ArticleQuery = z.output<typeof articleList>;
 export type ArticleListRequest = z.output<typeof openList>;

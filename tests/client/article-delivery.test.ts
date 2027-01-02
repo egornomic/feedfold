@@ -1,7 +1,8 @@
 import { act } from "react";
 import { describe, expect, it } from "vitest";
-import type { ParsedFeed } from "../../src/server/features/shared.js";
+import type { ParsedFeed } from "../../src/server/features/feeds/publication.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
+import { fetchFrom, serve } from "../helpers/publisher.js";
 import { waitFor } from "./react-harness.js";
 import { readerFixture } from "./reader-fixture.js";
 
@@ -101,10 +102,10 @@ describe("live article delivery", () => {
         }
         const detail = fixture.hold("article");
         const list = fixture.hold("articles", true);
-        await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+        await act(async () => fixture.services.database.readers.publish(1));
         await detail.waitForRequest();
         await list.waitForRequest();
-        completeFeedRefresh(database.feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: {
@@ -148,7 +149,7 @@ describe("live article delivery", () => {
           ?.click();
         // Deliver in the same turn, before the next render can pause the sidebar.
         await pending.waitForRequest();
-        completeFeedRefresh(database.feeds, feed.id, {
+        completeFeedRefresh(database, feed.id, {
           httpStatus: 200,
           etag: null,
           parsed: {
@@ -157,7 +158,7 @@ describe("live article delivery", () => {
             articles: [parsedArticle("late", "Late delivery", "2026-09-24T12:00:00.000Z")],
           },
         });
-        fixture.services.refreshService.notifyDataChanged(1);
+        fixture.services.database.readers.publish(1);
       });
       await act(async () => pending.release());
       await waitFor(
@@ -195,20 +196,20 @@ describe("live article delivery", () => {
       await waitFor(
         "opened story",
         () =>
-          database.bootstrap.getBootstrap(1).counts.unread === 0 &&
+          database.getBootstrap(1).counts.unread === 0 &&
           !!container.querySelector(".save-state-action"),
       );
       const save = fixture.hold("updateArticleState");
       await act(async () => key("s"));
       await save.waitForRequest();
-      expect(database.bootstrap.getBootstrap(1).counts.saved).toBe(1);
+      expect(database.getBootstrap(1).counts.saved).toBe(1);
       await act(async () => {
         key("u");
         key("s");
         save.release();
       });
       await waitFor("both edits", () => {
-        const { unread, saved } = database.bootstrap.getBootstrap(1).counts;
+        const { unread, saved } = database.getBootstrap(1).counts;
         return unread === 1 && saved === 0;
       });
       expect(container.querySelector('[aria-label="Save article (S)"]')).not.toBeNull();
@@ -240,7 +241,7 @@ describe("live article delivery", () => {
       expect(database.articles.getArticle(1, story.id)?.isSaved).toBe(true);
 
       database.articles.updateArticleState(1, story.id, { isSaved: false });
-      await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+      await act(async () => fixture.services.database.readers.publish(1));
       await act(async () => pending.release());
       await waitFor("remote removal", () => save()?.ariaPressed === "false");
       expect(database.articles.getArticle(1, story.id)?.isSaved).toBe(false);
@@ -271,7 +272,7 @@ describe("live article delivery", () => {
       const [first] = database.articles.listArticlePage(1, { state: "all" }).articles;
       if (!first) throw new Error("Missing first story");
       database.articles.updateArticleState(1, first.id, { isSaved: true });
-      completeFeedRefresh(database.feeds, feed.id, {
+      completeFeedRefresh(database, feed.id, {
         httpStatus: 200,
         etag: null,
         parsed: {
@@ -280,7 +281,7 @@ describe("live article delivery", () => {
           articles: [parsedArticle("new", "New story", "2026-09-23T12:00:00.000Z")],
         },
       });
-      await act(async () => fixture.services.refreshService.notifyDataChanged(1));
+      await act(async () => fixture.services.database.readers.publish(1));
       await waitFor("updated headlines", () => headlines()[0] === "New story");
       expect(headlines()).toEqual(["New story", "Article 1"]);
       expect(articleSavedButton(container, "Article 1").getAttribute("aria-pressed")).toBe("true");
@@ -290,19 +291,16 @@ describe("live article delivery", () => {
   });
 
   it("appends a manual refresh to the reading queue without moving the open article", async () => {
-    const fixture = readerFixture(
-      "/articles/unread",
-      2,
-      async () =>
-        new Response(
-          `<rss version="2.0"><channel>
+    const origin = await serve((_request, response) =>
+      response
+        .writeHead(200, { "Content-Type": "application/rss+xml" })
+        .end(`<rss version="2.0"><channel>
         <title>Reading queue</title><link>https://example.test/</link>
         <item><guid>new</guid><title>Breaking news</title>
           <pubDate>${new Date().toUTCString()}</pubDate></item>
-      </channel></rss>`,
-          { headers: { "Content-Type": "application/rss+xml" } },
-        ),
+      </channel></rss>`),
     );
+    const fixture = readerFixture("/articles/unread", 2, fetchFrom(origin));
     const { container, database, dom } = fixture;
     try {
       await fixture.mount();
@@ -310,10 +308,18 @@ describe("live article delivery", () => {
       await act(async () => openArticleButton(container, "Article 1").click());
       await waitFor("first story", () => articleHeading(container) === "Article 1");
       await act(async () => nextArticleButton(container).click());
-      await waitFor("end of queue", () => database.bootstrap.getBootstrap(1).counts.unread === 0);
+      await waitFor("end of queue", () => database.getBootstrap(1).counts.unread === 0);
       await act(async () =>
         container.querySelector<HTMLButtonElement>('[aria-label="Refresh this view (R)"]')?.click(),
       );
+      await act(async () => {
+        await fixture.services.refreshService.waitForIdle();
+      });
+      expect(database.feeds.getFeed(1, fixture.feed.id)).toMatchObject({
+        lastError: null,
+        lastHttpStatus: 200,
+        totalCount: 3,
+      });
       await waitFor("successful refresh", () =>
         dom.window.document.body.textContent.includes("Feed refreshed"),
       );

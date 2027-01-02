@@ -1,5 +1,5 @@
 import type { AppDatabase } from "../../src/server/database.js";
-import type { ParsedArticle } from "../../src/server/features/shared.js";
+import type { ParsedArticle, ParsedFeed } from "../../src/server/features/feeds/publication.js";
 import type { Article, Feed, Folder } from "../../src/shared/types.js";
 
 export function folder(id: number, name: string, parentId: number | null = null): Folder {
@@ -33,7 +33,7 @@ export function feed(id: number, overrides: Partial<Feed> = {}): Feed {
     nextPollAt: null,
     refreshing: false,
     paused: false,
-    pollIntervalMinutes: 20,
+    pollIntervalMinutes: 30,
     lastPostAt: null,
     createdAt: "2026-07-27T12:00:00.000Z",
     unreadCount: 1,
@@ -70,6 +70,54 @@ export function readerArticle(overrides: Partial<Article> = {}): Article {
   };
 }
 
+export async function subscribeToFeed(
+  database: AppDatabase,
+  feedUrl: string,
+  edition: ParsedFeed,
+  folderId: number | null = null,
+) {
+  await database.feeds.previewSubscription(1, feedUrl, async () => ({
+    ...edition,
+    httpStatus: 200,
+    etag: null,
+  }));
+  return database.feeds.createFeed(1, { feedUrl, folderId });
+}
+
+export function journalEdition(description = "Morning news") {
+  return `<rss version="2.0"><channel><title>News</title>
+  <link>https://journal.test/</link><description>News</description>
+  <item><guid>new</guid><title>Overnight progress</title>
+  <link>https://journal.test/new</link><description>${description}</description></item></channel></rss>`;
+}
+
+export async function addJournal(
+  database: AppDatabase,
+  origin: string,
+  folderId: number | null = null,
+) {
+  const feedUrl = `${origin}/feed`;
+  return subscribeToFeed(
+    database,
+    feedUrl,
+    {
+      title: "News",
+      siteUrl: origin,
+      articles: ["spring", "summer", "autumn"].map((name) => ({
+        externalId: name,
+        title: name,
+        url: `${origin}/${name}`,
+        author: null,
+        publishedAt: null,
+        summary: "",
+        imageUrl: null,
+        feedContentHtml: `<p>Journal report for ${name}.</p>`,
+      })),
+    },
+    folderId,
+  );
+}
+
 export function createReaderFeed(database: AppDatabase, title: string, feedUrl: string) {
   const feed = database.feeds.createFeed(1, { title, feedUrl });
   // This reader subscribed before the September 2026 stories arrived.
@@ -79,21 +127,17 @@ export function createReaderFeed(database: AppDatabase, title: string, feedUrl: 
   return feed;
 }
 
-export function seedReaderBacklog(
-  database: AppDatabase,
-  title = "Virtualization backlog",
-  items: number | Partial<ParsedArticle>[] = 1200,
-  assetOrigin = "https://example.test",
+export function backlogArticles(
+  title: string,
+  items: number | Partial<ParsedArticle>[],
+  assetOrigin?: string,
 ) {
-  const feed = createReaderFeed(
-    database,
-    title,
-    `https://example.test/${encodeURIComponent(title)}.xml`,
-  );
-  const refresh = { httpStatus: 200, etag: null };
-  const sourceId = database.feeds.sourceIdForFeed(feed.id);
+  const origin = assetOrigin && new URL(assetOrigin).origin;
+  const media = origin
+    ? `<img src="${origin}/delayed-image.svg" alt="Delayed landscape"><video src="${origin}/test-media/article-video.mp4" controls loop></video>`
+    : "";
   const length = typeof items === "number" ? items : items.length;
-  const articles = Array.from({ length }, (_, index) => ({
+  return Array.from({ length }, (_, index) => ({
     externalId: `article-${index}`,
     title: `${title} ${String(index).padStart(4, "0")}`,
     url: `https://example.test/${encodeURIComponent(title)}/${index}`,
@@ -101,10 +145,26 @@ export function seedReaderBacklog(
     publishedAt: new Date(Date.UTC(2026, 8, 22, 12, 0, -index)).toISOString(),
     summary: `Summary ${index}. ${"A variable length description. ".repeat((index % 5) + 1)}`,
     imageUrl: null,
-    feedContentHtml: `${index === 0 ? `<img src="${assetOrigin}/delayed-image.svg" alt="Delayed landscape"><video src="${assetOrigin}/test-media/article-video.mp4" controls loop></video>` : ""}<p>Introduction ${index}.</p>${"<p>Reading continuity matters when articles have different heights and content arrives while reading.</p>".repeat((index % 12) + 1)}<p>bodyneedle${index} searchable text.</p>`,
+    feedContentHtml: `${index === 0 ? media : ""}<p>Introduction ${index}.</p>${"<p>Reading continuity matters when articles have different heights and content arrives while reading.</p>".repeat((index % 12) + 1)}<p>bodyneedle${index} searchable text.</p>`,
     ...(typeof items === "number" ? undefined : items[index]),
   }));
-  database.feeds.completeSourceRefresh(sourceId, {
+}
+
+export function seedReaderBacklog(
+  database: AppDatabase,
+  title = "Virtualization backlog",
+  items: number | Partial<ParsedArticle>[] = 1200,
+  assetOrigin?: string,
+) {
+  const feed = createReaderFeed(
+    database,
+    title,
+    `https://example.test/${encodeURIComponent(title)}.xml`,
+  );
+  const refresh = { httpStatus: 200, etag: null };
+  const sourceId = database.sources.sourceIdForFeed(feed.id);
+  const articles = backlogArticles(title, items, assetOrigin);
+  database.ingestion.completeRefresh(sourceId, {
     ...refresh,
     parsed: { title, siteUrl: null, articles },
   });

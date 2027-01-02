@@ -1,9 +1,54 @@
-import type {
-    Feed,
-    FeedEntryDate,
-    FeedPreview,
-    FeedPreviewEntries,
-} from "./types.js";
+import type { Feed } from "./types.js";
+import {
+    applyXPostOptions,
+    type XPostKind,
+    type XPostOptions,
+    xTimeline,
+} from "./x.js";
+import { resolveYouTubeFeed } from "./youtube.js";
+
+export interface FeedEntryDate {
+    publishedAt: string | null;
+    // Ordering only. The original post keeps its own publication date.
+    xRepostSortAt?: string | null;
+}
+
+export interface FeedPreviewArticle extends FeedEntryDate {
+    isShort?: boolean;
+    xPostKind?: XPostKind;
+    xThreadSize?: number;
+    title: string;
+    url: string | null;
+    author: string | null;
+    summary: string;
+    imageUrl: string | null;
+}
+
+export interface FeedPreviewEntries {
+    totalArticles: number;
+    articles: FeedPreviewArticle[];
+}
+
+export interface FeedPreview extends FeedPreviewEntries {
+    feedUrl: string;
+    title: string;
+    siteUrl: string | null;
+    xExtras?: { replies: FeedPreviewEntries; retweets: FeedPreviewEntries };
+    shorts?: FeedPreviewEntries;
+}
+
+interface PublishedFeedDiscovery {
+    kind: "published";
+    preview: FeedPreview;
+}
+
+export interface WebPageFeedDiscovery {
+    kind: "web_page";
+    pageUrl: string;
+    title: string;
+}
+
+export type FeedDiscoveryResult = PublishedFeedDiscovery | WebPageFeedDiscovery;
 
 export const FEED_PREVIEW_ARTICLE_LIMIT = 3;
 export const INITIAL_ARTICLE_LIMIT = 10;
@@ -15,6 +60,23 @@ export function byNewestEntry(a: FeedEntryDate, b: FeedEntryDate): number {
 }
 
 export type FeedChoices = Pick<Feed, "xPosts" | "includeShorts">;
+
+export function publishedFeedChoices(
+    feedUrl: string,
+    choices: { xPosts?: Partial<XPostOptions>; includeShorts?: boolean },
+    previous: FeedChoices = {},
+): FeedChoices {
+    if (xTimeline(feedUrl)) {
+        return { xPosts: applyXPostOptions(previous.xPosts, choices.xPosts) };
+    }
+    if (resolveYouTubeFeed(feedUrl)) {
+        return {
+            includeShorts:
+                choices.includeShorts ?? previous.includeShorts ?? false,
+        };
+    }
+    return {};
+}
 
 export function selectedPreview(
     preview: FeedPreview,
@@ -44,4 +106,17 @@ export function selectedPreview(
             .sort(byNewestEntry)
             .slice(0, FEED_PREVIEW_ARTICLE_LIMIT),
     };
+}
+
+export function sampleEntries(articles: FeedPreviewArticle[]) {
+    return articles
+        .slice(0, FEED_PREVIEW_ARTICLE_LIMIT)
+        .map(({ title, url, author, publishedAt, summary, imageUrl }) => ({
+            title,
+            url,
+            author,
+            publishedAt,
+            summary,
+            imageUrl,
+        }));
 }

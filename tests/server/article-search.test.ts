@@ -1,22 +1,18 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import Sqlite from "better-sqlite3";
-import { afterEach, describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
+import { describe, expect, it } from "vitest";
+import type { AppDatabase } from "../../src/server/database.js";
 import { ArticleRepository } from "../../src/server/features/articles/repository.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
+import type { ParsedArticle } from "../../src/server/features/feeds/publication.js";
 import { RuleRepository } from "../../src/server/features/rules/repository.js";
-import { type ParsedArticle, visibleClause } from "../../src/server/features/shared.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
-import type { ArticlePage, ArticlePageRequest } from "../../src/shared/types.js";
+import { visibleClause } from "../../src/server/queries/visibility.js";
+import type { ArticlePageRequest } from "../../src/shared/api/inputs.js";
+import type { ArticlePage } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+import { afterTest, temporaryPath } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 function article(externalId: string, changes: Partial<ParsedArticle> = {}): ParsedArticle {
   return {
@@ -33,13 +29,13 @@ function article(externalId: string, changes: Partial<ParsedArticle> = {}): Pars
 }
 
 async function reader(path = ":memory:") {
-  const database = new AppDatabase(path);
-  const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+  const database = openTestDatabase(path);
+  const auth = createTestAuth(database, { maxAccounts: 100 });
   const session = await auth.register("search-reader", "reader-password");
   const stranger = await auth.register("other-reader", "reader-password");
   if (!session || !stranger) throw new Error("Accounts were not created");
   const server = await createTestApp(database, auth);
-  cleanups.push(() => database.close(), server.close);
+  afterTest(server.close);
   const origin = await server.app.listen({ host: "127.0.0.1", port: 0 });
   const feed = database.feeds.createFeed(session.user.id, {
     title: "Search feed",
@@ -51,7 +47,7 @@ async function reader(path = ":memory:") {
     stranger,
     feed,
     store: (articles: ParsedArticle[], feedId = feed.id) =>
-      completeFeedRefresh(database.feeds, feedId, {
+      completeFeedRefresh(database, feedId, {
         httpStatus: 200,
         etag: null,
         parsed: { title: "Search feed", siteUrl: null, articles },
@@ -291,10 +287,10 @@ describe("indexed article search", () => {
 
   it("corrects stored rule matches without marking existing articles as read on upgrade", () => {
     const connection = new Sqlite(":memory:");
-    cleanups.push(() => {
+    afterTest(() => {
       connection.close();
     });
-    migrateDatabase(connection, 180, 60);
+    migrateDatabase(connection, 60);
     connection.exec(`
       INSERT INTO feed_sources(id, feed_url, source_kind, title, created_at, updated_at)
         VALUES(1, 'https://example.test/feed', 'published', 'Existing', '2026-10-01', '2026-10-01');
@@ -317,7 +313,7 @@ describe("indexed article search", () => {
       WHERE feeds.user_id = @userId AND ${visibleClause}`)
         .all({ userId: 1 }),
     ).toHaveLength(0);
-    migrateDatabase(connection, 180);
+    migrateDatabase(connection);
     const articles = new ArticleRepository(connection);
     const rules = new RuleRepository(connection);
     expect(rules.getRule(1, 1)?.matchedCount).toBe(0);
@@ -328,11 +324,9 @@ describe("indexed article search", () => {
   });
 
   it("backfills existing text and maintains the index after reopening the database", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "feedfold-search-migration-"));
-    cleanups.push(() => rm(directory, { recursive: true, force: true }));
-    const path = join(directory, "feedfold.db");
+    const path = temporaryPath();
     const connection = new Sqlite(path);
-    migrateDatabase(connection, 180, 58);
+    migrateDatabase(connection, 58);
     connection.exec(`
       INSERT INTO feed_sources(id, feed_url, source_kind, title, created_at, updated_at)
         VALUES(1, 'https://example.test/feed', 'published', 'Existing', '2026-10-01', '2026-10-01');
@@ -342,7 +336,7 @@ describe("indexed article search", () => {
         VALUES(1, 1, 'old', 'Existing title', '2026-10-01', '<p>Backfill<strong>needle</strong></p>', '<p>Existingbody</p>');
       INSERT INTO feed_articles(feed_id, article_id, delivered_at) VALUES(1, 1, '2026-10-01');
     `);
-    migrateDatabase(connection, 180);
+    migrateDatabase(connection);
     const repository = new ArticleRepository(connection);
     expect(
       repository.listArticlePage(1, { state: "all", search: "Backfillneedle" }).articles,
@@ -351,8 +345,7 @@ describe("indexed article search", () => {
       repository.listArticlePage(1, { state: "all", search: "Existingbody" }).articles,
     ).toHaveLength(1);
     connection.close();
-    const reopened = new AppDatabase(path);
-    cleanups.push(() => reopened.close());
+    const reopened = openTestDatabase(path);
     reopened.connection
       .prepare("UPDATE articles SET feed_content_html = '<p>Reopenedneedle</p>' WHERE id = 1")
       .run();

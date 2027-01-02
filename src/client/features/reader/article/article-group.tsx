@@ -10,8 +10,9 @@ import {
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Article } from "../../../../shared/types";
+import { articleImageUrl } from "../../../ui/article-image";
+import { readerShortcuts } from "../../navigation/shortcuts";
 import { articleLabel, type StoryGroup, storyLabel } from "./article-format";
-import { articleImageUrl } from "./article-image-url";
 
 const POST_PREVIEWS = 3;
 
@@ -90,7 +91,9 @@ export function ArticleGroup({
         : hasNext
           ? "Next article"
           : "Back to feed";
-    const shortcut = remaining ? "Shift+J" : "J";
+    const shortcut = remaining
+        ? `Shift+${readerShortcuts.next}`
+        : readerShortcuts.next;
 
     return (
         <nav
@@ -130,7 +133,13 @@ export function ArticleGroup({
                 >
                     <Icon aria-hidden="true" size={16} />
                     {action}
-                    {singleKeyShortcuts && <kbd>{remaining ? "⇧ J" : "J"}</kbd>}
+                    {singleKeyShortcuts && (
+                        <kbd>
+                            {remaining
+                                ? `⇧ ${readerShortcuts.next}`
+                                : readerShortcuts.next}
+                        </kbd>
+                    )}
                 </button>
             </div>
             <ol

@@ -1,10 +1,13 @@
 import type Sqlite from "better-sqlite3";
 import {
+    type FeedPollIntervalMinutes,
+    MAX_FEED_POLL_INTERVAL_MINUTES,
+} from "../../../shared/feed-options.js";
+import {
     averagePostingGap,
-    POSTING_GAP_LIMIT,
     recentPostTimes,
 } from "../../../shared/posting-frequency.js";
-import type { FeedPollIntervalMinutes } from "../../../shared/types.js";
+import { recentSourcePosts } from "../../queries/source-posts.js";
 
 const MINUTE_MS = 60_000;
 
@@ -21,7 +24,7 @@ export function staggeredPollAt(
 }
 
 // A failing source is never checked less often than the slowest healthy source.
-const MAX_FAILURE_RETRY_MS = 720 * MINUTE_MS;
+const MAX_FAILURE_RETRY_MS = MAX_FEED_POLL_INTERVAL_MINUTES * MINUTE_MS;
 
 export function failureRetryAt(
     intervalMinutes: number,
@@ -56,7 +59,7 @@ function intervalForPostingGap(gapMinutes: number): FeedPollIntervalMinutes {
     if (gapMinutes < 10_080) {
         return 360;
     }
-    return 720;
+    return MAX_FEED_POLL_INTERVAL_MINUTES;
 }
 
 export function pollIntervalForPosts(
@@ -73,10 +76,10 @@ export function pollIntervalForPosts(
 
     const silenceMinutes = (completed - latest) / MINUTE_MS;
     if (times.length === 1) {
-        return Math.max(
-            currentInterval,
-            intervalForPostingGap(silenceMinutes / 2),
-        ) as FeedPollIntervalMinutes;
+        const quietInterval = intervalForPostingGap(silenceMinutes / 2);
+        return quietInterval > currentInterval
+            ? quietInterval
+            : currentInterval;
     }
 
     const averageGapMinutes = averagePostingGap(times) / MINUTE_MS;
@@ -94,19 +97,4 @@ export function sourcePollInterval(
 ): FeedPollIntervalMinutes {
     const postedAt = recentSourcePosts(database, completedAt)(sourceId);
     return pollIntervalForPosts(postedAt, currentInterval, completedAt);
-}
-
-export function recentSourcePosts(
-    database: Sqlite.Database,
-    completedAt: string,
-) {
-    const statement = database
-        .prepare(
-            `SELECT posted_at FROM source_posts
-       WHERE source_id = ? AND posted_at <= ?
-       ORDER BY posted_at DESC LIMIT ?`,
-        )
-        .pluck();
-    return (sourceId: number) =>
-        statement.all(sourceId, completedAt, POSTING_GAP_LIMIT + 1) as string[];
 }

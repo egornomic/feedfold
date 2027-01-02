@@ -1,4 +1,6 @@
-export type AiErrorCode =
+import { ApplicationApiError } from "../../errors.js";
+
+type AiErrorCode =
     | "AI_NOT_CONFIGURED"
     | "AI_KEY_MISSING"
     | "AI_CREDENTIAL_STORAGE_UNAVAILABLE"
@@ -16,13 +18,9 @@ export type AiErrorCode =
     | "PROMPT_CHANGED"
     | "CUSTOM_PROMPT_NOT_FOUND";
 
-export class AiError extends Error {
-    constructor(
-        readonly code: AiErrorCode,
-        readonly statusCode: number,
-        message: string,
-    ) {
-        super(message);
+export class AiError extends ApplicationApiError {
+    constructor(code: AiErrorCode, status: number, message: string) {
+        super(status, message, code);
         this.name = "AiError";
     }
 }

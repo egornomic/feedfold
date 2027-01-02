@@ -1,0 +1,97 @@
+.unsubscribe-copy p {
+    margin: 0;
+}
+
+.feed-settings-body {
+    padding-top: var(--space-16);
+}
+
+.feed-settings-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8) var(--space-16);
+    margin-bottom: var(--space-16);
+    color: var(--muted);
+    font-size: var(--type-supporting);
+}
+
+.feed-settings-summary strong {
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+}
+
+.feed-settings-status {
+    display: inline-flex;
+    min-height: 28px;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-8);
+    border-radius: var(--radius-sm);
+    background: rgb(from var(--accent) r g b / 14%);
+    color: var(--accent);
+    font-weight: var(--weight-semibold);
+}
+
+.feed-settings-status.has-error {
+    background: rgb(from var(--accent) r g b / 10%);
+    color: var(--accent);
+}
+
+.feed-settings-list {
+    margin: 0;
+    border-top: var(--rule);
+}
+
+.feed-settings-list > div {
+    display: grid;
+    min-height: 58px;
+    grid-template-columns: minmax(150px, 0.7fr) minmax(0, 1.5fr);
+    align-items: center;
+    gap: var(--space-16);
+    padding: var(--space-8) var(--space-2);
+    border-bottom: var(--rule);
+}
+
+.feed-settings-list dt {
+    color: var(--muted);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-semibold);
+}
+
+.feed-settings-list dd {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--text);
+    font-size: var(--type-supporting);
+}
+
+.feed-settings-list a {
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+    gap: var(--space-4);
+    color: var(--muted);
+    text-decoration: none;
+}
+
+.feed-settings-list a svg {
+    flex: 0 0 auto;
+    color: var(--muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .feed-settings-list a:hover {
+        color: var(--accent);
+    }
+}
+
+@media (max-width: 620px) {
+    .feed-settings-body .feed-settings-list > div {
+        min-height: 0;
+        grid-template-columns: 1fr;
+        gap: var(--space-4);
+        padding-block: var(--space-12);
+    }
+}

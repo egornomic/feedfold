@@ -1,13 +1,23 @@
+import type { PostMedia } from "./types.js";
+
+export interface TelegramPostMedia extends PostMedia {
+    kind: "image" | "video";
+}
+
+export interface TelegramArticleMedia {
+    items: TelegramPostMedia[];
+}
+
 const TELEGRAM_HOST = "t.me";
 const CHANNEL_NAME = /^[a-zA-Z0-9_]{5,32}$/;
 const POST_ID = /^\d+$/;
 
-export interface TelegramPostIdentity {
+interface TelegramPostIdentity {
     channel: string;
     postId: string;
 }
 
-export function telegramUrlPath(value: string | null): string[] | null {
+function telegramUrlPath(value: string | null): string[] | null {
     if (!value) {
         return null;
     }

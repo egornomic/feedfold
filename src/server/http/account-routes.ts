@@ -1,0 +1,212 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { authInputs } from "../../shared/api/auth-inputs.js";
+import type { accountActions } from "../account-actions.js";
+import {
+    ApplicationApiError,
+    InvalidRequestError,
+    SessionRequiredError,
+} from "../errors.js";
+import type { AuthService } from "../features/auth/service.js";
+import type { RequestSession } from "./access.js";
+import { browserDeviceId, recentAuthRoute } from "./routes.js";
+import {
+    checkLimit,
+    secureRequest,
+    sessionCookie,
+    webAuthnContext,
+} from "./session.js";
+
+const VERIFICATION_FAILED = "Authentication failed. Try again.";
+
+export interface AccountRouteOptions {
+    authService: AuthService;
+    session: RequestSession;
+    closeExpiredSessions: (request: FastifyRequest) => void;
+    actions: ReturnType<typeof accountActions>;
+    configuredOrigin?: string;
+}
+
+export function accountRoutes(
+    app: FastifyInstance,
+    {
+        authService,
+        session,
+        closeExpiredSessions,
+        actions,
+        configuredOrigin,
+    }: AccountRouteOptions,
+) {
+    function finishStepUp(
+        token: string,
+        verified: boolean,
+        reply: FastifyReply,
+    ) {
+        if (!verified) {
+            throw new ApplicationApiError(401, VERIFICATION_FAILED);
+        }
+        authService.limits.stepUpSucceeded(token);
+        return reply.code(204).send();
+    }
+
+    function clearSession(request: FastifyRequest, reply: FastifyReply) {
+        // Other tabs must recheck the session as soon as it ends.
+        closeExpiredSessions(request);
+        return reply
+            .header(
+                "Set-Cookie",
+                sessionCookie(null, secureRequest(request, configuredOrigin)),
+            )
+            .code(204)
+            .send();
+    }
+
+    app.get("/api/auth/invitations", async (request) => {
+        const { user } = session(request);
+        return authService.invitations.overview(user.id);
+    });
+
+    app.post("/api/auth/invitations", async (request, reply) => {
+        const { user } = session(request);
+        const body = authInputs.createInvitation.parse(request.body ?? {});
+        return reply
+            .code(201)
+            .send(authService.invitations.create(user.id, body.replaceId));
+    });
+
+    app.delete("/api/auth/invitations/:id", async (request, reply) => {
+        const { user } = session(request);
+        const { id } = authInputs.invitation.parse(request.params);
+        authService.invitations.revoke(user.id, id);
+        return reply.code(204).send();
+    });
+
+    app.post("/api/auth/logout", async (request, reply) => {
+        actions.logout(session(request), browserDeviceId(request));
+        return clearSession(request, reply);
+    });
+
+    app.post("/api/auth/step-up/password", async (request, reply) => {
+        const current = session(request);
+        checkLimit(reply, authService.limits.stepUp(current.token));
+        const body = authInputs.stepUpPassword.parse(request.body);
+        const verified = await authService.sessions.stepUpWithPassword(
+            current,
+            body.operationId,
+            body.password,
+        );
+        return finishStepUp(current.token, verified, reply);
+    });
+
+    app.post("/api/auth/step-up/passkey/options", async (request, reply) => {
+        const current = session(request);
+        checkLimit(reply, authService.limits.stepUp(current.token));
+        const body = authInputs.stepUpOptions.parse(request.body);
+        const context = webAuthnContext(request, configuredOrigin);
+        const result = await authService.passkeys.stepUpOptions(
+            current,
+            body.operationId,
+            context,
+        );
+        if (!result) {
+            throw new ApplicationApiError(401, VERIFICATION_FAILED);
+        }
+        return result;
+    });
+
+    app.post("/api/auth/step-up/passkey", async (request, reply) => {
+        const current = session(request);
+        const body = authInputs.passkeyAuthentication.parse(request.body);
+        const verified = await authService.passkeys.verifyStepUp(
+            current,
+            body.ceremonyId,
+            body.response,
+        );
+        return finishStepUp(current.token, verified, reply);
+    });
+
+    app.put("/api/auth/password", recentAuthRoute, async (request, reply) => {
+        const { user, token } = session(request);
+        const body = authInputs.passwordCredential.parse(request.body);
+        await authService.setPassword(user.id, token, body.password);
+        closeExpiredSessions(request);
+        return reply.code(204).send();
+    });
+
+    app.delete(
+        "/api/auth/password",
+        recentAuthRoute,
+        async (request, reply) => {
+            const { user } = session(request);
+            await authService.removePassword(user.id);
+            return reply.code(204).send();
+        },
+    );
+
+    app.delete("/api/auth/account", recentAuthRoute, async (request, reply) => {
+        const { user } = session(request);
+        actions.deleteAccount(user.id);
+        return clearSession(request, reply);
+    });
+
+    app.get("/api/auth/passkeys", async (request) => {
+        const { user } = session(request);
+        return {
+            passkeys: authService.passkeys.list(user.id),
+            hasPassword: user.hasPassword,
+        };
+    });
+
+    app.post("/api/auth/passkeys/options", recentAuthRoute, async (request) => {
+        const { user } = session(request);
+        const context = webAuthnContext(request, configuredOrigin);
+        const result = await authService.passkeys.registrationOptions(
+            user.id,
+            context,
+        );
+        if (!result) {
+            throw new SessionRequiredError();
+        }
+        return result;
+    });
+
+    app.post("/api/auth/passkeys", recentAuthRoute, async (request, reply) => {
+        const { user } = session(request);
+        const body = authInputs.passkeyRegistration.parse(request.body);
+        const passkey = await authService.passkeys.register(
+            user.id,
+            body.ceremonyId,
+            body.response,
+        );
+        if (!passkey) {
+            throw new InvalidRequestError(
+                "The passkey could not be verified. Try again.",
+            );
+        }
+        return reply.code(201).send({ passkey });
+    });
+
+    app.patch("/api/auth/passkeys/:id", async (request, reply) => {
+        const { user } = session(request);
+        const { id } = authInputs.passkey.parse(request.params);
+        const body = authInputs.passkeyRename.parse(request.body);
+        const passkey = authService.passkeys.rename(user.id, id, body.name);
+        return passkey
+            ? { passkey }
+            : reply.code(404).send({ error: "That passkey no longer exists." });
+    });
+
+    app.delete(
+        "/api/auth/passkeys/:id",
+        recentAuthRoute,
+        async (request, reply) => {
+            const { user } = session(request);
+            const { id } = authInputs.passkey.parse(request.params);
+            if (!authService.passkeys.delete(user.id, id)) {
+                return reply
+                    .code(404)
+                    .send({ error: "That passkey no longer exists." });
+            }
+            return reply.code(204).send();
+        },
+    );
+}

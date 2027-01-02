@@ -1,17 +1,11 @@
 import { SqliteError } from "better-sqlite3";
 import { ZodError } from "zod";
-import { SnapshotExpired } from "../shared/article-page.js";
-import {
-    ApplicationApiError,
-    InvalidRequestError,
-    OperationForbiddenError,
-} from "./errors.js";
-import { AiError } from "./features/ai/errors.js";
-import { WebFeedError } from "./features/feeds/web/error.js";
-import { FeedDiscoveryError } from "./feed-discovery.js";
-import { QuotaExceededError } from "./quota.js";
+import { SnapshotExpired } from "../shared/reading/pages.js";
+import { ApplicationApiError } from "./errors.js";
+import { FeedReadError } from "./features/feeds/error.js";
+import { quotaMessage } from "./quota.js";
 
-export interface ApplicationErrorResponse {
+interface ApplicationErrorResponse {
     status: number;
     message: string;
     code: string | null;
@@ -31,14 +25,7 @@ export function applicationError(
             code: error.code,
         };
     }
-    if (error instanceof AiError || error instanceof QuotaExceededError) {
-        return {
-            status: error.statusCode,
-            message: error.message,
-            code: error.code,
-        };
-    }
-    if (error instanceof WebFeedError || error instanceof FeedDiscoveryError) {
+    if (error instanceof FeedReadError) {
         return { status: 422, message: error.message, code: error.kind };
     }
     if (error instanceof ZodError) {
@@ -48,24 +35,20 @@ export function applicationError(
             code: null,
         };
     }
-    if (
-        error instanceof InvalidRequestError ||
-        error instanceof OperationForbiddenError
-    ) {
-        return {
-            status:
-                error instanceof OperationForbiddenError
-                    ? error.statusCode
-                    : 400,
-            message: error.message,
-            code: null,
-        };
-    }
     if (error instanceof SqliteError) {
-        if (error.code === "SQLITE_FULL") {
+        if (error.code === "SQLITE_BUSY") {
+            return {
+                status: 503,
+                message:
+                    "The library is busy. Wait a few seconds and try again.",
+                code: null,
+            };
+        }
+        const storageError = quotaMessage(error);
+        if (storageError) {
             return {
                 status: 507,
-                message: "This feedfold server has reached its storage limit.",
+                message: storageError,
                 code: "quota_exceeded",
             };
         }

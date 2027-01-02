@@ -1,4 +1,5 @@
-import type { Article, Folder, Rule } from "./types.js";
+import type { RuleScope } from "./rules.js";
+import type { Article, Folder } from "./types.js";
 
 type FolderNode = Pick<Folder, "id" | "parentId">;
 
@@ -19,23 +20,31 @@ export function folderPath<T extends FolderNode>(
     return path;
 }
 
+// Only rules on ancestors the item enters or leaves can change after a move.
+export function changedFolderScopes(
+    before: number | null,
+    after: number | null,
+    folders: readonly FolderNode[],
+) {
+    const pathIds = (id: number | null) =>
+        new Set(folderPath(id, folders).map((folder) => folder.id));
+    const previous = pathIds(before);
+    const current = pathIds(after);
+    return {
+        entered: [...current].filter((id) => !previous.has(id)),
+        left: [...previous].filter((id) => !current.has(id)),
+    };
+}
+
 export function folderBranchIds(
     rootId: number,
     folders: readonly FolderNode[],
 ): Set<number> {
+    const byParent = Map.groupBy(folders, (folder) => folder.parentId);
     const ids = new Set([rootId]);
-    let found = true;
-    while (found) {
-        found = false;
-        for (const folder of folders) {
-            if (
-                folder.parentId !== null &&
-                ids.has(folder.parentId) &&
-                !ids.has(folder.id)
-            ) {
-                ids.add(folder.id);
-                found = true;
-            }
+    for (const id of ids) {
+        for (const child of byParent.get(id) ?? []) {
+            ids.add(child.id);
         }
     }
     return ids;
@@ -50,7 +59,7 @@ export function validFolderParent(
 }
 
 export function ruleScope(
-    { feedId, folderId }: Pick<Rule, "feedId" | "folderId">,
+    { feedId, folderId }: RuleScope,
     folders: readonly FolderNode[],
 ) {
     const branch =

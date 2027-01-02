@@ -1,30 +1,32 @@
+import { mkdtempDisposableSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import Sqlite from "better-sqlite3";
 import { JSDOM } from "jsdom";
 import { act, createElement, type ReactElement, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { VirtuosoMockContext } from "react-virtuoso";
-import { vi } from "vitest";
-import { ApplicationApi } from "../../src/server/application-api.js";
+import { expect, vi } from "vitest";
+import { DesktopApi } from "../../src/desktop/api.js";
 import { AppDatabase } from "../../src/server/database.js";
-import { ApplicationApiError } from "../../src/server/errors.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import type { fetchFeed } from "../../src/server/feed-http.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
+import type { PublisherFetch } from "../../src/server/network/publisher.js";
 import { createApplicationServices } from "../../src/server/runtime/application-runtime.js";
 import type { ApiOperation, ApiOutput, ApiRequest } from "../../src/shared/api/operations.js";
 import type { DesktopResponse, FeedfoldDesktopBridge } from "../../src/shared/desktop.js";
+import { desktopBridge, desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { createReaderFeed } from "../helpers/reader-backlog.js";
 import { exposeBrowserGlobals, waitFor } from "./react-harness.js";
 
-export function readerFixture(
-  path = "/articles/unread",
-  count = 10,
-  fetchSource: typeof fetchFeed = async () => new Response(null, { status: 304 }),
-) {
-  const database = new AppDatabase(":memory:");
+export function readerFixture(path = "/articles/unread", count = 10, fetchSource?: PublisherFetch) {
+  // Each window starts a new application with its own desktop bridge.
+  vi.resetModules();
+  const directory = mkdtempDisposableSync(join(tmpdir(), "feedfold-reader-"));
+  const file = join(directory.path, "library.db");
+  const database = new AppDatabase(file);
   for (const feed of database.feeds.listFeeds(1)) database.feeds.deleteFeed(1, feed.id);
   const feed = createReaderFeed(database, "Reading queue", "https://example.test/reading.xml");
-  completeFeedRefresh(database.feeds, feed.id, {
+  completeFeedRefresh(database, feed.id, {
     httpStatus: 200,
     etag: null,
     parsed: {
@@ -42,50 +44,37 @@ export function readerFixture(
       })),
     },
   });
-  const loader = new DefaultFeedSourceLoader(
-    (task) => database.feeds.runOutbound(task),
-    1_000,
-    undefined,
-    fetchSource,
-  );
   const services = createApplicationServices({
     database,
     credentialCipher: null,
-    refreshService: new FeedRefreshService(database.feeds, loader, 1),
+    ...(fetchSource && { feedFetcher: fetchSource }),
   });
-  const application = new ApplicationApi(services);
+  const application = new DesktopApi(services);
   const gates = new Map<
     ApiOperation,
-    { wait: () => Promise<void>; release: () => void; beforeRequest: boolean }
+    {
+      wait: () => Promise<void>;
+      release: () => void;
+      beforeRequest: boolean;
+      completed: (response: DesktopResponse) => void;
+    }
   >();
   const bridge: FeedfoldDesktopBridge = {
-    platform: "desktop",
+    ...desktopBridge(application),
     invoke: async <K extends ApiOperation>(
       request: ApiRequest<K>,
     ): Promise<DesktopResponse<ApiOutput<K>>> => {
-      try {
-        const gate = gates.get(request.operation);
-        if (gate?.beforeRequest) {
-          await gate.wait();
-        }
-        const value = await application.invoke(request);
-        if (gate && !gate.beforeRequest) {
-          await gate.wait();
-        }
-        return { ok: true, value };
-      } catch (error) {
-        return {
-          ok: false,
-          error: {
-            message: error instanceof Error ? error.message : String(error),
-            status: error instanceof ApplicationApiError ? error.status : 500,
-            code: error instanceof ApplicationApiError ? error.code : null,
-          },
-        };
+      const gate = gates.get(request.operation);
+      if (gate?.beforeRequest) {
+        await gate.wait();
       }
+      const response = await application.invoke<K>(request);
+      if (gate && !gate.beforeRequest) {
+        await gate.wait();
+      }
+      gate?.completed(response);
+      return response;
     },
-    exportOpml: async () => ({ ok: true, value: undefined }),
-    onDataChanged: (listener) => services.refreshService.subscribe(1, listener),
   };
   const dom = new JSDOM('<div id="app"></div>', {
     pretendToBeVisual: true,
@@ -109,14 +98,39 @@ export function readerFixture(
     database,
     services,
     feed,
-    application,
+    reader: desktopReader(application),
     container,
     dom,
+    async whileLocked(run: () => Promise<void>) {
+      // An exclusive maintenance transaction must block reads as well as writes.
+      const { connection } = database;
+      const timeout = connection.pragma("busy_timeout", { simple: true });
+      connection.pragma("journal_mode = DELETE");
+      connection.pragma("busy_timeout = 0");
+      const writer = new Sqlite(file);
+      try {
+        writer.exec("BEGIN EXCLUSIVE");
+        await run();
+      } finally {
+        writer.close();
+        connection.pragma("journal_mode = WAL");
+        connection.pragma(`busy_timeout = ${timeout}`);
+      }
+    },
     hold(operation: ApiOperation, beforeRequest = false) {
       let waiting = false;
       const reply = Promise.withResolvers<void>();
+      const response = Promise.withResolvers<DesktopResponse>();
       const gate = {
         beforeRequest,
+        completed: response.resolve,
+        async expectBusy() {
+          gate.release();
+          await expect(response.promise).resolves.toMatchObject({
+            ok: false,
+            error: { status: 503 },
+          });
+        },
         waitForRequest: () => waitFor(`pending ${operation} request`, () => waiting),
         wait() {
           waiting = true;
@@ -125,10 +139,6 @@ export function readerFixture(
         release() {
           gates.delete(operation);
           reply.resolve();
-        },
-        fail(status = 503) {
-          gates.delete(operation);
-          reply.reject(new ApplicationApiError(status, "Request failed"));
         },
       };
       gates.set(operation, gate);
@@ -154,9 +164,9 @@ export function readerFixture(
         root.unmount();
         await vi.dynamicImportSettled();
       });
-      await Promise.all([services.refreshService.stop(), services.extractionQueue.stop()]);
-      await services.webFeedService.close();
+      await services.close();
       database.close();
+      directory.remove();
       dom.window.close();
       restore();
     },

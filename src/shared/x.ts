@@ -55,6 +55,13 @@ export const DEFAULT_X_POSTS: XPostOptions = {
     includeRetweets: false,
 };
 
+export function applyXPostOptions(
+    current: XPostOptions = DEFAULT_X_POSTS,
+    change: Partial<XPostOptions> | undefined,
+): XPostOptions {
+    return { ...current, ...change };
+}
+
 // The reader identifies subscriptions by the RSS path. Readers opening
 // a link in a browser need the public profile or tab instead.
 export function xTimeline(
@@ -100,6 +107,11 @@ export function xTimeline(
     const profileUrl = url.href;
     url.pathname += "/rss";
     return { profileUrl, feedUrl: url.href, tab };
+}
+
+// Status IDs preserve the publication sequence, including posts in the same second.
+export function compareXPostIds(a: string, b: string): number {
+    return Number(BigInt(a) - BigInt(b));
 }
 
 export function xPostId(value: string | null | undefined): string | null {

@@ -1,9 +1,7 @@
 import {
-    createElement,
-    Fragment,
-    memo,
-    useCallback,
+    type ReactPortal,
     useEffect,
+    useEffectEvent,
     useLayoutEffect,
     useRef,
     useState,
@@ -11,61 +9,12 @@ import {
 import { createPortal } from "react-dom";
 import { preloadMathFonts } from "../../../fonts/preload.js";
 import { PassageToggle } from "../../../ui/passage-fold.js";
+import { bindArticleGallery, prepareArticleImages } from "./article-images.js";
 import { CopyCodeButton } from "./code-block.js";
 import { type Footnote, FootnotePreview, linkFootnotes } from "./footnotes.js";
-import {
-    ImageLightbox,
-    type ImageLightboxItem,
-    type ImageLightboxState,
-} from "./image-lightbox.js";
+import { ImageLightbox, type ImageLightboxState } from "./image-lightbox.js";
 
 const MATH_DELIMITER = /\$\$|\\[([]|\\begin\{/;
-const ARTICLE_IMAGES = "img[src], img[data-original-src]";
-const TRACKING_PIXEL_SIZE = 1;
-
-function loadImage(image: HTMLImageElement) {
-    image.loading = "eager";
-    if (image.dataset.originalSrc) {
-        image.src = image.dataset.originalSrc;
-        delete image.dataset.originalSrc;
-    }
-}
-
-function imageLabel(image: HTMLImageElement): string {
-    return (
-        image.alt.trim() ||
-        image
-            .closest("figure")
-            ?.querySelector("figcaption")
-            ?.textContent?.trim() ||
-        image.title.trim()
-    );
-}
-
-function isPreviewableImage(image: HTMLImageElement): boolean {
-    const declaredWidth = Number.parseFloat(image.getAttribute("width") ?? "");
-    const declaredHeight = Number.parseFloat(
-        image.getAttribute("height") ?? "",
-    );
-    const isDeclaredTrackingPixel =
-        declaredWidth > 0 &&
-        declaredHeight > 0 &&
-        declaredWidth <= TRACKING_PIXEL_SIZE &&
-        declaredHeight <= TRACKING_PIXEL_SIZE;
-    const isLoadedTrackingPixel =
-        image.complete &&
-        image.naturalWidth > 0 &&
-        image.naturalHeight > 0 &&
-        image.naturalWidth <= TRACKING_PIXEL_SIZE &&
-        image.naturalHeight <= TRACKING_PIXEL_SIZE;
-    return !isDeclaredTrackingPixel && !isLoadedTrackingPixel;
-}
-
-function previewableImages(container: HTMLElement) {
-    return Array.from(
-        container.querySelectorAll<HTMLImageElement>(ARTICLE_IMAGES),
-    ).filter(isPreviewableImage);
-}
 
 export function HiddenPassage({
     unit,
@@ -90,141 +39,169 @@ export function HiddenPassage({
     );
 }
 
-// Replacing unchanged inner HTML collapses any native text range inside it.
-export const ArticleHtml = memo(function ArticleHtml({
+export function ArticleHtml({
     sanitizedHtml,
     className = "article-content",
 }: {
     sanitizedHtml: string;
     className?: string;
 }) {
-    const containerRef = useRef<HTMLDivElement>(null);
     const [footnote, setFootnote] = useState<Footnote | null>(null);
     const [lightbox, setLightbox] = useState<ImageLightboxState | null>(null);
-    const [passages, setPassages] = useState<
-        Array<{ wrapper: HTMLDivElement; source: HTMLTemplateElement }>
-    >([]);
-    const [codeBlocks, setCodeBlocks] = useState<
-        Array<{ block: HTMLPreElement; wrapper: HTMLDivElement }>
-    >([]);
+    return (
+        <>
+            <ArticleMarkup
+                html={sanitizedHtml}
+                className={className}
+                onFootnote={setFootnote}
+                onImage={setLightbox}
+            />
+            {footnote && (
+                <FootnotePreview
+                    reference={footnote.reference}
+                    onClose={() => setFootnote(null)}
+                >
+                    <ArticleMarkup
+                        html={footnote.html}
+                        onImage={(gallery) => {
+                            setLightbox({
+                                ...gallery,
+                                returnFocus: footnote.reference,
+                            });
+                            setFootnote(null);
+                        }}
+                    />
+                </FootnotePreview>
+            )}
+            {lightbox && (
+                <ImageLightbox
+                    state={lightbox}
+                    onClose={() => setLightbox(null)}
+                />
+            )}
+        </>
+    );
+}
+
+function articleControls(content: DocumentFragment) {
+    const controls: ReactPortal[] = [];
+    for (const source of content.querySelectorAll<HTMLTemplateElement>(
+        "template[data-reader-hidden]",
+    )) {
+        const wrapper = document.createElement("div");
+        wrapper.className = "article-hidden-passage";
+        source.replaceWith(wrapper);
+        controls.push(
+            createPortal(
+                <HiddenPassage
+                    unit={source.dataset.readerHidden ?? "paragraph"}
+                    count={source.content.childElementCount}
+                >
+                    <ArticleHtml
+                        sanitizedHtml={source.innerHTML}
+                        className="article-original-passage"
+                    />
+                </HiddenPassage>,
+                wrapper,
+                String(controls.length),
+            ),
+        );
+    }
+    for (const block of content.querySelectorAll("pre")) {
+        const wrapper = document.createElement("div");
+        wrapper.className = "article-code-block";
+        block.before(wrapper);
+        wrapper.append(block);
+        controls.push(
+            createPortal(
+                <CopyCodeButton getText={() => block.textContent ?? ""} />,
+                wrapper,
+                String(controls.length),
+            ),
+        );
+    }
+    return controls;
+}
+
+function prepareArticle(
+    html: string,
+    onFootnote?: (note: Footnote | null) => void,
+) {
+    // Set image loading before the browser starts fetching a long post.
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    // Use the first letter of each italic run to select its script. Symbols
+    // can belong to several ranges, so let layout choose their font.
+    const italic = Array.from(
+        template.content.querySelectorAll("em, i, cite, var, dfn"),
+        (element) => element.textContent.match(/[\p{Letter}0-9]/u)?.[0],
+    ).join("");
+    if (italic) {
+        void document.fonts?.load(
+            'italic 1em "IBM Plex Sans Variable"',
+            italic,
+        );
+    }
+    onFootnote?.(null);
+    if (onFootnote && html.includes("data-reader-note-ref")) {
+        linkFootnotes(template.content, onFootnote);
+    }
+    return {
+        content: template.content,
+        controls: articleControls(template.content),
+    };
+}
+
+function ArticleMarkup({
+    html,
+    className,
+    onFootnote,
+    onImage,
+}: {
+    html: string;
+    className?: string;
+    onFootnote?: (note: Footnote | null) => void;
+    onImage: (gallery: ImageLightboxState) => void;
+}) {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const rendered = useRef<{
+        html: string;
+        pending: HTMLImageElement[];
+    } | null>(null);
+    const openImage = useEffectEvent(onImage);
+    const [controls, setControls] = useState<ReactPortal[]>([]);
 
     useLayoutEffect(() => {
-        // Set image loading before the browser starts fetching a long post.
-        const template = document.createElement("template");
-        template.innerHTML = sanitizedHtml;
-        // Use the first letter of each italic run to select its script. Symbols
-        // can belong to several ranges, so let layout choose their font.
-        const italic = Array.from(
-            template.content.querySelectorAll("em, i, cite, var, dfn"),
-            (element) => element.textContent.match(/[\p{Letter}0-9]/u)?.[0],
-        ).join("");
-        if (italic) {
-            void document.fonts?.load(
-                'italic 1em "IBM Plex Sans Variable"',
-                italic,
-            );
-        }
         const container = containerRef.current;
         if (!container) {
             return;
         }
-        const hidden = Array.from(
-            template.content.querySelectorAll<HTMLTemplateElement>(
-                "template[data-reader-hidden]",
-            ),
-            (source) => {
-                const wrapper = document.createElement("div");
-                wrapper.className = "article-hidden-passage";
-                source.replaceWith(wrapper);
-                return { wrapper, source };
-            },
+
+        // React can reconnect effects while the same article is on screen.
+        // Replacing its nodes would discard text selections and restart media.
+        if (rendered.current?.html !== html) {
+            const { content, controls: embedded } = prepareArticle(
+                html,
+                onFootnote,
+            );
+            const pending = prepareArticleImages(content);
+            container.replaceChildren(content);
+            rendered.current = { html, pending };
+            setControls((current) =>
+                embedded.length || current.length ? embedded : current,
+            );
+        }
+        return bindArticleGallery(
+            container,
+            rendered.current.pending,
+            openImage,
         );
-        setPassages((current) =>
-            hidden.length || current.length ? hidden : current,
-        );
-        // Native lazy loading can request several screens at once on slow links.
-        // Leave picture and srcset selection to the browser.
-        const pending: HTMLImageElement[] = [];
-        for (const image of template.content.querySelectorAll("img")) {
-            if (!image.hasAttribute("alt")) {
-                image.alt = imageLabel(image);
-            }
-            image.referrerPolicy = "no-referrer";
-            image.decoding = "async";
-            image.loading = "lazy";
-            if (
-                !image.src ||
-                image.srcset ||
-                image.closest("picture") ||
-                !isPreviewableImage(image)
-            ) {
-                continue;
-            }
-            // A linked image can be one of several inline images in the
-            // same paragraph. Only reserve a photo-sized box for a block.
-            const wrapper = image.closest("a") ?? image;
-            if (
-                !image.hasAttribute("height") &&
-                (wrapper.parentNode === template.content ||
-                    image.closest("figure") ||
-                    (wrapper.parentElement?.childElementCount === 1 &&
-                        !wrapper.parentElement.textContent?.trim()))
-            ) {
-                image.dataset.pendingSize = "";
-                const clearSize = () =>
-                    image.removeAttribute("data-pending-size");
-                image.addEventListener("load", clearSize, { once: true });
-                image.addEventListener("error", clearSize, { once: true });
-            }
-            if (typeof IntersectionObserver !== "undefined") {
-                image.dataset.originalSrc = image.src;
-                pending.push(image);
-                image.removeAttribute("src");
-            }
-        }
-        setFootnote(null);
-        if (sanitizedHtml.includes("data-reader-note-ref")) {
-            linkFootnotes(template.content, (preview) => {
-                // A preview can be visible long before its endnote scrolls into view.
-                if (preview) {
-                    for (const image of preview.note.querySelectorAll("img")) {
-                        loadImage(image);
-                    }
-                }
-                setFootnote(preview);
-            });
-        }
-        container.replaceChildren(template.content);
-        if (!pending.length) {
-            return;
-        }
-        const observer = new IntersectionObserver(
-            (entries) => {
-                for (const entry of entries) {
-                    if (entry.isIntersecting) {
-                        const image = entry.target as HTMLImageElement;
-                        observer.unobserve(image);
-                        loadImage(image);
-                    }
-                }
-            },
-            {
-                root: container.closest(
-                    ".article-swipe-layer, .article-preload",
-                ),
-                rootMargin: "320px 0px",
-            },
-        );
-        for (const image of pending) {
-            observer.observe(image);
-        }
-        return () => observer.disconnect();
-    }, [sanitizedHtml]);
+    }, [html, onFootnote]);
 
     useEffect(() => {
         const container = containerRef.current;
         if (
-            !sanitizedHtml ||
+            !html ||
             !container ||
             !MATH_DELIMITER.test(container.textContent)
         ) {
@@ -270,173 +247,12 @@ export const ArticleHtml = memo(function ArticleHtml({
         return () => {
             active = false;
         };
-    }, [sanitizedHtml]);
+    }, [html]);
 
-    useLayoutEffect(() => {
-        if (!sanitizedHtml.includes("<pre")) {
-            setCodeBlocks((current) => (current.length ? [] : current));
-            return;
-        }
-        const blocks = Array.from(
-            containerRef.current?.querySelectorAll("pre") ?? [],
-        );
-        const targets = blocks.map((block) => {
-            const wrapper = document.createElement("div");
-            wrapper.className = "article-code-block";
-            block.before(wrapper);
-            wrapper.append(block);
-            return { block, wrapper };
-        });
-        setCodeBlocks(targets);
-        return () => {
-            for (const { block, wrapper } of targets) {
-                wrapper.replaceWith(block);
-            }
-        };
-    }, [sanitizedHtml]);
-
-    const openImage = useCallback(
-        (image: HTMLImageElement, returnFocus: HTMLElement) => {
-            const container = containerRef.current;
-            if (!container) {
-                return;
-            }
-            const imageElements = previewableImages(container);
-            const index = imageElements.indexOf(image);
-            if (index < 0) {
-                return;
-            }
-            setLightbox({
-                images: imageElements.map(
-                    (image): ImageLightboxItem => ({
-                        src:
-                            image.dataset.originalSrc ||
-                            image.currentSrc ||
-                            image.src,
-                        alt: imageLabel(image),
-                    }),
-                ),
-                index,
-                returnFocus,
-            });
-        },
-        [],
+    return (
+        <>
+            <div ref={containerRef} className={className} dir="auto" />
+            {controls}
+        </>
     );
-
-    useLayoutEffect(() => {
-        const container = containerRef.current;
-        if (!container || !sanitizedHtml.includes("<img")) {
-            return;
-        }
-        const cleanups: Array<() => void> = [];
-        for (const [index, image] of previewableImages(container).entries()) {
-            const label = imageLabel(image) || `Image ${index + 1}`;
-            const link = image.closest<HTMLAnchorElement>("a[href]");
-            const content = image.closest("picture") ?? image;
-            let trigger: HTMLElement;
-            if (link) {
-                trigger = link;
-            } else {
-                const button = document.createElement("button");
-                button.type = "button";
-                content.before(button);
-                button.append(content);
-                if (!image.alt) {
-                    image.addEventListener(
-                        "error",
-                        () => {
-                            image.hidden = true;
-                            button.append(label);
-                            button.title = "Open to retry loading this image";
-                        },
-                        { once: true },
-                    );
-                }
-                trigger = button;
-            }
-            const originalLabel = trigger.getAttribute("aria-label");
-            trigger.dataset.imageLightboxTrigger = "";
-            if (!originalLabel && !trigger.textContent?.trim()) {
-                trigger.setAttribute("aria-label", `Enlarge image: ${label}`);
-            }
-            const activate = (event: MouseEvent) => {
-                if (
-                    event.target !== image &&
-                    event.target !== content &&
-                    event.target !== trigger
-                ) {
-                    return;
-                }
-                event.preventDefault();
-                event.stopPropagation();
-                openImage(image, trigger);
-            };
-            const cleanup = () => {
-                trigger.removeEventListener("click", activate);
-                image.removeEventListener("load", checkSize);
-                delete trigger.dataset.imageLightboxTrigger;
-                if (originalLabel === null) {
-                    trigger.removeAttribute("aria-label");
-                }
-                if (!link) {
-                    trigger.replaceWith(content);
-                }
-            };
-            const checkSize = () => {
-                if (!isPreviewableImage(image)) {
-                    cleanup();
-                }
-            };
-            trigger.addEventListener("click", activate);
-            image.addEventListener("load", checkSize);
-            cleanups.push(cleanup);
-        }
-        return () => {
-            for (const cleanup of cleanups) {
-                cleanup();
-            }
-        };
-    }, [sanitizedHtml, openImage]);
-
-    return createElement(
-        Fragment,
-        null,
-        createElement("div", { ref: containerRef, className, dir: "auto" }),
-        ...passages.map(({ wrapper, source }, index) =>
-            createPortal(
-                <HiddenPassage
-                    unit={source.dataset.readerHidden ?? "paragraph"}
-                    count={source.content.childElementCount}
-                >
-                    <ArticleHtml
-                        sanitizedHtml={source.innerHTML}
-                        className="article-original-passage"
-                    />
-                </HiddenPassage>,
-                wrapper,
-                `passage-${index}`,
-            ),
-        ),
-        ...codeBlocks.map(({ block, wrapper }, index) =>
-            createPortal(
-                createElement(CopyCodeButton, {
-                    getText: () => block.textContent ?? "",
-                }),
-                wrapper,
-                String(index),
-            ),
-        ),
-        footnote
-            ? createElement(FootnotePreview, {
-                  footnote,
-                  onClose: () => setFootnote(null),
-              })
-            : null,
-        lightbox
-            ? createElement(ImageLightbox, {
-                  state: lightbox,
-                  onClose: () => setLightbox(null),
-              })
-            : null,
-    );
-});
+}

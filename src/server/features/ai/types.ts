@@ -1,18 +1,24 @@
-import type {
-    AiGrounding,
-    AiModelOption,
-    AiProvider,
-    AiUsage,
-} from "../../../shared/types.js";
+import type { AiGrounding, AiProvider, AiUsage } from "../../../shared/ai.js";
+import type { ApiInput } from "../../../shared/api/operations.js";
 
-interface AiGenerationRequest {
-    apiKey: string;
-    model: string;
+export type AiRequestCredential = ApiInput<"saveAiProviderKey">;
+
+export interface AiCredentialCipher {
+    encrypt(userId: number, provider: AiProvider, plaintext: string): string;
+    decrypt(userId: number, provider: AiProvider, envelope: string): string;
+}
+
+export interface TextRequest {
     system: string;
     input: string;
     videoUrl?: string;
     maxOutputTokens: number;
     webSearch: boolean;
+}
+
+interface AiGenerationRequest extends TextRequest {
+    apiKey: string;
+    model: string;
     signal: AbortSignal;
 }
 
@@ -24,8 +30,6 @@ export interface AiGenerationResult {
 
 export interface AiProviderAdapter {
     id: AiProvider;
-    label: string;
     defaultModel: string;
-    models: readonly AiModelOption[];
     generateText(request: AiGenerationRequest): Promise<AiGenerationResult>;
 }

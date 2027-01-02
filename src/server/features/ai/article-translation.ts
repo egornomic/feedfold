@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
+import type { AiArticleSourceKind } from "../../../shared/ai.js";
 import { extractHttpLinks } from "../../../shared/article-links.js";
-import type { AiArticleSourceKind } from "../../../shared/types.js";
-import type { AiArticleRecord } from "../shared.js";
+import { escapeHtml, serializeFragment } from "../../content/text.js";
 import { AiError } from "./errors.js";
+import type { AiArticleRecord } from "./records.js";
 
 export const ARTICLE_TRANSLATION_PROMPT_VERSION = 2;
 export const ARTICLE_TRANSLATION_MAX_OUTPUT_TOKENS = 32_000;
 
-export interface PreparedArticleTranslation {
+interface PreparedArticleTranslation {
     input: string;
     sourceKind: AiArticleSourceKind;
     sourceHtml: string;
@@ -24,21 +25,6 @@ interface TranslationSegment {
 
 const UNTRANSLATED_ELEMENTS = new Set(["CODE", "KBD", "PRE", "SAMP", "VAR"]);
 const URL_ONLY_PATTERN = /^(?:https?:\/\/|mailto:)[^\s]+$/iu;
-
-function fragmentHtml(fragment: DocumentFragment): string {
-    const container = fragment.ownerDocument.createElement("div");
-    container.append(fragment);
-    return container.innerHTML.trim();
-}
-
-function escapeHtml(value: string): string {
-    return value
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
-}
 
 function htmlText(value: string): string {
     return escapeHtml(value).replaceAll("\n", "<br>");
@@ -161,7 +147,7 @@ export function prepareArticleTranslation(
         }
     }
     const prompt = {
-        html: fragmentHtml(fragment),
+        html: serializeFragment(fragment),
         segmentCount: segments.length,
     };
     if (prompt.segmentCount === 0) {
@@ -213,5 +199,5 @@ export function renderArticleTranslation(
     for (const [id, segment] of segments.entries()) {
         segment.node.data = `${segment.prefix}${translated[id]}${segment.suffix}`;
     }
-    return fragmentHtml(fragment);
+    return serializeFragment(fragment);
 }

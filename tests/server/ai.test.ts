@@ -1,10 +1,7 @@
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { JSDOM } from "jsdom";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { decryptAiKey, encryptAiKey } from "../../src/client/api/ai-vault.js";
-import { youtubeMediaFromUrl } from "../../src/server/article-media.js";
-import { AppDatabase } from "../../src/server/database.js";
+import type { AppDatabase } from "../../src/server/database.js";
 import {
   ARTICLE_SUMMARY_PROMPT_VERSION,
   prepareArticleSummary,
@@ -16,27 +13,23 @@ import {
 import { AiError } from "../../src/server/features/ai/errors.js";
 import { createAiProviders } from "../../src/server/features/ai/providers.js";
 import { AiService } from "../../src/server/features/ai/service.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import type { ParsedFeed } from "../../src/server/features/shared.js";
+import type { AiRequestCredential } from "../../src/server/features/ai/types.js";
+import type { ParsedFeed } from "../../src/server/features/feeds/publication.js";
 import { DEFAULT_FACTCHECK_PROMPT } from "../../src/shared/ai-prompts.js";
-import type { AiRequestCredential } from "../../src/shared/types.js";
+import { youtubeMediaFromUrl } from "../../src/shared/youtube.js";
+import { liveOpenAiProvider, liveProviderEndpoint } from "../helpers/ai-provider.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { replacePrompts } from "../helpers/prompts.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+import { createTestAuth } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 async function databaseWithUsers(): Promise<{
   database: AppDatabase;
   readerId: number;
   partnerId: number;
 }> {
-  const database = new AppDatabase(":memory:");
-  cleanups.push(() => database.close());
-  const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+  const database = openTestDatabase(":memory:");
+  const auth = createTestAuth(database, { maxAccounts: 100 });
   const reader = (await auth.register("reader", "reader-password"))?.user;
   const partner = (await auth.register("partner", "partner-password"))?.user;
   if (!reader || !partner) throw new Error("Test accounts could not be created");
@@ -65,7 +58,7 @@ function addArticle(database: AppDatabase, userId: number): { feedId: number; ar
       },
     ],
   };
-  completeFeedRefresh(database.feeds, feed.id, {
+  completeFeedRefresh(database, feed.id, {
     httpStatus: 200,
     etag: null,
     parsed,
@@ -83,7 +76,7 @@ function addYouTubeArticle(database: AppDatabase, userId: number): number {
   const videoUrl = "https://www.youtube.com/watch?v=9hE5-98ZeCg";
   const media = youtubeMediaFromUrl(videoUrl);
   if (!media) throw new Error("Test YouTube media could not be created");
-  completeFeedRefresh(database.feeds, feed.id, {
+  completeFeedRefresh(database, feed.id, {
     httpStatus: 200,
     etag: null,
     parsed: {
@@ -107,81 +100,6 @@ function addYouTubeArticle(database: AppDatabase, userId: number): number {
   const articleId = database.articles.listArticlePage(userId, { state: "all" }).articles[0]?.id;
   if (!articleId) throw new Error("Test YouTube article was not stored");
   return articleId;
-}
-
-async function liveProviderEndpoint(
-  responseFor: (body: Record<string, unknown>) => Record<string, unknown>,
-): Promise<{ baseUrl: string; requests: Array<Record<string, unknown>> }> {
-  const requests: Array<Record<string, unknown>> = [];
-  const server = createServer((request, response) => {
-    const chunks: Buffer[] = [];
-    request.on("data", (chunk: Buffer) => chunks.push(chunk));
-    request.on("end", () => {
-      const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
-      requests.push(body);
-      response.writeHead(200, { "Content-Type": "application/json" });
-      response.end(JSON.stringify(responseFor(body)));
-    });
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
-  const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { baseUrl, requests };
-}
-
-async function liveOpenAiProvider(): Promise<{
-  providers: ReturnType<typeof createAiProviders>;
-  requests: Array<Record<string, unknown>>;
-}> {
-  const { baseUrl, requests } = await liveProviderEndpoint((body) => {
-    if (Array.isArray(body.tools)) {
-      const text = "The product was released in July 2026.";
-      return {
-        status: "completed",
-        output: [
-          { type: "web_search_call", status: "completed" },
-          {
-            type: "message",
-            role: "assistant",
-            content: [
-              {
-                type: "output_text",
-                text,
-                annotations: [
-                  {
-                    type: "url_citation",
-                    start_index: 0,
-                    end_index: text.length,
-                    url: "https://search.example.test/release",
-                    title: "Release announcement",
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-        usage: { input_tokens: 40, output_tokens: 10 },
-      };
-    }
-    const input = String(body.input);
-    const language = input.includes("Target language: French") ? "Français" : "Polski";
-    const ids = [...input.matchAll(/data-translation-id="(\d+)"/gu)].map((match) => match[1]);
-    const text = JSON.stringify(
-      Object.fromEntries(ids.map((id) => [id, `${language} fragment ${id}`])),
-    );
-    return {
-      status: "completed",
-      output: [
-        {
-          type: "message",
-          role: "assistant",
-          content: [{ type: "output_text", text }],
-        },
-      ],
-      usage: { input_tokens: 24, output_tokens: 8 },
-    };
-  });
-  return { providers: createAiProviders({ openai: baseUrl }), requests };
 }
 
 async function liveGeminiProvider(): Promise<{
@@ -241,10 +159,10 @@ describe("AI article summaries", () => {
       ]),
     };
     const encrypted = await encryptAiKey(device, String(readerId), "openai", "reader-secret-key");
-    service.setBrowserKey(readerId, device.id, "openai", encrypted);
-    service.setFeatureSetting(readerId, "article_summary", "openai");
+    service.models.setBrowserKey(readerId, device.id, "openai", encrypted);
+    service.models.setModel(readerId, "openai");
 
-    const readerSettings = service.getSettings(readerId, device.id);
+    const readerSettings = service.models.getSettings(readerId, device.id);
     expect(readerSettings).toMatchObject({
       credentialStorageAvailable: true,
       features: { articleSummary: { provider: "openai", model: "gpt-5.6-luna" } },
@@ -254,7 +172,7 @@ describe("AI article summaries", () => {
     });
     expect(JSON.stringify(readerSettings)).not.toContain("reader-secret-key");
     expect(JSON.stringify(readerSettings)).not.toContain(encrypted);
-    const partnerSettings = service.getSettings(partnerId, device.id);
+    const partnerSettings = service.models.getSettings(partnerId, device.id);
     expect(partnerSettings).toMatchObject({
       features: { articleSummary: null },
     });
@@ -269,7 +187,7 @@ describe("AI article summaries", () => {
     );
     await expect(decryptAiKey(device, String(partnerId), "openai", stored ?? "")).rejects.toThrow();
     expect(
-      service
+      service.models
         .getSettings(readerId, crypto.randomUUID())
         .providers.every((provider) => !provider.configured),
     ).toBe(true);
@@ -308,13 +226,13 @@ describe("AI article summaries", () => {
       provider: "openai",
       apiKey: "openai-key",
     };
-    service.setFeatureSetting(readerId, "article_summary", "openai");
+    service.models.setModel(readerId, "openai");
 
     await expect(
       service.summarizeArticle(readerId, articleId, null, false, credential),
     ).rejects.toMatchObject({
       code: "AI_KEY_MISSING",
-      statusCode: 422,
+      status: 422,
       message: "Add a Google Gemini API key in Settings to summarize YouTube videos.",
     });
     expect(requests).toHaveLength(0);
@@ -442,12 +360,7 @@ describe("AI article summaries", () => {
       provider: "openai",
       apiKey: "live-provider-test-key",
     };
-    service.setFeatureSetting(
-      readerId,
-      "article_summary",
-      "openai",
-      "my-team/custom-summary-model",
-    );
+    service.models.setModel(readerId, "openai", "my-team/custom-summary-model");
     database.settings.updateSettings(readerId, { translationLanguage: "Polish" });
 
     const first = await service.translateArticle(readerId, articleId, "feed", credential);
@@ -492,7 +405,7 @@ describe("AI article summaries", () => {
       provider: "gemini",
       apiKey: "live-provider-test-key",
     };
-    service.setFeatureSetting(readerId, "article_summary", "gemini", "grounded-model");
+    service.models.setModel(readerId, "gemini", "grounded-model");
     const promptId = "e12ad47d-efab-4a43-a930-3b0bca4f63dc";
     database.settings.updateSettings(readerId, {
       customPromptChanges: replacePrompts(database, readerId, [
@@ -557,7 +470,7 @@ describe("AI article summaries", () => {
       provider: "openai",
       apiKey: "live-provider-test-key",
     };
-    service.setFeatureSetting(readerId, "article_summary", "openai", "grounded-model");
+    service.models.setModel(readerId, "openai", "grounded-model");
 
     const result = await service.summarizeArticle(
       readerId,
@@ -631,7 +544,7 @@ describe("AI article summaries", () => {
         content: [
           {
             type: "text",
-            text,
+            text: `\n${text}\n`,
             citations: [
               {
                 type: "web_search_result_location",
@@ -652,7 +565,7 @@ describe("AI article summaries", () => {
       provider: "anthropic",
       apiKey: "live-provider-test-key",
     };
-    service.setFeatureSetting(readerId, "article_summary", "anthropic", "grounded-model");
+    service.models.setModel(readerId, "anthropic", "grounded-model");
 
     const result = await service.summarizeArticle(
       readerId,
@@ -710,7 +623,7 @@ describe("AI article summaries", () => {
       provider: "openai",
       apiKey: "live-provider-test-key",
     };
-    service.setFeatureSetting(readerId, "article_summary", "openai", "shared-reader-model");
+    service.models.setModel(readerId, "openai", "shared-reader-model");
     database.settings.updateSettings(readerId, {
       translationLanguage: "Polish",
       summaryPrompt: "Write one short summary paragraph.",
@@ -796,7 +709,7 @@ describe("AI article summaries", () => {
         false,
         credential,
       ),
-    ).rejects.toMatchObject({ code: "CUSTOM_PROMPT_NOT_FOUND", statusCode: 404 });
+    ).rejects.toMatchObject({ code: "CUSTOM_PROMPT_NOT_FOUND", status: 404 });
   });
 
   it.each(["default", "custom", "deleted", "translation"] as const)(
@@ -806,7 +719,7 @@ describe("AI article summaries", () => {
       const { articleId } = addArticle(database, readerId);
       const { providers } = await liveOpenAiProvider();
       const service = new AiService(database, { credentialCipher: null, providers });
-      service.setFeatureSetting(readerId, "article_summary", "openai");
+      service.models.setModel(readerId, "openai");
       const credential = { provider: "openai" as const, apiKey: crypto.randomUUID() };
       const custom = { id: crypto.randomUUID(), name: "Dates", prompt: "List all dates." };
       database.settings.updateSettings(readerId, {
@@ -833,7 +746,7 @@ describe("AI article summaries", () => {
             : { edit: custom, name: custom.name, prompt: "List only future dates." },
         ],
       });
-      await expect(pending).rejects.toMatchObject({ statusCode: 409 });
+      await expect(pending).rejects.toMatchObject({ status: 409 });
       expect(database.articles.getArticle(readerId, articleId)?.aiSummary).toBeNull();
       expect(database.ai.getArticleAiTranslation(readerId, articleId, "French", "feed")).toBeNull();
     },
@@ -846,7 +759,7 @@ describe("AI article summaries", () => {
       const { articleId } = addArticle(database, readerId);
       const { providers } = await liveOpenAiProvider();
       const service = new AiService(database, { credentialCipher: null, providers });
-      service.setFeatureSetting(readerId, "article_summary", "openai");
+      service.models.setModel(readerId, "openai");
       const credential = { provider: "openai" as const, apiKey: crypto.randomUUID() };
       const prompt = action === "fact-check" ? DEFAULT_FACTCHECK_PROMPT.id : null;
       const run = () =>
@@ -867,7 +780,7 @@ describe("AI article summaries", () => {
       });
       const current = run();
       await Promise.all([
-        expect(previous).rejects.toMatchObject({ code: "ARTICLE_CHANGED", statusCode: 409 }),
+        expect(previous).rejects.toMatchObject({ code: "ARTICLE_CHANGED", status: 409 }),
         expect(current).resolves.toMatchObject({
           sourceKind: action === "translation" ? "feed" : "full",
         }),
@@ -909,7 +822,7 @@ describe("AI article summaries", () => {
       feedContentHtml:
         "<article><p>The full feed article explains an important result.</p></article>",
     };
-    completeFeedRefresh(database.feeds, feedId, {
+    completeFeedRefresh(database, feedId, {
       httpStatus: 200,
       etag: null,
       parsed: {
@@ -921,11 +834,11 @@ describe("AI article summaries", () => {
     expect(database.articles.getArticle(readerId, articleId)?.aiSummary?.text).toBe(
       "Stored summary",
     );
-    expect(database.ai.getArticleAiTranslation(readerId, articleId, "French", "feed")?.html).toBe(
-      "<p>Traduction</p>",
-    );
+    expect(
+      database.ai.getArticleAiTranslation(readerId, articleId, "French", "feed")?.translation.html,
+    ).toBe("<p>Traduction</p>");
 
-    completeFeedRefresh(database.feeds, feedId, {
+    completeFeedRefresh(database, feedId, {
       httpStatus: 200,
       etag: null,
       parsed: {
@@ -951,20 +864,20 @@ describe("AI article summaries", () => {
 
     await expect(service.summarizeArticle(readerId, articleId, null)).rejects.toMatchObject({
       code: "AI_NOT_CONFIGURED",
-      statusCode: 422,
+      status: 422,
     });
     await expect(service.translateArticle(readerId, articleId, "feed")).rejects.toMatchObject({
       code: "AI_NOT_CONFIGURED",
-      statusCode: 422,
+      status: 422,
     });
-    service.setFeatureSetting(readerId, "article_summary", "anthropic");
+    service.models.setModel(readerId, "anthropic");
     await expect(service.summarizeArticle(readerId, articleId, null)).rejects.toMatchObject({
       code: "AI_KEY_MISSING",
-      statusCode: 422,
+      status: 422,
     });
     await expect(service.translateArticle(readerId, articleId, "feed")).rejects.toMatchObject({
       code: "AI_KEY_MISSING",
-      statusCode: 422,
+      status: 422,
     });
   });
 });

@@ -1,28 +1,23 @@
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import { productionListenMessage, productionLogger } from "../../src/server/logging.js";
+import { describe, expect, it } from "vitest";
+import { productionListenMessage, productionLogger } from "../../src/server/http/logging.js";
 import { createTestApp } from "../helpers/app.js";
-
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
+import { afterTest } from "../helpers/resources.js";
+import { createTestAuth } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 describe("production logging", () => {
   it("records operational and pseudonymous security data without sensitive request values", async () => {
     let output = "";
-    const database = new AppDatabase(":memory:");
-    const authService = new AuthService(database.auth);
+    const database = openTestDatabase(":memory:");
+    const authService = createTestAuth(database);
     const { app, close } = await createTestApp(database, authService, {
       logger: productionLogger({ write: (line) => (output += line) }),
     });
     app.post("/audit/error", async () => {
       throw new Error("PRIVATE_ERROR https://private.example/article?token=ERROR_TOKEN");
     });
-    cleanups.push(() => database.close(), close);
+    afterTest(close);
 
     await app.listen({
       host: "127.0.0.1",

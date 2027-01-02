@@ -1,105 +1,129 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { AppDatabase, WORKER_LEASE_MS } from "../database.js";
-import type { CredentialCipherLike } from "../features/ai/credential-cipher.js";
+import { scheduleWrite } from "../background/writes.js";
+import { AppDatabase } from "../database.js";
 import { AiService } from "../features/ai/service.js";
+import type { AiCredentialCipher } from "../features/ai/types.js";
+import { ArticleLists } from "../features/articles/grouped-reader.js";
+import { ArticleMediaService } from "../features/articles/media.js";
 import { ExtractionQueue } from "../features/extraction/queue.js";
+import { FeedRefreshService } from "../features/feeds/refresh.js";
+import { FeedSubscriptionService } from "../features/feeds/subscription-service.js";
+import { TelegramMediaService } from "../features/feeds/telegram/media.js";
 import {
     WebFeedService,
     type WebFeedServiceOptions,
 } from "../features/feeds/web/service.js";
-import { FeedRefreshService } from "../features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../feed-source-loader.js";
-import { closePublicNetwork } from "../public-network.js";
+import { XMediaService } from "../features/feeds/x/media.js";
+import { XThreads } from "../features/feeds/x/thread.js";
+import { PinnedPublicProxy } from "../network/proxy.js";
+import { PublisherClient, type PublisherFetch } from "../network/publisher.js";
 import {
     DEFAULT_SERVER_POLICY,
     type ServicePolicy,
 } from "../service-policy.js";
-import { TelegramMediaService } from "../telegram-media.js";
-import { XMediaService } from "../x-media.js";
 import { RUNTIME_CONFIGURATION } from "./configuration.js";
 
-export interface ApplicationServicesOptions {
-    database: AppDatabase;
-    credentialCipher: CredentialCipherLike | null;
+export type ApplicationServices = ReturnType<typeof createApplicationServices>;
+
+interface HostOptions {
+    credentialCipher: AiCredentialCipher | null;
     configuration?: typeof RUNTIME_CONFIGURATION;
     webFeed?: Omit<WebFeedServiceOptions, "quotas" | "timeoutMs">;
-    extractionQueue?: ExtractionQueue;
-    refreshService?: FeedRefreshService;
-    webFeedService?: WebFeedService;
-    aiService?: AiService;
-    telegramMediaService?: TelegramMediaService;
-    xMediaService?: XMediaService;
-    feedDiscoveryTimeoutMs?: number;
 }
 
-/** Builds services for an existing database; the caller owns their lifetime. */
+interface ApplicationServicesOptions extends HostOptions {
+    database: AppDatabase;
+    aiService?: AiService;
+    feedFetcher?: PublisherFetch;
+}
+
+/** Closes the services and leaves the supplied database with its owner. */
 export function createApplicationServices({
     database,
     credentialCipher,
     configuration = RUNTIME_CONFIGURATION,
-    extractionQueue = new ExtractionQueue(
-        database.extractions,
-        2,
-        configuration.articleFetchTimeoutMs,
-    ),
     webFeed,
-    webFeedService = new WebFeedService({
+    feedFetcher,
+    aiService = new AiService(database, { credentialCipher }),
+}: ApplicationServicesOptions) {
+    const proxy = new PinnedPublicProxy();
+    const publisher = new PublisherClient(
+        feedFetcher ?? proxy.fetch,
+        database.quotas,
+    );
+    const webFeedService = new WebFeedService({
         ...webFeed,
         timeoutMs: configuration.webFeedLoadTimeoutMs,
         quotas: database.quotas,
-    }),
-    refreshService = new FeedRefreshService(
-        database.feeds,
-        new DefaultFeedSourceLoader(
-            (task) => database.feeds.runOutbound(task),
-            configuration.feedFetchTimeoutMs,
-            webFeedService,
-        ),
-        3,
-    ),
-    aiService = new AiService(database, {
-        credentialCipher,
-    }),
-    feedDiscoveryTimeoutMs = configuration.feedFetchTimeoutMs,
-    telegramMediaService = new TelegramMediaService(
-        feedDiscoveryTimeoutMs,
-        undefined,
+    });
+    const extractionQueue = new ExtractionQueue(
+        database.connection,
+        database.extractions,
         database.quotas,
-    ),
-    xMediaService = new XMediaService(
-        feedDiscoveryTimeoutMs,
-        undefined,
-        database.quotas,
-    ),
-}: ApplicationServicesOptions) {
+        publisher,
+        configuration.articleFetchTimeoutMs,
+        database.xMirrors,
+    );
+    const feedClients = {
+        publisher,
+        web: webFeedService,
+        xThreads: new XThreads(),
+        timeoutMs: configuration.feedFetchTimeoutMs,
+    };
+    const refreshService = new FeedRefreshService(database, feedClients);
+    const articleLists = new ArticleLists(
+        database.connection,
+        database.articles,
+    );
     return {
         database,
+        articleLists,
         extractionQueue,
         webFeedService,
         refreshService,
         aiService,
-        telegramMediaService,
-        xMediaService,
-        feedDiscoveryTimeoutMs,
+        mediaService: new ArticleMediaService(
+            database.articles,
+            database.quotas,
+            new TelegramMediaService(
+                publisher,
+                configuration.feedFetchTimeoutMs,
+            ),
+            new XMediaService(
+                publisher,
+                configuration.feedFetchTimeoutMs,
+                database.xMirrors,
+            ),
+        ),
+        subscriptions: new FeedSubscriptionService(
+            database.feeds,
+            refreshService,
+            database.quotas,
+            feedClients,
+        ),
+        async close() {
+            await Promise.all([
+                refreshService.stop(),
+                extractionQueue.stop(),
+                articleLists.close(),
+            ]);
+            await Promise.all([webFeedService.close(), proxy.close()]);
+        },
     };
 }
 
-export interface ApplicationRuntimeOptions {
+export interface ApplicationRuntimeOptions extends HostOptions {
     databasePath: string;
-    configuration?: typeof RUNTIME_CONFIGURATION;
-    credentialCipher: CredentialCipherLike | null;
     servicePolicy?: ServicePolicy;
-    webFeed?: Omit<WebFeedServiceOptions, "quotas" | "timeoutMs">;
 }
 
 /** Owns the application services and their process lifetime in either host. */
 export function createApplicationRuntime({
     databasePath,
     configuration = RUNTIME_CONFIGURATION,
-    credentialCipher,
     servicePolicy = DEFAULT_SERVER_POLICY,
-    webFeed,
+    ...options
 }: ApplicationRuntimeOptions) {
     mkdirSync(dirname(databasePath), { recursive: true });
     const database = new AppDatabase(
@@ -108,42 +132,32 @@ export function createApplicationRuntime({
         servicePolicy,
     );
     const services = createApplicationServices({
+        ...options,
         database,
         configuration,
-        credentialCipher,
-        ...(webFeed === undefined ? {} : { webFeed }),
     });
-    const { extractionQueue, refreshService, webFeedService } = services;
-    let retentionTimer: ReturnType<typeof setInterval> | undefined;
-    let workerTimer: ReturnType<typeof setInterval> | undefined;
+    const { extractionQueue, refreshService } = services;
+    let stopPruning: (() => void) | undefined;
 
     return {
-        services,
+        ...services,
         start(): void {
-            database.auth.pruneInvitationHistory();
-            retentionTimer = setInterval(
+            stopPruning = scheduleWrite(
+                database.connection,
+                60 * 60 * 1_000,
                 () => {
-                    database.auth.pruneInvitationHistory();
+                    database.auth.invitations.pruneHistory();
                     database.articles.snapshots.prune();
                 },
-                60 * 60 * 1_000,
+                "now",
             );
-            retentionTimer.unref();
-            workerTimer = setInterval(() => {
-                if (database.recoverInterruptedWork()) {
-                    extractionQueue.start();
-                }
-            }, WORKER_LEASE_MS / 2);
-            workerTimer.unref();
+            database.worker.start(() => extractionQueue.start());
             extractionQueue.start();
             refreshService.start();
         },
         async close(): Promise<void> {
-            clearInterval(retentionTimer);
-            clearInterval(workerTimer);
-            await Promise.all([refreshService.stop(), extractionQueue.stop()]);
-            await webFeedService.close();
-            await closePublicNetwork();
+            stopPruning?.();
+            await services.close();
             database.close();
         },
     };

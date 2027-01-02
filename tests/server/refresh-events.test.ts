@@ -1,10 +1,12 @@
-import type { ReadableStreamDefaultReader } from "node:stream/web";
-import { afterEach, describe, expect, it } from "vitest";
-import { AppDatabase } from "../../src/server/database.js";
-import { AuthService } from "../../src/server/features/auth/service.js";
-import { FeedRefreshService } from "../../src/server/features/refresh/service.js";
-import { DefaultFeedSourceLoader } from "../../src/server/feed-source-loader.js";
-import { createTestApp, registerReader } from "../helpers/app.js";
+import { describe, expect, it } from "vitest";
+import { FeedRefreshService } from "../../src/server/features/feeds/refresh.js";
+import { createTestApp } from "../helpers/app.js";
+import { serve } from "../helpers/publisher.js";
+import { readerEvents, within } from "../helpers/reader-events.js";
+import { localFeedClients } from "../helpers/refresh.js";
+import { afterTest } from "../helpers/resources.js";
+import { cookieFrom, createTestAuth, registerReader } from "../helpers/session.js";
+import { openTestDatabase } from "../helpers/storage.js";
 
 const FEED_SOURCE = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
@@ -22,82 +24,33 @@ const FEED_SOURCE = `<?xml version="1.0" encoding="UTF-8"?>
   </channel>
 </rss>`;
 
-const cleanups: Array<() => Promise<void> | void> = [];
-
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-});
-
-function feedResponse(): Response {
-  return new Response(FEED_SOURCE, {
-    status: 200,
-    headers: { "Content-Type": "application/rss+xml" },
-  });
-}
-
-async function within<T>(promise: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error("The operation timed out.")), 1_000);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
-function eventReader(reader: ReadableStreamDefaultReader<Uint8Array>): () => Promise<string> {
-  const decoder = new TextDecoder();
-  let buffered = "";
-  return async () => {
-    while (!buffered.includes("\n\n")) {
-      const result = await reader.read();
-      if (result.done) throw new Error("The event stream ended before the next event.");
-      buffered += decoder.decode(result.value, { stream: true });
-    }
-    const boundary = buffered.indexOf("\n\n");
-    const event = buffered.slice(0, boundary);
-    buffered = buffered.slice(boundary + 2);
-    return event;
-  };
+function publisher() {
+  return serve((_request, response) =>
+    response.writeHead(200, { "Content-Type": "application/rss+xml" }).end(FEED_SOURCE),
+  );
 }
 
 describe("feed refresh delivery events", () => {
   it("notifies only the owning account after delivered articles are committed", async () => {
-    const database = new AppDatabase(":memory:");
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+    const database = openTestDatabase(":memory:");
+    const auth = createTestAuth(database, { maxAccounts: 100 });
     const firstUser = (await auth.register("first-reader", "reader-password"))?.user;
     const secondUser = (await auth.register("second-reader", "reader-password"))?.user;
     if (!firstUser || !secondUser) throw new Error("Test accounts were not created");
     const feed = database.feeds.createFeed(firstUser.id, {
       title: "First reader's feed",
-      feedUrl: "https://example.test/first.xml",
+      feedUrl: await publisher(),
       folderId: null,
     });
-    const refresh = new FeedRefreshService(
-      database.feeds,
-      new DefaultFeedSourceLoader(
-        (task) => database.feeds.runOutbound(task),
-        1_000,
-        undefined,
-        async () => feedResponse(),
-      ),
-      1,
-    );
-    cleanups.push(
-      () => database.close(),
-      () => refresh.stop(),
-    );
+    const refresh = new FeedRefreshService(database, localFeedClients(database.quotas, 1_000), 1);
+    afterTest(() => refresh.stop());
 
     const firstUserUnreadCounts: number[] = [];
     let secondUserNotifications = 0;
-    refresh.subscribe(firstUser.id, () => {
-      firstUserUnreadCounts.push(database.bootstrap.getBootstrap(firstUser.id).counts.unread);
+    database.readers.subscribe(firstUser.id, () => {
+      firstUserUnreadCounts.push(database.getBootstrap(firstUser.id).counts.unread);
     });
-    refresh.subscribe(secondUser.id, () => {
+    database.readers.subscribe(secondUser.id, () => {
       secondUserNotifications += 1;
     });
 
@@ -106,26 +59,26 @@ describe("feed refresh delivery events", () => {
 
     expect(firstUserUnreadCounts).toEqual([1]);
     expect(secondUserNotifications).toBe(0);
-    expect(database.bootstrap.getBootstrap(secondUser.id).counts.unread).toBe(0);
+    expect(database.getBootstrap(secondUser.id).counts.unread).toBe(0);
   });
 
   it("authenticates the hosted event stream, emits delivery changes, and closes cleanly", async () => {
-    const database = new AppDatabase(":memory:");
-    const auth = new AuthService(database.auth, 20, { maxAccounts: 100 });
+    const database = openTestDatabase(":memory:");
+    const auth = createTestAuth(database, { maxAccounts: 100 });
     const { app, refresh, close } = await createTestApp(database, auth, {
-      fetchSource: async () => feedResponse(),
+      fetchSource: fetch,
     });
     const controller = new AbortController();
-    cleanups.push(
-      () => database.close(),
-      close,
-      () => controller.abort(),
-    );
+    afterTest(close);
+    afterTest(() => controller.abort());
     const origin = await app.listen({ host: "127.0.0.1", port: 0 });
 
     const unauthorized = await fetch(`${origin}/api/refresh/events`);
     expect(unauthorized.status).toBe(401);
-    expect(await unauthorized.json()).toEqual({ error: "Sign in to continue." });
+    expect(await unauthorized.json()).toEqual({
+      error: "Sign in to continue.",
+      code: "SESSION_REQUIRED",
+    });
 
     const cookie = await registerReader(app, "stream-reader");
     const account = database.auth.findEnabledUser("stream-reader");
@@ -133,7 +86,7 @@ describe("feed refresh delivery events", () => {
     const accountId = account.id;
     const feed = database.feeds.createFeed(accountId, {
       title: "Streamed feed",
-      feedUrl: "https://example.test/stream.xml",
+      feedUrl: await publisher(),
       folderId: null,
     });
 
@@ -148,10 +101,8 @@ describe("feed refresh delivery events", () => {
     });
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("The event stream did not return a response body");
-    const nextEvent = eventReader(reader);
-    expect(await within(nextEvent())).toBe(`event: connected\ndata: ${readerVersion}`);
+    const updates = readerEvents(response);
+    expect(await updates.next()).toBe(`event: connected\ndata: ${readerVersion}`);
 
     const folderResponse = await fetch(`${origin}/api/folders`, {
       method: "POST",
@@ -160,7 +111,7 @@ describe("feed refresh delivery events", () => {
     });
     expect(folderResponse.status).toBe(200);
     const folder = (await folderResponse.json()) as { id: number };
-    expect(await within(nextEvent())).toBe("data: changed");
+    expect(await updates.next()).toBe("data: changed");
     expect(database.folders.getFolder(accountId, folder.id)?.name).toBe("Created in another tab");
     const afterCreate = await version();
     expect(afterCreate).not.toBe(readerVersion);
@@ -192,23 +143,21 @@ describe("feed refresh delivery events", () => {
       body: JSON.stringify({ name: "Renamed in another tab" }),
     });
     expect(rename.status).toBe(200);
-    expect(await within(nextEvent())).toBe("data: changed");
+    expect(await updates.next()).toBe("data: changed");
     expect(database.folders.getFolder(accountId, folder.id)?.name).toBe("Renamed in another tab");
 
     refresh.request([feed.id]);
     await refresh.waitForIdle();
 
-    expect(await within(nextEvent())).toBe("data: changed");
-    expect(database.bootstrap.getBootstrap(accountId).counts.unread).toBe(1);
+    expect(await updates.next()).toBe("data: changed");
+    expect(database.getBootstrap(accountId).counts.unread).toBe(1);
 
     const sourceResponse = await fetch(`${origin}/api/refresh/events?reader=source-tab`, {
       headers: { Cookie: cookie },
       signal: controller.signal,
     });
-    const sourceReader = sourceResponse.body?.getReader();
-    if (!sourceReader) throw new Error("The source tab's event stream has no response body");
-    const nextSourceEvent = eventReader(sourceReader);
-    expect(await within(nextSourceEvent())).toBe(`event: connected\ndata: ${await version()}`);
+    const sourceUpdates = readerEvents(sourceResponse);
+    expect(await sourceUpdates.next()).toBe(`event: connected\ndata: ${await version()}`);
     const providerChange = await fetch(`${origin}/api/ai/features/article_summary`, {
       method: "PATCH",
       headers: {
@@ -219,28 +168,36 @@ describe("feed refresh delivery events", () => {
       body: JSON.stringify({ provider: "openai" }),
     });
     expect(providerChange.status).toBe(200);
-    expect(await within(nextEvent())).toBe("data: changed");
+    expect(await updates.next()).toBe("data: changed");
+
+    const device = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { username: "stream-reader", password: "reader-password" },
+    });
+    expect(device.statusCode).toBe(200);
+    const otherStream = await fetch(`${origin}/api/refresh/events`, {
+      headers: { Cookie: cookieFrom(device.headers["set-cookie"]) },
+      signal: controller.signal,
+    });
+    const deviceUpdates = readerEvents(otherStream);
+    expect(await deviceUpdates.next()).toContain("event: connected");
 
     const logout = await fetch(`${origin}/api/auth/logout`, {
       method: "POST",
       headers: { Cookie: cookie },
     });
     expect(logout.status).toBe(204);
-    refresh.request([feed.id]);
-    await refresh.waitForIdle();
-    expect((await within(reader.read())).done).toBe(true);
+    expect(await updates.next()).toBeUndefined();
 
     // The tab that made the edit must reach the end of its stream without receiving an echo.
-    expect((await within(sourceReader.read())).done).toBe(true);
+    expect(await sourceUpdates.next()).toBeUndefined();
 
-    const otherStream = await fetch(`${origin}/api/refresh/events`, {
-      headers: { Cookie: otherCookie },
-      signal: controller.signal,
-    });
-    const otherReader = otherStream.body?.getReader();
-    if (!otherReader) throw new Error("Missing active stream");
-    expect(await within(eventReader(otherReader)())).toContain("event: connected");
+    // The independently signed-in device can still receive new stories.
+    refresh.request([feed.id]);
+    await refresh.waitForIdle();
+    expect(await deviceUpdates.next()).toBe("data: changed");
     await within(app.close());
-    expect((await within(otherReader.read())).done).toBe(true);
+    expect(await deviceUpdates.next()).toBeUndefined();
   });
 });

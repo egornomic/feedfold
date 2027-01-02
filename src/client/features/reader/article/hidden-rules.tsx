@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { EyeOff } from "lucide-react";
-import { rulesQuery } from "../../../api/query";
+import { rulesQuery } from "../../../library/queries";
 import { ruleConditionDescription } from "../../rules/rule-presentation";
 
 const list = new Intl.ListFormat("en", { type: "disjunction" });

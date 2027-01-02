@@ -1,78 +1,104 @@
 import type Sqlite from "better-sqlite3";
-import { cleanArticleHtml } from "../../article-html.js";
-import type { LoadedFeedSource } from "../../feed-source-loader.js";
+import { cleanArticleHtml } from "../../content/html.js";
+import type { XMirrors } from "../../content/x-mirrors.js";
 import { QuotaExceededError, type QuotaService } from "../../quota.js";
-import { publicArticleFields, publicXLinks } from "../../x-links.js";
-import type { RuleRepository } from "../rules/repository.js";
-import { now } from "../shared.js";
-import { FeedContentRepository } from "./content-repository.js";
-import type { FeedRepository, SourceSubscription } from "./repository.js";
+import { writeTransaction } from "../../sqlite.js";
+import type { RuleMatches } from "../rules/matches.js";
+import { FeedDeliveryRepository } from "./delivery-repository.js";
+import {
+    type DownloadedFeed,
+    downloadedSnapshot,
+    type FeedUpdate,
+    type ParsedFeed,
+} from "./publication.js";
+import {
+    activeSubscriptions,
+    feedSubscription,
+    type SourceSubscription,
+} from "./queries.js";
+import { storeSnapshot } from "./snapshot.js";
+import type { FeedSourceRepository } from "./source-repository.js";
 
-export interface SuccessfulFeedRefresh extends LoadedFeedSource {
-    httpStatus: number;
+type SuccessfulFeedRefresh = FeedUpdate & {
     scheduled?: boolean;
     refreshId?: string;
+};
+
+function publicFeed(feed: ParsedFeed, xMirrors: XMirrors): ParsedFeed {
+    return {
+        ...feed,
+        title: xMirrors.publicLinks(feed.title),
+        siteUrl: xMirrors.publicLinks(feed.siteUrl),
+        articles: feed.articles.map((article) => ({
+            ...article,
+            ...xMirrors.articleFields(article),
+            feedContentHtml: article.feedContentHtml
+                ? cleanArticleHtml(
+                      article.feedContentHtml,
+                      article.url ?? feed.siteUrl ?? undefined,
+                      xMirrors,
+                  )
+                : null,
+        })),
+    };
 }
 
 export class FeedIngestionService {
-    private readonly content: FeedContentRepository;
+    private readonly deliveries: FeedDeliveryRepository;
     constructor(
         private readonly sqlite: Sqlite.Database,
-        private readonly feeds: FeedRepository,
-        private readonly rules: RuleRepository,
+        private readonly sources: FeedSourceRepository,
+        private readonly matches: RuleMatches,
         private readonly quotas: QuotaService,
+        private readonly xMirrors: XMirrors,
     ) {
-        this.content = new FeedContentRepository(sqlite);
+        this.deliveries = new FeedDeliveryRepository(sqlite);
     }
 
-    deliverSnapshot(userId: number, feedId: number, sourceId: number): void {
-        if (this.feeds.hasSnapshot(sourceId)) {
-            this.deliver(
-                sourceId,
-                {
-                    userId,
-                    feedId,
-                    initialized: !this.feeds.subscriptionNeedsRefresh(feedId),
-                },
-                new Set(),
-            );
+    deliverSnapshot(feedId: number, preview?: DownloadedFeed): void {
+        const subscription = feedSubscription(this.sqlite, feedId);
+        const { sourceId } = subscription;
+        // A shared snapshot can have advanced since discovery.
+        if (this.sources.hasSnapshot(sourceId)) {
+            this.deliver(subscription, new Set());
+        } else if (preview) {
+            this.completeRefresh(sourceId, downloadedSnapshot(preview));
         }
     }
 
     private deliver(
-        sourceId: number,
         subscription: SourceSubscription,
         changed: ReadonlySet<number>,
     ): void {
-        const { userId, feedId, initialized } = subscription;
-        const initialIds = initialized
-            ? undefined
-            : this.content.initialArticleIds(feedId);
-        const linked = this.content.linkExisting(subscription, initialIds);
+        const { userId, feedId, initializedAt } = subscription;
+        const initialIds =
+            initializedAt !== null
+                ? undefined
+                : this.deliveries.initialArticleIds(feedId);
+        const linked = this.deliveries.linkExisting(subscription, initialIds);
         let added: number[] = [];
         try {
             // Roll back only new ownership for the account that ran out of room.
-            added = this.sqlite.transaction(() => {
-                const delivered = this.content.deliverNew(
+            added = writeTransaction(this.sqlite, () => {
+                const delivered = this.deliveries.deliverNew(
                     subscription,
-                    sourceId,
                     initialIds,
                 );
                 if (delivered.length) {
                     this.quotas.assertAccountStorage(userId);
                 }
-                this.feeds.markSubscriptionInitialized(feedId, now());
+                this.deliveries.markInitialized(feedId);
                 return delivered;
-            })();
+            });
         } catch (error) {
             if (!(error instanceof QuotaExceededError)) {
                 throw error;
             }
-            this.feeds.recordDeliveryError(feedId, error.message);
+            this.deliveries.recordDeliveryError(feedId, error.message);
         }
         // Changed content is matched for every owner after delivery. Existing
         // readers get the new feed's filters without replaying read actions.
-        this.rules.matchDelivery(
+        this.matches.matchDelivery(
             userId,
             feedId,
             added.filter((id) => !changed.has(id)),
@@ -84,63 +110,43 @@ export class FeedIngestionService {
         sourceId: number,
         input: SuccessfulFeedRefresh,
     ): ReadonlySet<number> | null {
-        const parsed = input.parsed
-            ? {
-                  ...input.parsed,
-                  title: publicXLinks(input.parsed.title),
-                  siteUrl: publicXLinks(input.parsed.siteUrl),
-                  articles: input.parsed.articles.map((article) => ({
-                      ...article,
-                      ...publicArticleFields(article),
-                      feedContentHtml: article.feedContentHtml
-                          ? cleanArticleHtml(
-                                article.feedContentHtml,
-                                article.url ??
-                                    input.parsed?.siteUrl ??
-                                    undefined,
-                            )
-                          : null,
-                  })),
-              }
-            : undefined;
+        const parsed = input.parsed && publicFeed(input.parsed, this.xMirrors);
 
-        return this.sqlite.transaction(() => {
+        return writeTransaction(this.sqlite, () => {
             if (
                 input.refreshId !== undefined &&
-                !this.feeds.isCurrentRefresh(sourceId, input.refreshId)
+                !this.sources.isCurrentRefresh(sourceId, input.refreshId)
             ) {
                 return null;
             }
 
-            const initialRefresh = !this.feeds.hasSnapshot(sourceId);
+            const initialRefresh = !this.sources.hasSnapshot(sourceId);
             if (initialRefresh && input.httpStatus === 304) {
-                this.feeds.markFeedFailure(sourceId, {
+                this.sources.markFeedFailure(sourceId, {
                     httpStatus: 304,
                     errorKind: "http",
                     error: "The publisher reported no change before sending a feed.",
                 });
                 return null;
             }
-            if (parsed) {
-                this.feeds.updateFromParsedFeed(sourceId, parsed);
-            }
             const changedArticleIds = parsed
-                ? this.content.storeSnapshot(sourceId, parsed, input.etag)
+                ? storeSnapshot(this.sqlite, sourceId, parsed, input.etag)
                 : new Set<number>();
             this.quotas.assertGlobalStorage();
-            this.feeds.completeSuccessfulRefresh(sourceId, {
+            this.sources.completeSuccessfulRefresh(sourceId, {
                 ...input,
                 scheduled: input.scheduled === true || initialRefresh,
             });
             // A refresh commits the snapshot, account deliveries and rule
             // matches together. Each subscriber has its own quota savepoint.
-            for (const subscription of this.feeds.listDeliverableSourceSubscriptions(
+            for (const subscription of activeSubscriptions(
+                this.sqlite,
                 sourceId,
             )) {
-                this.deliver(sourceId, subscription, changedArticleIds);
+                this.deliver(subscription, changedArticleIds);
             }
-            this.rules.recomputeRulesForArticles(changedArticleIds);
+            this.matches.updateArticles(changedArticleIds);
             return changedArticleIds;
-        })();
+        });
     }
 }
