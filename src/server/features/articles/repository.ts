@@ -4,7 +4,12 @@ import type {
     ArticlePageRequest,
     ArticleQuery,
 } from "../../../shared/api/inputs.js";
-import { ArticleSnapshots } from "../../../shared/reading/pages.js";
+import {
+    ArticleSnapshots,
+    type GroupedPreparation,
+    orderedArticleIds,
+    type PageOrder,
+} from "../../../shared/reading/pages.js";
 import {
     MARK_READ_COUNT_CHANGED,
     markReadCutoff,
@@ -30,23 +35,47 @@ export class ArticleRepository {
 
     constructor(private readonly sqlite: Sqlite.Database) {}
 
-    listArticlePage(userId: number, request: ArticlePageRequest): ArticlePage {
+    private reader(userId: number) {
+        // A rule may change between pages. Check in the same read transaction
+        // as the queue, the page recheck and its deliveries.
+        return {
+            userId,
+            hasVisibilityRules: !!this.sqlite
+                .prepare(
+                    `SELECT 1 FROM rules WHERE user_id = ? AND enabled = 1
+                     AND action IN ('hide', 'keep') LIMIT 1`,
+                )
+                .get(userId),
+        };
+    }
+
+    prepareGroupedOrder(
+        userId: number,
+        query: ArticleQuery,
+        at: string,
+        preparation: GroupedPreparation,
+    ) {
+        const reader = this.reader(userId);
+        return orderedArticleIds(
+            loadReadingOrder(this.sqlite, reader, query, at),
+            query,
+            (filters, id) => this.pageEntries(reader, filters, [id]).length > 0,
+            preparation,
+        );
+    }
+
+    listArticlePage(
+        userId: number,
+        request: ArticlePageRequest,
+        prepared?: PageOrder,
+    ): ArticlePage {
         return this.sqlite.transaction(() => {
-            // A rule may change between pages. Check once in the same read
-            // transaction as the queue, the page recheck and its deliveries.
-            const reader = {
-                userId,
-                hasVisibilityRules: !!this.sqlite
-                    .prepare(
-                        `SELECT 1 FROM rules WHERE user_id = ? AND enabled = 1
-                         AND action IN ('hide', 'keep') LIMIT 1`,
-                    )
-                    .get(userId),
-            };
+            const reader = this.reader(userId);
             const { query, entries, ...page } = this.snapshots.page(
                 userId,
                 request,
-                (query) => loadReadingOrder(this.sqlite, reader, query),
+                (query) =>
+                    prepared ?? loadReadingOrder(this.sqlite, reader, query),
                 (query, ids) => this.pageEntries(reader, query, ids),
             );
             return {

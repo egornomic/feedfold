@@ -5,11 +5,12 @@ import { parseOpml } from "feedsmith";
 import { expect, it, vi } from "vitest";
 import { AppDatabase } from "../../src/server/database.js";
 import type { FeedPreview } from "../../src/shared/feed-preview.js";
-import type { BootstrapData, Feed } from "../../src/shared/types.js";
+import type { ArticlePage, BootstrapData, Feed } from "../../src/shared/types.js";
 import { liveOpenAiProvider } from "../helpers/ai-provider.js";
 import { createTestApp, openPublisherReader } from "../helpers/app.js";
+import { completeFeedRefresh } from "../helpers/feeds.js";
 import { serve } from "../helpers/publisher.js";
-import { addJournal, journalEdition } from "../helpers/reader-backlog.js";
+import { addJournal, createReaderFeed, journalEdition } from "../helpers/reader-backlog.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
 import { createTestAuth, registerReader } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
@@ -187,10 +188,108 @@ it("closes a reader while a second process is committing a change", async () => 
 async function library(options?: Parameters<typeof createTestApp>[2]) {
   const file = temporaryPath();
   const database = openTestDatabase(file);
-  const { app, services, close } = await createTestApp(database, createTestAuth(database), options);
+  const auth = createTestAuth(database, { maxAccounts: 2 });
+  const { app, services, close } = await createTestApp(database, auth, options);
   afterTest(close);
   return { file, database, app, services, cookie: await registerReader(app) };
 }
+
+async function newsLibrary() {
+  const reader = await library();
+  const { database, app, cookie } = reader;
+  database.settings.updateSettings(1, { ordering: "balanced", groupRelatedArticles: true });
+  function publisher(name: string, hour: number) {
+    const feed = createReaderFeed(database, name, `https://${name}.test/news.xml`);
+    return (titles: string[]) => {
+      const articles = titles.map((title, index) => ({
+        externalId: String(index),
+        title,
+        publishedAt: new Date(Date.UTC(2026, 9, 1, hour, 0, -index)).toISOString(),
+        summary: "",
+        url: null,
+        imageUrl: null,
+        author: null,
+        feedContentHtml: null,
+      }));
+      completeFeedRefresh(database, feed.id, {
+        parsed: { title: name, siteUrl: null, articles },
+        httpStatus: 200,
+        etag: null,
+      });
+    };
+  }
+  const news = publisher("news", 12);
+  news([
+    "Tesla and SpaceX end merger talks",
+    "Tesla, SpaceX call off merger talks",
+    "Local elections",
+  ]);
+  publisher("archive", 9)(Array.from({ length: 10_000 }, (_, i) => `City report ${i}`));
+  const get = async (query = "state=unread&groupBy=feed&limit=1") => {
+    const response = await app.inject({ url: `/api/articles?${query}`, headers: { cookie } });
+    expect(response.statusCode).toBe(200);
+    return response.json<ArticlePage>();
+  };
+  return { ...reader, get, news };
+}
+
+it("serves another reader while preparing a large grouped library", async () => {
+  const { get, app } = await newsLibrary();
+  const cookie = await registerReader(app, "neighbor");
+  const grouped = get();
+  // Give the large request a head start. Compare response order without a wall-clock limit.
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const session = app.inject({ url: "/api/auth/session", headers: { cookie } });
+  const first = await Promise.race([grouped.then(() => "grouped"), session.then(() => "session")]);
+  expect((await session).json().user.username).toBe("neighbor");
+  expect((await grouped).articles).toHaveLength(1);
+  expect(first).toBe("session");
+});
+
+it("keeps grouped pages in order while a second server changes what the reader can see", async () => {
+  const { get, file } = await newsLibrary();
+  const first = await get();
+  const [lead] = first.articles;
+  if (!lead || !first.nextCursor) throw new Error("Missing first story");
+  expect(first.continuesStory).toBe(true);
+  const rest = await get(`cursor=${first.nextCursor}&through=story`);
+  expect(rest.articles).toMatchObject([
+    { title: "Tesla, SpaceX call off merger talks", storyId: lead.id },
+  ]);
+  if (!rest.nextCursor) throw new Error("Missing second story");
+  const other = openTestDatabase(file);
+  other.rules.createRule(1, {
+    name: "Skip elections",
+    action: "hide",
+    conditions: [{ field: "title", pattern: "elections" }],
+    conditionOperator: "and",
+    enabled: true,
+  });
+  other.settings.updateSettings(1, { sortDirection: "oldest" });
+  expect((await get(`cursor=${rest.nextCursor}`)).articles).toMatchObject([
+    { title: "City report 0" },
+  ]);
+  expect((await get()).articles).toMatchObject([{ title: "City report 9999" }]);
+});
+
+it("regroups corrected headlines on refresh and keeps the story in the open list", async () => {
+  const { get, news } = await newsLibrary();
+  const first = await get();
+  const [lead] = first.articles;
+  if (!lead || !first.nextCursor) throw new Error("Missing first story");
+  news([lead.title, "A new airport opens", "Local elections"]);
+  const original = await get(`cursor=${first.nextCursor}&through=story`);
+  expect(original.articles).toMatchObject([{ title: "A new airport opens", storyId: lead.id }]);
+  const refresh = await get("state=unread&groupBy=feed&limit=3");
+  expect(refresh.articles.map(({ title }) => title)).toEqual([
+    lead.title,
+    "A new airport opens",
+    "City report 0",
+  ]);
+  expect(refresh.articles[0]?.storyId).toBeUndefined();
+  news([lead.title, "Tesla, SpaceX call off merger talks", "Local elections"]);
+  expect((await get()).continuesStory).toBe(true);
+});
 
 it("reads the last committed settings while another server is writing", async () => {
   const { file, database, app, cookie } = await library();

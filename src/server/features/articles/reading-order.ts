@@ -32,6 +32,7 @@ export function loadReadingOrder(
     sqlite: Sqlite.Database,
     reader: ArticleReader,
     query: ArticleQuery,
+    at = now(),
 ): ReadingOrder {
     const { userId } = reader;
     const defaults = sqlite
@@ -76,7 +77,7 @@ export function loadReadingOrder(
         )
         .all(userId) as FolderOrder[];
     const { orderFeed, direction } = articleOrdering(defaults, folders, query);
-    const posts = recentSourcePosts(sqlite, now());
+    const posts = recentSourcePosts(sqlite, at);
     const entries = positions.map(({ id, feedId, sortAt }) => {
         const feed = feedId === null ? undefined : feeds.get(feedId);
         return {

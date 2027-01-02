@@ -64,7 +64,10 @@ export function libraryOperations(services: ApplicationServices) {
     const { articles, feeds, folders, rules, settings, opml } = database;
     return {
         articles: ({ userId }, payload) =>
-            articles.listArticlePage(userId, inputs.articles.parse(payload)),
+            services.articleLists.listArticlePage(
+                userId,
+                inputs.articles.parse(payload),
+            ),
         article: ({ userId }, payload) =>
             requireResource(
                 articles.getArticle(userId, byId.parse(payload).id),

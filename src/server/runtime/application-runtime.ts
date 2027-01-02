@@ -4,6 +4,7 @@ import { scheduleWrite } from "../background/writes.js";
 import { AppDatabase } from "../database.js";
 import { AiService } from "../features/ai/service.js";
 import type { AiCredentialCipher } from "../features/ai/types.js";
+import { ArticleLists } from "../features/articles/grouped-reader.js";
 import { ArticleMediaService } from "../features/articles/media.js";
 import { ExtractionQueue } from "../features/extraction/queue.js";
 import { FeedRefreshService } from "../features/feeds/refresh.js";
@@ -71,8 +72,13 @@ export function createApplicationServices({
         timeoutMs: configuration.feedFetchTimeoutMs,
     };
     const refreshService = new FeedRefreshService(database, feedClients);
+    const articleLists = new ArticleLists(
+        database.connection,
+        database.articles,
+    );
     return {
         database,
+        articleLists,
         extractionQueue,
         webFeedService,
         refreshService,
@@ -97,7 +103,11 @@ export function createApplicationServices({
             feedClients,
         ),
         async close() {
-            await Promise.all([refreshService.stop(), extractionQueue.stop()]);
+            await Promise.all([
+                refreshService.stop(),
+                extractionQueue.stop(),
+                articleLists.close(),
+            ]);
             await Promise.all([webFeedService.close(), proxy.close()]);
         },
     };

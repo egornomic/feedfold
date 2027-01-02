@@ -2,7 +2,7 @@ import type { ArticleQuery } from "../api/inputs.js";
 import type { SortDirection } from "../reading-options.js";
 import { matchHeadlines, STORY_WINDOW } from "./headline-matching.js";
 import type { QueueEntry, ReadingOrder, StoryHeadline } from "./ordering.js";
-import { groupsByFeed } from "./query.js";
+import { articlePageSize, groupsByFeed } from "./query.js";
 import { xPostGroups } from "./x-threads.js";
 
 const HOUR = 3_600_000;
@@ -88,16 +88,29 @@ function pair<T>(items: T[], linked: T | undefined) {
     return result;
 }
 
+export interface FeedPreview {
+    ids: readonly number[];
+    headlines: QueueEntry[];
+}
+
+export interface PreviewChanges {
+    previous: ReadonlyMap<number, FeedPreview>;
+    edited: ReadonlySet<number>;
+    current: Map<number, FeedPreview>;
+}
+
 // Order stays local to each feed. Only the overview limits the number of
 // stories, and a direct link reserves one slot for its entire story.
 export function feedHeadlines(
     feeds: QueueEntry[][],
     query: ArticleQuery,
     load: ReadingOrder["loadHeadlines"] | undefined,
+    progress?: (rows: QueueEntry[]) => void,
+    changes?: PreviewChanges,
 ) {
     const preview = groupsByFeed(query);
     const { anchorId } = query;
-    return feeds.flatMap((rows) => {
+    function headlines(rows: QueueEntry[]) {
         const linked =
             preview && anchorId !== undefined
                 ? rows.find((row) => row.id === anchorId)
@@ -105,8 +118,25 @@ export function feedHeadlines(
         if (!load || rows.length < 2 || !rows[0]?.order.balanced) {
             return preview ? pair(rows, linked) : rows;
         }
+        // A linked preview can replace the second story. Only reuse ordinary
+        // previews with exactly the same visible articles in the same order.
+        const key = preview && !linked ? rows[0].feedId : null;
+        if (changes && key !== null) {
+            const prior = changes.previous.get(key);
+            if (
+                prior?.ids.length === rows.length &&
+                rows.every(
+                    ({ id }, index) =>
+                        id === prior.ids[index] && !changes.edited.has(id),
+                )
+            ) {
+                changes.current.set(key, prior);
+                return prior.headlines;
+            }
+        }
         // Only these titles can affect this feed's stories and word weights.
-        const titles = load(rows.map((row) => row.id));
+        const ids = rows.map((row) => row.id);
+        const titles = load(ids);
         const matches = matchHeadlines(titles, "feed");
         const stories = group(rows, titles, matches, preview && !linked);
         const anchor =
@@ -115,8 +145,31 @@ export function feedHeadlines(
                 ({ lead, members }) =>
                     lead === linked || members.includes(linked),
             );
-        return (preview ? pair(stories, anchor) : stories).flatMap(storyRows);
-    });
+        const articles = (preview ? pair(stories, anchor) : stories).flatMap(
+            storyRows,
+        );
+        if (changes && key !== null) {
+            changes.current.set(key, { ids, headlines: articles });
+        }
+        return articles;
+    }
+
+    const result: QueueEntry[] = [];
+    let next = articlePageSize(query);
+    for (const [index, feed] of feeds.entries()) {
+        for (const article of headlines(feed)) {
+            result.push(article);
+        }
+        // Finish a whole feed and look one article ahead. This also tells
+        // the reader if the last story continues on the next page.
+        if (progress && result.length > next && index + 1 < feeds.length) {
+            progress(result);
+            // Double the interval so copying all prefixes together costs
+            // less than copying the complete order twice.
+            next = result.length * 2;
+        }
+    }
+    return result;
 }
 
 // Work in positions relative to the existing folder rotation. A busy source

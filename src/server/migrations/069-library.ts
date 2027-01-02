@@ -226,4 +226,20 @@ export const library: Migration[] = [
               CREATE INDEX library_unread_idx ON library_articles(user_id, article_id)
                   WHERE is_read = 0;`,
     },
+    {
+        version: 83,
+        // A publisher can correct a title or a thread without changing the
+        // article ID. Keep only the latest such edit per article. New and
+        // removed articles already change the list of IDs in the feed.
+        sql: `CREATE TABLE headline_edits (
+                  version INTEGER PRIMARY KEY AUTOINCREMENT,
+                  article_id INTEGER NOT NULL UNIQUE REFERENCES articles(id) ON DELETE CASCADE
+              );
+              CREATE TRIGGER article_headline_changed
+              AFTER UPDATE OF title, url, source_id, published_at, discovered_at,
+                  x_repost_sort_at, x_post_kind, x_quoted_id, x_thread_id, media_json ON articles
+              BEGIN
+                  INSERT OR REPLACE INTO headline_edits (article_id) VALUES (NEW.id);
+              END;`,
+    },
 ];

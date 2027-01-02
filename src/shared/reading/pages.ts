@@ -11,7 +11,11 @@ import {
     readingOrder,
 } from "./ordering.js";
 import { articlePageSize, groupsByFeed } from "./query.js";
-import { balanceUnread, feedHeadlines } from "./stories.js";
+import {
+    balanceUnread,
+    feedHeadlines,
+    type PreviewChanges,
+} from "./stories.js";
 
 const IDLE_MS = 2 * 60 * 60 * 1000;
 const MAX_PER_ACCOUNT = 16;
@@ -21,6 +25,16 @@ const MAX_BYTES = 64 * 1024 * 1024;
 interface Positions {
     ids: Float64Array;
     storyIds: Float64Array | undefined;
+}
+
+export interface PageOrder extends Positions {
+    start: number;
+    anchorIndex: number | null;
+}
+
+export interface GroupedPreparation {
+    previews: PreviewChanges;
+    progress: (order: PageOrder) => void;
 }
 
 function bytes({ ids, storyIds }: Positions) {
@@ -49,16 +63,21 @@ interface PageEntry {
 
 type Select<T> = (query: ArticleQuery, ids: number[]) => T[];
 
+export function cursorSnapshot({ cursor }: ArticleContinuation) {
+    return cursor.slice(0, 36);
+}
+
 // Detached saves have no subscription in which to see more.
 function feedKey(entry: QueueEntry) {
     return entry.feedId ?? -entry.id;
 }
 
-function orderedArticleIds(
+export function orderedArticleIds(
     order: ReadingOrder,
     query: ArticleQuery,
     matches: (filter: ArticleQuery, id: number) => boolean,
-) {
+    preparation?: GroupedPreparation,
+): PageOrder {
     const { entries, direction, loadHeadlines } = order;
     const { anchorId, ...filters } = query;
     const grouped = groupsByFeed(query);
@@ -70,6 +89,11 @@ function orderedArticleIds(
             [...Map.groupBy(rows, feedKey).values()],
             query,
             groupStories ? loadHeadlines : undefined,
+            preparation && anchorId === undefined
+                ? (page) =>
+                      preparation.progress(positions(page, groupStories, -1, 0))
+                : undefined,
+            preparation?.previews,
         );
     } else if (unread) {
         rows = balanceUnread(rows, order);
@@ -99,6 +123,15 @@ function orderedArticleIds(
         const order = new Set([...shown, ...regular.map(feedKey)]);
         rows = [...order].flatMap((key) => feeds.get(key) ?? []);
     }
+    return positions(rows, groupStories, anchor, start);
+}
+
+function positions(
+    rows: QueueEntry[],
+    groupStories: boolean,
+    anchor: number,
+    start: number,
+): PageOrder {
     // Keep only IDs. SQLite article IDs can exceed 32 bits.
     const ids = new Float64Array(rows.length);
     const lastStory = groupStories
@@ -189,7 +222,11 @@ export class ArticleSnapshots {
     private readonly snapshots = new Map<string, Snapshot>();
     private bytes = 0;
 
-    private remove(key: string, snapshot: Snapshot) {
+    discard(key: string) {
+        const snapshot = this.snapshots.get(key);
+        if (!snapshot) {
+            return;
+        }
         this.snapshots.delete(key);
         this.bytes -= bytes(snapshot);
     }
@@ -200,36 +237,36 @@ export class ArticleSnapshots {
             if (snapshot.lastUsed > cutoff) {
                 break;
             }
-            this.remove(key, snapshot);
+            this.discard(key);
         }
     }
 
-    private store(
+    store(
         userId: number,
-        query: ArticleQuery,
-        positions: Positions,
-        firstPageStart: number,
+        { anchorId, ...query }: ArticleQuery,
+        { ids, storyIds, start }: PageOrder,
+        key: string = crypto.randomUUID(),
     ) {
+        const positions = { ids, storyIds };
         const owned = [...this.snapshots].filter(
             ([, item]) => item.userId === userId,
         );
         if (owned.length >= MAX_PER_ACCOUNT && owned[0]) {
-            this.remove(...owned[0]);
+            this.discard(owned[0][0]);
         }
-        for (const [key, snapshot] of this.snapshots) {
+        for (const key of this.snapshots.keys()) {
             if (
                 this.bytes + bytes(positions) <= MAX_BYTES &&
                 this.snapshots.size < MAX_SNAPSHOTS
             ) {
                 break;
             }
-            this.remove(key, snapshot);
+            this.discard(key);
         }
-        const key = crypto.randomUUID();
         this.snapshots.set(key, {
             userId,
             query,
-            firstPageStart,
+            firstPageStart: start,
             ...positions,
             lastUsed: Date.now(),
         });
@@ -237,29 +274,42 @@ export class ArticleSnapshots {
         return key;
     }
 
+    extend(key: string, order: PageOrder) {
+        const previous = this.snapshots.get(key);
+        // A newer list may already have evicted this one.
+        if (!previous) {
+            return;
+        }
+        this.discard(key);
+        this.store(previous.userId, previous.query, order, key);
+    }
+
     private open<T extends PageEntry>(
         { previousSnapshot, ...query }: ArticleListRequest,
-        order: (query: ArticleQuery) => ReadingOrder,
+        order: (query: ArticleQuery) => ReadingOrder | PageOrder,
         select: Select<T>,
     ) {
+        const result = order(query);
         return {
             key: null,
             query,
             previous: previousSnapshot
                 ? this.snapshots.get(previousSnapshot)
                 : undefined,
-            ...orderedArticleIds(
-                order(query),
-                query,
-                (filters, id) => select(filters, [id]).length > 0,
-            ),
+            ...("ids" in result
+                ? result
+                : orderedArticleIds(
+                      result,
+                      query,
+                      (filters, id) => select(filters, [id]).length > 0,
+                  )),
         };
     }
 
-    private resume(userId: number, { cursor }: ArticleContinuation) {
-        const key = cursor.slice(0, 36);
+    private resume(userId: number, request: ArticleContinuation) {
+        const key = cursorSnapshot(request);
         const snapshot = this.snapshots.get(key);
-        const start = Number.parseInt(cursor.slice(37), 16);
+        const start = Number.parseInt(request.cursor.slice(37), 16);
         if (
             !snapshot ||
             snapshot.userId !== userId ||
@@ -288,7 +338,7 @@ export class ArticleSnapshots {
     page<T extends PageEntry>(
         userId: number,
         request: ArticlePageRequest,
-        order: (query: ArticleQuery) => ReadingOrder,
+        order: (query: ArticleQuery) => ReadingOrder | PageOrder,
         select: Select<T>,
     ) {
         this.prune();
@@ -296,7 +346,7 @@ export class ArticleSnapshots {
             "cursor" in request
                 ? this.resume(userId, request)
                 : this.open(request, order, select);
-        const positions = { ids, storyIds };
+        const positions = { ids, storyIds, start, anchorIndex };
         const { entries, end } = readPage(
             positions,
             start,
@@ -304,10 +354,8 @@ export class ArticleSnapshots {
             select,
             "cursor" in request && request.through === "story",
         );
-        const { anchorId, ...filters } = query;
         const reference =
-            key ??
-            (ids.length ? this.store(userId, filters, positions, start) : null);
+            key ?? (ids.length ? this.store(userId, query, positions) : null);
         const cursor = (offset: number) =>
             `${reference}.${offset.toString(16).padStart(8, "0")}`;
         // A linked page can start partway through an earlier story.
