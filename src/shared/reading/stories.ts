@@ -93,7 +93,8 @@ export interface FeedPreview {
     headlines: QueueEntry[];
 }
 
-export interface PreviewChanges {
+export interface FeedPreviews {
+    progress: (rows: QueueEntry[]) => void;
     previous: ReadonlyMap<number, FeedPreview>;
     edited: ReadonlySet<number>;
     current: Map<number, FeedPreview>;
@@ -105,8 +106,7 @@ export function feedHeadlines(
     feeds: QueueEntry[][],
     query: ArticleQuery,
     load: ReadingOrder["loadHeadlines"] | undefined,
-    progress?: (rows: QueueEntry[]) => void,
-    changes?: PreviewChanges,
+    previews?: FeedPreviews,
 ) {
     const preview = groupsByFeed(query);
     const { anchorId } = query;
@@ -121,16 +121,16 @@ export function feedHeadlines(
         // A linked preview can replace the second story. Only reuse ordinary
         // previews with exactly the same visible articles in the same order.
         const key = preview && !linked ? rows[0].feedId : null;
-        if (changes && key !== null) {
-            const prior = changes.previous.get(key);
+        if (previews && key !== null) {
+            const prior = previews.previous.get(key);
             if (
                 prior?.ids.length === rows.length &&
                 rows.every(
                     ({ id }, index) =>
-                        id === prior.ids[index] && !changes.edited.has(id),
+                        id === prior.ids[index] && !previews.edited.has(id),
                 )
             ) {
-                changes.current.set(key, prior);
+                previews.current.set(key, prior);
                 return prior.headlines;
             }
         }
@@ -148,25 +148,25 @@ export function feedHeadlines(
         const articles = (preview ? pair(stories, anchor) : stories).flatMap(
             storyRows,
         );
-        if (changes && key !== null) {
-            changes.current.set(key, { ids, headlines: articles });
+        if (previews && key !== null) {
+            previews.current.set(key, { ids, headlines: articles });
         }
         return articles;
     }
 
     const result: QueueEntry[] = [];
     let next = articlePageSize(query);
-    for (const [index, feed] of feeds.entries()) {
-        for (const article of headlines(feed)) {
-            result.push(article);
-        }
+    for (const feed of feeds) {
         // Finish a whole feed and look one article ahead. This also tells
         // the reader if the last story continues on the next page.
-        if (progress && result.length > next && index + 1 < feeds.length) {
-            progress(result);
+        if (previews && anchorId === undefined && result.length > next) {
+            previews.progress(result);
             // Double the interval so copying all prefixes together costs
             // less than copying the complete order twice.
             next = result.length * 2;
+        }
+        for (const article of headlines(feed)) {
+            result.push(article);
         }
     }
     return result;

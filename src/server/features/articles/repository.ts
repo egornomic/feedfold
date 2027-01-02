@@ -6,7 +6,6 @@ import type {
 } from "../../../shared/api/inputs.js";
 import {
     ArticleSnapshots,
-    type GroupedPreparation,
     orderedArticleIds,
     type PageOrder,
 } from "../../../shared/reading/pages.js";
@@ -15,6 +14,7 @@ import {
     markReadCutoff,
     type OlderArticleQuery,
 } from "../../../shared/reading/query.js";
+import type { FeedPreviews } from "../../../shared/reading/stories.js";
 import type { MarkReadAgeDays } from "../../../shared/reading-options.js";
 import type { Article, ArticlePage } from "../../../shared/types.js";
 import { ApplicationApiError } from "../../errors.js";
@@ -35,10 +35,16 @@ export class ArticleRepository {
 
     constructor(private readonly sqlite: Sqlite.Database) {}
 
-    private reader(userId: number) {
+    listArticlePage(userId: number, request: ArticlePageRequest): ArticlePage {
+        return this.sqlite.transaction(() =>
+            this.reader(userId).page(request),
+        )();
+    }
+
+    reader(userId: number) {
         // A rule may change between pages. Check in the same read transaction
         // as the queue, the page recheck and its deliveries.
-        return {
+        const reader = {
             userId,
             hasVisibilityRules: !!this.sqlite
                 .prepare(
@@ -47,36 +53,19 @@ export class ArticleRepository {
                 )
                 .get(userId),
         };
-    }
-
-    prepareGroupedOrder(
-        userId: number,
-        query: ArticleQuery,
-        at: string,
-        preparation: GroupedPreparation,
-    ) {
-        const reader = this.reader(userId);
-        return orderedArticleIds(
-            loadReadingOrder(this.sqlite, reader, query, at),
-            query,
-            (filters, id) => this.pageEntries(reader, filters, [id]).length > 0,
-            preparation,
-        );
-    }
-
-    listArticlePage(
-        userId: number,
-        request: ArticlePageRequest,
-        prepared?: PageOrder,
-    ): ArticlePage {
-        return this.sqlite.transaction(() => {
-            const reader = this.reader(userId);
-            const { query, entries, ...page } = this.snapshots.page(
+        const load = (query: ArticleQuery, at?: string) =>
+            loadReadingOrder(this.sqlite, reader, query, at);
+        const select = (query: ArticleQuery, ids: number[]) =>
+            this.pageEntries(reader, query, ids);
+        const page = (
+            request: ArticlePageRequest,
+            prepared?: PageOrder,
+        ): ArticlePage => {
+            const { query, entries, ...navigation } = this.snapshots.page(
                 userId,
                 request,
-                (query) =>
-                    prepared ?? loadReadingOrder(this.sqlite, reader, query),
-                (query, ids) => this.pageEntries(reader, query, ids),
+                prepared ?? load,
+                select,
             );
             return {
                 articles: this.loadArticles(reader, entries, {
@@ -86,9 +75,17 @@ export class ArticleRepository {
                         query.state === "saved" ||
                         query.anchorId !== undefined,
                 }),
-                ...page,
+                ...navigation,
             };
-        })();
+        };
+        return {
+            page,
+            groupedOrder: (
+                query: ArticleQuery,
+                at: string,
+                previews: FeedPreviews,
+            ) => orderedArticleIds(load(query, at), query, select, previews),
+        };
     }
 
     private pageEntries(

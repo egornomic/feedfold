@@ -35,14 +35,6 @@ export function loadReadingOrder(
     at = now(),
 ): ReadingOrder {
     const { userId } = reader;
-    const defaults = sqlite
-        .prepare(
-            `SELECT ordering, sort_direction AS sortDirection, group_related_articles AS groupRelatedArticles
-               FROM settings WHERE user_id = ?`,
-        )
-        .get(userId) as Pick<AppSettings, "ordering" | "sortDirection"> & {
-        groupRelatedArticles: number;
-    };
     const savedOrder = query.state === "saved";
     const { sql, values, feedId } = selectArticles(reader, query);
     const date = savedOrder
@@ -71,6 +63,14 @@ export function loadReadingOrder(
             feeds.set(feed.id, feed);
         }
     }
+    const defaults = sqlite
+        .prepare(
+            `SELECT ordering, sort_direction AS sortDirection, group_related_articles AS groupRelatedArticles
+                 FROM settings WHERE user_id = ?`,
+        )
+        .get(userId) as Pick<AppSettings, "ordering" | "sortDirection"> & {
+        groupRelatedArticles: number;
+    };
     const folders = sqlite
         .prepare(
             "SELECT id, parent_id AS parentId, ordering, sort_direction AS sortDirection FROM folders WHERE user_id = ?",

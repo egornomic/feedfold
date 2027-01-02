@@ -1,12 +1,13 @@
 import { parentPort, workerData } from "node:worker_threads";
 import Sqlite from "better-sqlite3";
-import type { PageOrder } from "../../../shared/reading/pages.js";
+import { type PageOrder, pageOrder } from "../../../shared/reading/pages.js";
 import type { FeedPreview } from "../../../shared/reading/stories.js";
 import { now } from "../../sqlite.js";
 import type { GroupedRequest, GroupedResult } from "./grouped-reader.js";
 import { ArticleRepository } from "./repository.js";
 
 const sqlite = new Sqlite(workerData, { readonly: true });
+const articles = new ArticleRepository(sqlite);
 const version = sqlite.prepare("PRAGMA data_version").pluck();
 const lastEdit = sqlite
     .prepare<[], number>("SELECT coalesce(max(version), 0) FROM headline_edits")
@@ -39,14 +40,14 @@ interface PreviousList {
 let previous: PreviousList | undefined;
 
 function prepare({ port, userId, query }: GroupedRequest) {
-    const articles = new ArticleRepository(sqlite);
+    const reader = articles.reader(userId);
     const current = Number(version.get());
     const at = now();
     let sent = false;
     function send(order: PageOrder, complete = false) {
         const result: GroupedResult = { order, complete };
         if (!sent) {
-            result.page = articles.listArticlePage(userId, query, order);
+            result.page = reader.page(query, order);
             sent = true;
         }
         port.postMessage(result);
@@ -66,13 +67,11 @@ function prepare({ port, userId, query }: GroupedRequest) {
     }
 
     const feeds = new Map<number, FeedPreview>();
-    const order = articles.prepareGroupedOrder(userId, query, at, {
-        progress: send,
-        previews: {
-            previous: prior?.feeds ?? new Map(),
-            edited: new Set(prior ? editedSince.all(prior.lastEdit) : []),
-            current: feeds,
-        },
+    const order = reader.groupedOrder(query, at, {
+        progress: (rows) => send(pageOrder(rows)),
+        previous: prior?.feeds ?? new Map(),
+        edited: new Set(prior ? editedSince.all(prior.lastEdit) : []),
+        current: feeds,
     });
     previous = {
         userId,

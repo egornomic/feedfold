@@ -106,7 +106,7 @@ export class ArticleLists {
                 }
                 first.resolve(page);
             } else if (key) {
-                snapshots.extend(key, order);
+                snapshots.replace(key, order);
             }
             if (key) {
                 this.advance(key, complete);
@@ -116,7 +116,7 @@ export class ArticleLists {
             reader.active--;
             // A stopped worker must never turn a partial list into a complete one.
             if (key && this.pending.has(key)) {
-                snapshots.discard(key);
+                snapshots.replace(key, null);
                 this.advance(key, true);
             }
             if (key === undefined) {
@@ -134,20 +134,7 @@ export class ArticleLists {
         userId: number,
         request: ArticlePageRequest,
     ): Promise<ArticlePage> {
-        if ("cursor" in request) {
-            const key = cursorSnapshot(request);
-            for (;;) {
-                const page = this.articles.listArticlePage(userId, request);
-                const next = this.pending.get(key);
-                // A page with a known successor is final. At the current end
-                // a rule may have hidden rows, so wait for more candidates.
-                if (page.nextCursor || !next) {
-                    return page;
-                }
-                await next.promise;
-            }
-        }
-        const grouped = groupsByFeed(request);
+        const grouped = !("cursor" in request) && groupsByFeed(request);
         if (
             grouped &&
             request.state === "unread" &&
@@ -162,13 +149,20 @@ export class ArticleLists {
             const { previousSnapshot, ...query } = request;
             return this.grouped(userId, query);
         }
-        // A refresh compares the two complete queues to find removed articles.
-        while (
-            !grouped &&
-            request.previousSnapshot &&
-            this.pending.has(request.previousSnapshot)
-        ) {
-            await this.pending.get(request.previousSnapshot)?.promise;
+        // Refreshes need both complete orders to identify removed articles.
+        // While scrolling we can return any page with a known successor.
+        const key =
+            "cursor" in request
+                ? cursorSnapshot(request)
+                : request.previousSnapshot;
+        while (!grouped && key && this.pending.has(key)) {
+            if ("cursor" in request) {
+                const page = this.articles.listArticlePage(userId, request);
+                if (page.nextCursor) {
+                    return page;
+                }
+            }
+            await this.pending.get(key)?.promise;
         }
         return this.articles.listArticlePage(userId, request);
     }
