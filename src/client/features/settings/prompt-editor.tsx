@@ -1,4 +1,4 @@
-import { Edit3, LoaderCircle, MessageSquareText, X } from "lucide-react";
+import { Edit3, LoaderCircle, MessageSquareText } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
 import type { AiCustomPrompt } from "../../../shared/ai";
 import {
@@ -7,7 +7,7 @@ import {
     DEFAULT_ARTICLE_TRANSLATION_PROMPT,
 } from "../../../shared/ai-prompts";
 import type { AppSettings } from "../../../shared/types";
-import { DialogError } from "../../ui/dialog";
+import { DialogError, DialogHeading } from "../../ui/dialog";
 import { type SettingsChange, useSettingDraft } from "./fields";
 
 interface PromptFormProps {
@@ -16,39 +16,6 @@ interface PromptFormProps {
     clearError: () => void;
     busy: boolean;
     error: string | null;
-}
-
-function PromptHeading({
-    title,
-    description,
-    icon: Icon,
-    close,
-    busy,
-}: Pick<PromptFormProps, "close" | "busy"> & {
-    title: string;
-    description: string;
-    icon: typeof Edit3;
-}) {
-    return (
-        <header className="management-dialog-heading">
-            <span className="dialog-icon" aria-hidden="true">
-                <Icon size={16} />
-            </span>
-            <div>
-                <h2 id="prompt-dialog-title">{title}</h2>
-                <p>{description}</p>
-            </div>
-            <button
-                className="icon-button"
-                type="button"
-                disabled={busy}
-                onClick={close}
-                aria-label="Close prompt editor"
-            >
-                <X aria-hidden="true" size={18} />
-            </button>
-        </header>
-    );
 }
 
 function PromptActions({
@@ -93,6 +60,47 @@ function PromptActions({
     );
 }
 
+function PromptField({
+    id,
+    label,
+    help,
+    value,
+    onChange,
+    busy,
+    clearError,
+    initialFocus,
+    rows = 12,
+}: Pick<PromptFormProps, "busy" | "clearError"> & {
+    id: string;
+    label: string;
+    help: string;
+    value: string;
+    onChange: (value: string) => void;
+    initialFocus?: boolean;
+    rows?: number;
+}) {
+    return (
+        <label className="ai-prompt-field" htmlFor={id}>
+            <span>{label}</span>
+            <p id={`${id}-help`}>{help}</p>
+            <textarea
+                data-dialog-initial-focus={initialFocus}
+                id={id}
+                value={value}
+                rows={rows}
+                maxLength={AI_PROMPT_MAX_LENGTH}
+                required
+                disabled={busy}
+                aria-describedby={`${id}-help`}
+                onChange={(event) => {
+                    onChange(event.target.value);
+                    clearError();
+                }}
+            />
+        </label>
+    );
+}
+
 export function DefaultPromptsForm({
     settings,
     busy,
@@ -129,57 +137,35 @@ export function DefaultPromptsForm({
     }
     return (
         <form className="ai-prompt-dialog-form" onSubmit={submit}>
-            <PromptHeading
+            <DialogHeading
+                titleId="prompt-dialog-title"
+                closeLabel="Close prompt editor"
                 title="Edit default prompts"
-                description="Edit the instructions behind the Summarize and Translate actions."
-                icon={Edit3}
-                close={close}
+                detail="Edit the instructions behind the Summarize and Translate actions."
+                icon={<Edit3 size={16} />}
+                onClose={close}
                 busy={busy}
             />
             <div className="management-dialog-body ai-prompt-dialog-body">
-                <label className="ai-prompt-field" htmlFor="ai-summary-prompt">
-                    <span>Summary prompt</span>
-                    <p id="ai-summary-prompt-help">
-                        Controls the structure, detail, and tone of summaries.
-                    </p>
-                    <textarea
-                        data-dialog-initial-focus
-                        id="ai-summary-prompt"
-                        value={summaryPrompt}
-                        rows={12}
-                        maxLength={AI_PROMPT_MAX_LENGTH}
-                        required
-                        disabled={busy}
-                        aria-describedby="ai-summary-prompt-help"
-                        onChange={(event) => {
-                            setSummaryPrompt(event.target.value);
-                            clearError();
-                        }}
-                    />
-                </label>
-                <label
-                    className="ai-prompt-field"
-                    htmlFor="ai-translation-prompt"
-                >
-                    <span>Translation prompt</span>
-                    <p id="ai-translation-prompt-help">
-                        Keep the JSON and data-translation-id requirements so
-                        translated articles can be rebuilt.
-                    </p>
-                    <textarea
-                        id="ai-translation-prompt"
-                        value={translationPrompt}
-                        rows={12}
-                        maxLength={AI_PROMPT_MAX_LENGTH}
-                        required
-                        disabled={busy}
-                        aria-describedby="ai-translation-prompt-help"
-                        onChange={(event) => {
-                            setTranslationPrompt(event.target.value);
-                            clearError();
-                        }}
-                    />
-                </label>
+                <PromptField
+                    id="ai-summary-prompt"
+                    label="Summary prompt"
+                    help="Controls the structure, detail, and tone of summaries."
+                    value={summaryPrompt}
+                    onChange={setSummaryPrompt}
+                    busy={busy}
+                    clearError={clearError}
+                    initialFocus
+                />
+                <PromptField
+                    id="ai-translation-prompt"
+                    label="Translation prompt"
+                    help="Keep the JSON and data-translation-id requirements so translated articles can be rebuilt."
+                    value={translationPrompt}
+                    onChange={setTranslationPrompt}
+                    busy={busy}
+                    clearError={clearError}
+                />
 
                 {error ? <DialogError message={error} /> : null}
             </div>
@@ -250,15 +236,17 @@ export function CustomPromptForm({
     }
     return (
         <form className="custom-prompt-form" onSubmit={submit}>
-            <PromptHeading
+            <DialogHeading
+                titleId="prompt-dialog-title"
+                closeLabel="Close prompt editor"
                 title={original ? "Edit custom prompt" : "Add custom prompt"}
-                description="Write the task only. feedfold adds the article title and text."
-                icon={MessageSquareText}
-                close={close}
+                detail="Write the task only. feedfold adds the article title and text."
+                icon={<MessageSquareText size={16} />}
+                onClose={close}
                 busy={busy}
             />
             <div className="management-dialog-body custom-prompt-dialog-body">
-                <label htmlFor="custom-prompt-name">
+                <label className="ai-prompt-field" htmlFor="custom-prompt-name">
                     <span>Name</span>
                     <p id="custom-prompt-name-help">
                         This name appears in the article's AI menu.
@@ -278,25 +266,16 @@ export function CustomPromptForm({
                         }}
                     />
                 </label>
-                <label htmlFor="custom-prompt-text">
-                    <span>Prompt</span>
-                    <p id="custom-prompt-text-help">
-                        Tell the AI how to analyze or transform the article.
-                    </p>
-                    <textarea
-                        id="custom-prompt-text"
-                        value={prompt}
-                        rows={10}
-                        maxLength={AI_PROMPT_MAX_LENGTH}
-                        required
-                        disabled={busy}
-                        aria-describedby="custom-prompt-text-help"
-                        onChange={(event) => {
-                            setPrompt(event.target.value);
-                            clearError();
-                        }}
-                    />
-                </label>
+                <PromptField
+                    id="custom-prompt-text"
+                    label="Prompt"
+                    help="Tell the AI how to analyze or transform the article."
+                    value={prompt}
+                    onChange={setPrompt}
+                    busy={busy}
+                    clearError={clearError}
+                    rows={10}
+                />
 
                 {message ? <DialogError message={message} /> : null}
             </div>

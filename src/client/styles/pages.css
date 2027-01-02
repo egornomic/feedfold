@@ -328,16 +328,6 @@
     gap: var(--space-12);
 }
 
-.field {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: var(--space-4);
-    color: var(--muted);
-    font-size: var(--type-supporting);
-    font-weight: var(--weight-semibold);
-}
-
 .field :where(span small) {
     color: var(--muted);
     font-weight: var(--weight-regular);
@@ -346,16 +336,6 @@
     color: var(--muted);
     font-size: var(--type-meta);
     font-weight: var(--weight-regular);
-}
-
-.field input {
-    width: 100%;
-    height: var(--control-height);
-    padding: var(--space-8);
-    border: var(--control-border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--text);
 }
 
 .field .dropdown-select {

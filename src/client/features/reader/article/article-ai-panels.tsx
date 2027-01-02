@@ -20,6 +20,21 @@ const AiMarkdown = lazy(() =>
     import("./ai-markdown").then((module) => ({ default: module.AiMarkdown })),
 );
 
+function AiSetup({ onOpenSettings }: { onOpenSettings: () => void }) {
+    return (
+        <>
+            <p>In Settings, choose an AI provider and save its API key.</p>
+            <button
+                className="secondary-button"
+                type="button"
+                onClick={onOpenSettings}
+            >
+                Open Settings
+            </button>
+        </>
+    );
+}
+
 function SummarySkeleton({ label }: { label: string }) {
     return (
         <div
@@ -140,16 +155,7 @@ export function ArticleSummaryPanel({
             ) : state.kind === "setup-needed" ? (
                 <div className="article-summary-message">
                     <strong>Set up summaries first</strong>
-                    <p>
-                        In Settings, choose an AI provider and save its API key.
-                    </p>
-                    <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={onOpenSettings}
-                    >
-                        Open Settings
-                    </button>
+                    <AiSetup onOpenSettings={onOpenSettings} />
                 </div>
             ) : summary ? (
                 <Suspense
@@ -241,16 +247,7 @@ export function ArticleTranslationNotice({
                 <Languages aria-hidden="true" size={18} />
                 <div>
                     <strong>Set up translations first</strong>
-                    <p>
-                        In Settings, choose an AI provider and save its API key.
-                    </p>
-                    <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={onOpenSettings}
-                    >
-                        Open Settings
-                    </button>
+                    <AiSetup onOpenSettings={onOpenSettings} />
                 </div>
             </div>
         );

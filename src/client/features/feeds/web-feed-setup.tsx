@@ -65,7 +65,9 @@ function CandidateSuggestion({
             <span className="web-feed-suggestion-copy">
                 <span>
                     <strong>{candidate.label}</strong>
-                    {recommended ? <em>Recommended</em> : null}
+                    {recommended ? (
+                        <em className="accent-badge">Recommended</em>
+                    ) : null}
                 </span>
                 <small>
                     {candidate.itemCount}{" "}
@@ -234,7 +236,10 @@ export function WebFeedSetup({
                               `representative entry on ${analysis.title}.`}
                     </p>
                 </div>
-                <span className="web-feed-selection-badge" aria-live="polite">
+                <span
+                    className="accent-badge web-feed-selection-badge"
+                    aria-live="polite"
+                >
                     {selectedCandidate ? (
                         <Check aria-hidden="true" size={13} />
                     ) : (

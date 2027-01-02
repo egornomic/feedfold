@@ -202,15 +202,7 @@
 }
 
 .feed-type-badge {
-    display: inline-flex;
     flex: 0 0 auto;
-    align-items: center;
-    padding: var(--space-2) var(--space-4);
-    border-radius: 999px;
-    background: rgb(from var(--accent) r g b / 14%);
-    color: var(--accent);
-    font-size: var(--type-meta);
-    font-weight: var(--weight-semibold);
     line-height: 1.4;
 }
 

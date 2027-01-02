@@ -232,14 +232,24 @@
     font-weight: var(--weight-semibold);
 }
 
-.password-change-form input {
-    width: 100%;
+.password-change-form input,
+.ai-model-form input,
+.ai-key-input input,
+.translation-language-form input {
     height: var(--control-height);
     padding: var(--space-8);
     border: var(--control-border);
     border-radius: var(--radius-sm);
     background: var(--bg);
     color: var(--text);
+}
+
+.password-change-form input,
+.ai-key-input input {
+    width: 100%;
+}
+
+.password-change-form input {
     font-size: var(--type-body);
     font-weight: var(--weight-regular);
 }
@@ -273,7 +283,10 @@
     color: var(--text);
 }
 
-.ai-provider-control {
+.ai-provider-control,
+.ai-model-form,
+.ai-key-form,
+.translation-language-form {
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -284,36 +297,28 @@
     min-width: 190px;
 }
 
-.ai-model-form {
-    display: flex;
+.ai-model-form,
+.ai-key-form {
     width: min(100%, 620px);
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-8);
 }
 
 .ai-model-form input {
     min-width: 0;
     width: min(100%, 420px);
-    height: var(--control-height);
-    padding: var(--space-8);
-    border: var(--control-border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--text);
+}
+
+.translation-language-form {
+    width: min(100%, 460px);
+}
+
+.translation-language-form input {
+    min-width: 0;
+    flex: 1;
 }
 
 .setting-row code {
     color: var(--muted);
     font-size: inherit;
-}
-
-.ai-key-form {
-    display: flex;
-    width: min(100%, 620px);
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-8);
 }
 
 .ai-key-input {
@@ -323,14 +328,7 @@
 }
 
 .ai-key-input input {
-    width: 100%;
-    height: var(--control-height);
-    padding: var(--space-8);
     padding-inline-end: calc(var(--control-size) + var(--space-8));
-    border: var(--control-border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--text);
 }
 
 .ai-key-input .icon-button {
@@ -346,7 +344,7 @@
     color: var(--text);
 }
 
-.ai-prompt-dialog-body > .management-dialog-error {
+.ai-prompt-dialog-body > .inline-error {
     grid-column: 1 / -1;
     margin-top: 0;
 }
@@ -370,19 +368,23 @@
     font-size: var(--type-meta);
 }
 
+.ai-prompt-field input,
 .ai-prompt-field textarea {
     width: 100%;
-    min-height: 320px;
     margin-top: var(--space-8);
-    padding: var(--space-8) var(--space-12);
+    padding: var(--space-8);
     border: var(--control-border);
     border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--text);
 }
 
-.ai-prompt-field textarea,
-.custom-prompt-dialog-body textarea {
+.ai-prompt-dialog-body textarea {
+    min-height: 320px;
+    padding-inline: var(--space-12);
+}
+
+.ai-prompt-field textarea {
     resize: vertical;
     font-family: var(--font-code);
     font-size: var(--type-supporting);
@@ -413,30 +415,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-16);
-}
-
-.custom-prompt-dialog-body label > span {
-    display: block;
-    color: var(--text);
-    font-size: var(--type-supporting);
-    font-weight: var(--weight-semibold);
-}
-
-.custom-prompt-dialog-body label > p {
-    margin: var(--space-2) 0 0;
-    color: var(--muted);
-    font-size: var(--type-meta);
-}
-
-.custom-prompt-dialog-body input,
-.custom-prompt-dialog-body textarea {
-    width: 100%;
-    margin-top: var(--space-8);
-    padding: var(--space-8);
-    border: var(--control-border);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    color: var(--text);
 }
 
 .custom-prompt-dialog-body input {
@@ -713,25 +691,6 @@
     text-align: center;
 }
 
-.translation-language-form {
-    display: flex;
-    width: min(100%, 460px);
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-8);
-}
-
-.translation-language-form input {
-    min-width: 0;
-    height: var(--control-height);
-    flex: 1;
-    padding: var(--space-8);
-    border: var(--control-border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--text);
-}
-
 .translation-language-form .dropdown-combobox {
     min-width: 180px;
     flex: 1;
@@ -858,11 +817,6 @@
 }
 
 @media (max-width: 900px) {
-    .ai-prompt-dialog-body > .management-dialog-error {
-        grid-column: 1 / -1;
-        margin-top: 0;
-    }
-
     .ai-prompt-dialog-body {
         grid-template-columns: minmax(0, 1fr);
     }

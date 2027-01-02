@@ -79,6 +79,7 @@ function ConditionRow({
                     condition {index + 1}
                 </label>
                 <input
+                    className="text-control"
                     id={valueId}
                     required
                     aria-invalid={

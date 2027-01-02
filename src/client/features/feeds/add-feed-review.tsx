@@ -42,6 +42,19 @@ import { publishedSubscription, suggestedFeedTitle } from "./feed-source";
 import { feedSources } from "./feed-source-options";
 import { WebFeedSetup } from "./web-feed-setup";
 
+export function FeedDiscoveryError({ message }: { message: string }) {
+    return (
+        <div
+            id="feed-discovery-error"
+            className="inline-error feed-discovery-error with-inline-icon"
+            role="alert"
+        >
+            <AlertTriangle aria-hidden="true" size={17} />
+            <span>{message}</span>
+        </div>
+    );
+}
+
 function FeedConfirmationBar({
     addLabel,
     title,
@@ -248,16 +261,9 @@ export function AddFeedReview({
         subscribe.mutate(input, { onSuccess: onExit });
     }
     const errorAlert = subscribe.error && (
-        <div
-            id="feed-discovery-error"
-            className="feed-discovery-error with-inline-icon"
-            role="alert"
-        >
-            <AlertTriangle aria-hidden="true" size={17} />
-            <span>
-                Could not add this feed. {errorMessage(subscribe.error)}
-            </span>
-        </div>
+        <FeedDiscoveryError
+            message={`Could not add this feed. ${errorMessage(subscribe.error)}`}
+        />
     );
     const confirmation = (
         <FeedConfirmationBar

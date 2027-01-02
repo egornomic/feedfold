@@ -1,12 +1,12 @@
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
-import { LoaderCircle, Trash2, X } from "lucide-react";
+import { LoaderCircle, Trash2 } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 import { toast } from "sonner";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "../../../shared/auth";
 import { api } from "../../api/api";
 import { errorMessage } from "../../api/api-contract";
 import { clearReaderPreferences } from "../../session/preferences";
-import { DialogError, Modal, useDialog } from "../../ui/dialog";
+import { DialogError, DialogHeading, Modal, useDialog } from "../../ui/dialog";
 import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
 import { SettingsError, SettingsSection, useFocusAfterSave } from "./fields";
 import { PasskeySettings } from "./passkeys";
@@ -244,29 +244,15 @@ function DeleteAccount({
                         deletion.mutate(submitOrigin(event));
                     }}
                 >
-                    <header className="management-dialog-heading">
-                        <span className="dialog-icon" aria-hidden="true">
-                            <Trash2 size={16} />
-                        </span>
-                        <div>
-                            <h2 id="account-delete-dialog-title">
-                                Delete account
-                            </h2>
-                            <p>
-                                This cannot be undone. Every browser will be
-                                signed out.
-                            </p>
-                        </div>
-                        <button
-                            className="icon-button"
-                            type="button"
-                            disabled={deletingAccount}
-                            onClick={accountDialog.close}
-                            aria-label="Close account deletion"
-                        >
-                            <X aria-hidden="true" size={18} />
-                        </button>
-                    </header>
+                    <DialogHeading
+                        icon={<Trash2 size={16} />}
+                        titleId="account-delete-dialog-title"
+                        title="Delete account"
+                        detail="This cannot be undone. Every browser will be signed out."
+                        onClose={accountDialog.close}
+                        closeLabel="Close account deletion"
+                        busy={deletingAccount}
+                    />
                     <div className="management-dialog-body passkey-dialog-body">
                         <p className="account-delete-warning">
                             This permanently deletes this account and all

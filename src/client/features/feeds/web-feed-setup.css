@@ -49,11 +49,6 @@
 .web-feed-selection-badge {
     min-height: 28px;
     padding: var(--space-4) var(--space-8);
-    border-radius: 999px;
-    background: rgb(from var(--accent) r g b / 14%);
-    color: var(--accent);
-    font-size: var(--type-meta);
-    font-weight: var(--weight-semibold);
 }
 
 .web-feed-workspace {
@@ -95,6 +90,7 @@
     font-weight: var(--weight-semibold);
 }
 
+.web-feed-change-groups > summary,
 .web-feed-other-groups > summary {
     min-height: var(--control-size-touch);
     padding: var(--space-12);
@@ -105,6 +101,7 @@
     cursor: pointer;
 }
 
+.web-feed-change-groups[open] > summary,
 .web-feed-other-groups[open] > summary {
     border-bottom: var(--rule);
 }
@@ -147,20 +144,6 @@
     font-size: var(--type-meta);
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-.web-feed-change-groups > summary {
-    min-height: var(--control-size-touch);
-    padding: var(--space-12);
-    border-top: var(--rule);
-    color: var(--muted);
-    font-size: var(--type-meta);
-    font-weight: var(--weight-semibold);
-    cursor: pointer;
-}
-
-.web-feed-change-groups[open] > summary {
-    border-bottom: var(--rule);
 }
 
 .web-feed-page-pane {
@@ -377,13 +360,7 @@
 
 .web-feed-suggestion-copy em {
     flex: 0 0 auto;
-    padding: var(--space-2) var(--space-4);
-    border-radius: 999px;
-    background: rgb(from var(--accent) r g b / 14%);
-    color: var(--accent);
-    font-size: var(--type-meta);
     font-style: normal;
-    font-weight: var(--weight-semibold);
 }
 
 .web-feed-suggestion-copy small {
@@ -603,6 +580,10 @@
     margin-top: var(--space-16);
     padding-top: var(--space-16);
     border-top: var(--rule);
+}
+
+.web-feed-confirmation-form,
+.web-feed-selection-dialog > .web-feed-setup {
     opacity: 1;
     transform: translateY(0);
     transform-origin: top center;
@@ -640,15 +621,6 @@
 
 .web-feed-repair-notice svg {
     color: var(--accent);
-}
-
-.web-feed-selection-dialog > .web-feed-setup {
-    opacity: 1;
-    transform: translateY(0);
-    transform-origin: top center;
-    transition:
-        opacity var(--duration-surface) var(--ease-out),
-        transform var(--duration-surface) var(--ease-out);
 }
 
 @starting-style {

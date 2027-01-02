@@ -302,7 +302,7 @@
     opacity: 1;
 }
 
-.rule-form p:not(.management-dialog-error) {
+.rule-form p:not(.inline-error) {
     margin: var(--space-8) 0 0;
     color: var(--muted);
     line-height: var(--leading-compact);
@@ -367,16 +367,6 @@
     width: 100%;
 }
 
-.rule-condition-control input {
-    width: 100%;
-    height: var(--control-height);
-    padding: var(--space-8);
-    border: var(--control-border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--text);
-}
-
 .rule-condition-comparator,
 .rule-condition-remove,
 .rule-condition-actions small {
@@ -436,7 +426,7 @@
     flex-wrap: wrap;
 }
 
-.rule-form .management-dialog-error {
+.rule-form .inline-error {
     flex-basis: 100%;
     margin: 0;
 }
