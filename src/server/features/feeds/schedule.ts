@@ -30,8 +30,12 @@ export function failureRetryAt(
     intervalMinutes: number,
     outageStartedAt: number,
     failedAt: number,
-    random = Math.random,
+    firstFailureStatus: number | null,
 ): number {
+    // A brief publisher outage should not cost a slow feed its entire polling interval.
+    if (firstFailureStatus === 502 || firstFailureStatus === 503) {
+        return failedAt + 5 * MINUTE_MS;
+    }
     const interval = intervalMinutes * MINUTE_MS;
     // Waiting about as long as the outage has lasted doubles the gap after every failure.
     const backoff = Math.min(
@@ -40,7 +44,7 @@ export function failureRetryAt(
     );
     // Jitter keeps sources that failed together, such as one host going down,
     // from retrying together.
-    return failedAt + Math.max(interval, backoff * (0.5 + random() / 2));
+    return failedAt + Math.max(interval, backoff * (0.5 + Math.random() / 2));
 }
 
 function intervalForPostingGap(gapMinutes: number): FeedPollIntervalMinutes {

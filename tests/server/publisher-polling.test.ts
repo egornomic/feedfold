@@ -408,12 +408,12 @@ describe("publisher-aware polling over HTTP", sharedClock, () => {
     expect(origin.requests).toHaveLength(2);
   });
 
-  it("honors a 503 date for only the affected feed after a restart", async () => {
+  it.each([502, 503])("keeps a %i deadline per feed across restarts", async (status) => {
     usePublisherClock();
     let unavailable = true;
     const origin = await publisher((path, response) => {
       if (path === "/limited" && unavailable)
-        response.writeHead(503, { "Retry-After": "Mon, 28 Sep 2026 20:00:00 GMT" });
+        response.writeHead(status, { "Retry-After": "Mon, 28 Sep 2026 20:00:00 GMT" });
       response.end(rss());
     });
     const app = openPollingReader();
@@ -607,8 +607,40 @@ describe("staggering and shared publisher restrictions", sharedClock, () => {
     expect(origin.requests).toHaveLength(2);
   });
 
+  it("delivers new articles five minutes after a 502 on a twice-daily feed", async () => {
+    const history = rss().replace("28 Sep 2026 11:00", "14 Sep 2026 11:00");
+    let body = history;
+    const origin = await publisher((_path, response) => {
+      if (!body) response.writeHead(502);
+      response.end(body);
+    });
+    const app = openPollingReader();
+    const feed = app.database.feeds.createFeed(1, { feedUrl: origin.origin });
+    await app.check([feed.id], true);
+    const due = Date.parse(app.database.feeds.getFeed(1, feed.id)?.nextPollAt as string);
+    at(due);
+    body = "";
+    await app.check(app.database.sources.getDueFeedIds(), true);
+    expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
+      lastHttpStatus: 502,
+      pollIntervalMinutes: 720,
+      nextPollAt: new Date(due + 5 * minute).toISOString(),
+    });
+    body = history.replace(
+      "</channel>",
+      "<item><guid>three</guid><title>Three</title></item></channel>",
+    );
+    at(due + 5 * minute);
+    await app.check(app.database.sources.getDueFeedIds(), true);
+    expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
+      lastHttpStatus: 200,
+      lastError: null,
+      totalCount: 3,
+    });
+  });
+
   it.each([null, "-1", "1.5", "2026-09-29", "999999999999999999999"])(
-    "uses ordinary failure retry for invalid or absent Retry-After: %s",
+    "retries a 503 after five minutes for invalid or absent Retry-After: %s",
     async (header) => {
       const origin = await publisher((_path, response) => {
         response.writeHead(503, header === null ? {} : { "Retry-After": header });
@@ -619,13 +651,13 @@ describe("staggering and shared publisher restrictions", sharedClock, () => {
       await app.check([feed.id]);
       expect(app.database.feeds.getFeed(1, feed.id)).toMatchObject({
         pollIntervalMinutes: 10,
-        nextPollAt: new Date(start + 10 * minute).toISOString(),
+        nextPollAt: new Date(start + 5 * minute).toISOString(),
         lastHttpStatus: 503,
       });
       expect(
-        app.database.sources.getDueFeedIds(new Date(start + 10 * minute - 1).toISOString()),
+        app.database.sources.getDueFeedIds(new Date(start + 5 * minute - 1).toISOString()),
       ).toEqual([]);
-      at(start + 10 * minute);
+      at(start + 5 * minute);
       await app.check(app.database.sources.getDueFeedIds(), true);
       expect(origin.requests).toHaveLength(2);
     },
