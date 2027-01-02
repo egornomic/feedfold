@@ -261,11 +261,13 @@ export class FeedSourceRepository {
             const source = this.sqlite
                 .prepare(
                     `SELECT poll_interval_minutes AS interval,
+             last_error IS NULL AND delivery_error IS NULL AS firstFailure,
              COALESCE(last_success_at, created_at) AS outageStartedAt
            FROM feed_sources WHERE id = ?`,
                 )
                 .get(sourceId) as {
                 interval: FeedPollIntervalMinutes;
+                firstFailure: number;
                 outageStartedAt: string;
             };
 
@@ -277,6 +279,7 @@ export class FeedSourceRepository {
                         source.interval,
                         Date.parse(source.outageStartedAt),
                         completed,
+                        source.firstFailure ? input.httpStatus : null,
                     ),
                 ),
             ).toISOString();

@@ -181,7 +181,8 @@ describe("adaptive feed scheduling", () => {
         minutesUntilRetry.push((retryAt - nextPollAt) / 60_000);
       }
 
-      expect(Math.min(...minutesUntilRetry)).toBeGreaterThanOrEqual(intervalMinutes);
+      expect(minutesUntilRetry[0]).toBe(5);
+      expect(Math.min(...minutesUntilRetry.slice(1))).toBeGreaterThanOrEqual(intervalMinutes);
       expect(Math.max(...minutesUntilRetry)).toBeLessThanOrEqual(720);
       expect(minutesUntilRetry.slice(-3).every((minutes) => minutes >= 360)).toBe(true);
 

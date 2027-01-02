@@ -157,7 +157,7 @@ export class FeedPollingPolicy {
                     this.startAttempt(sourceId, url),
                 ),
             afterResponse: (url, status, retryAfter) => {
-                if (status !== 429 && status !== 503) {
+                if (status !== 429 && status !== 502 && status !== 503) {
                     return;
                 }
                 const deadline = retryAfterDeadline(retryAfter, Date.now());
