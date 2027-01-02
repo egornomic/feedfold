@@ -24,6 +24,7 @@ import { LibraryEditsContext, libraryEdits } from "../library/edits";
 import { usePendingSettings } from "../library/settings";
 import { useLibrary } from "../library/use-library";
 import { isDesktopApp } from "../platform/desktop";
+import type { ManagementRequest } from "../session/interface";
 import {
     SessionStateProvider,
     useInterfaceState,
@@ -61,8 +62,22 @@ export default function AppShell(props: AppShellProps) {
     );
 }
 
+function dialogKey(request: ManagementRequest) {
+    if ("feedId" in request) {
+        return `${request.kind}:${request.feedId}`;
+    }
+    if ("folderId" in request) {
+        return `${request.kind}:${request.folderId}`;
+    }
+    return request.kind;
+}
+
 function AppShellContent({ user, onSignedOut }: AppShellProps) {
     const route = useReaderNavigation();
+    const { kind } = route.route;
+    const sameScreenTransition =
+        (kind === "article" || kind === "settings") &&
+        kind === route.current().kind;
     const desktopSidebarCollapsed = useReaderPreferences(
         (state) => state.desktopSidebarCollapsed,
     );
@@ -84,9 +99,6 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         : null;
     const rules = rulesResult.data ?? null;
     const rulesLoading = rulesResult.isPending;
-    const rulesError = rulesResult.error
-        ? errorMessage(rulesResult.error)
-        : null;
     const readingWorkspaceRef = useRef<HTMLDivElement>(null);
 
     const queue = useArticleQueue({
@@ -166,6 +178,81 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
         );
     }
 
+    const page = () => {
+        switch (route.route.kind) {
+            case "reader":
+            case "article":
+                return (
+                    <ReaderWorkspace
+                        bootstrap={bootstrap}
+                        rules={rulesLoading ? null : (rules ?? [])}
+                        queue={queue}
+                        articleActions={articleActions}
+                        articleEnrichment={articleEnrichment}
+                        route={route}
+                        readingWorkspaceRef={readingWorkspaceRef}
+                    />
+                );
+            case "add-feed":
+                return (
+                    <AddFeedPage
+                        bootstrap={bootstrap}
+                        initialSourceUrl={route.route.sourceUrl}
+                        sourceType={route.route.sourceType}
+                        onSourceChange={route.addSubscription}
+                        onBack={() =>
+                            route.navigate({ kind: "feeds" }, "replace")
+                        }
+                    />
+                );
+            case "feeds":
+                return (
+                    <FeedsPage
+                        bootstrap={bootstrap}
+                        onAddFeed={() => route.addSubscription()}
+                    />
+                );
+            case "rules":
+                return (
+                    <RulesPage
+                        bootstrap={bootstrap}
+                        rules={rules}
+                        loading={rulesLoading}
+                        error={
+                            rulesResult.error
+                                ? errorMessage(rulesResult.error)
+                                : null
+                        }
+                        draft={route.ruleDraft}
+                        onShowHidden={() =>
+                            route.navigate({
+                                ...DEFAULT_READER_ROUTE,
+                                state: "hidden",
+                            })
+                        }
+                        onReturnToArticle={returnToContextArticle}
+                        onRetry={() => void rulesResult.refetch()}
+                    />
+                );
+            case "settings":
+                return (
+                    <SettingsPage
+                        userId={user.id}
+                        category={route.route.category}
+                        bootstrap={bootstrap}
+                        pending={pendingSettings}
+                        onCategory={(category, historyMode) =>
+                            route.navigate(
+                                { kind: "settings", category },
+                                historyMode,
+                            )
+                        }
+                        onAccountDeleted={onSignedOut}
+                    />
+                );
+        }
+    };
+
     return (
         <LibraryEditsContext value={edits}>
             <div
@@ -233,74 +320,11 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                     }}
                     // Article transitions remain interactive so a swipe can reverse mid-animation.
                     inert={
-                        drawerOpen ||
-                        (route.pending &&
-                            (route.route.kind !== route.current().kind ||
-                                (route.route.kind !== "article" &&
-                                    route.route.kind !== "settings")))
+                        drawerOpen || (route.pending && !sameScreenTransition)
                     }
                     aria-busy={route.pending}
                 >
-                    {route.view === "reader" ? (
-                        <ReaderWorkspace
-                            bootstrap={bootstrap}
-                            rules={rulesLoading ? null : (rules ?? [])}
-                            queue={queue}
-                            articleActions={articleActions}
-                            articleEnrichment={articleEnrichment}
-                            route={route}
-                            readingWorkspaceRef={readingWorkspaceRef}
-                        />
-                    ) : route.route.kind === "add-feed" ? (
-                        <AddFeedPage
-                            bootstrap={bootstrap}
-                            initialSourceUrl={route.route.sourceUrl}
-                            sourceType={route.route.sourceType}
-                            onSourceChange={route.addSubscription}
-                            onBack={() =>
-                                route.navigate({ kind: "feeds" }, "replace")
-                            }
-                        />
-                    ) : route.view === "feeds" ? (
-                        <FeedsPage
-                            bootstrap={bootstrap}
-                            onAddFeed={() => route.addSubscription()}
-                        />
-                    ) : route.view === "rules" ? (
-                        <RulesPage
-                            bootstrap={bootstrap}
-                            rules={rules}
-                            loading={rulesLoading}
-                            error={rulesError}
-                            draft={route.ruleDraft}
-                            onShowHidden={() =>
-                                route.navigate({
-                                    ...DEFAULT_READER_ROUTE,
-                                    state: "hidden",
-                                })
-                            }
-                            onReturnToArticle={returnToContextArticle}
-                            onRetry={() => void rulesResult.refetch()}
-                        />
-                    ) : (
-                        <SettingsPage
-                            userId={user.id}
-                            category={
-                                route.route.kind === "settings"
-                                    ? route.route.category
-                                    : "appearance"
-                            }
-                            bootstrap={bootstrap}
-                            pending={pendingSettings}
-                            onCategory={(category, historyMode) =>
-                                route.navigate(
-                                    { kind: "settings", category },
-                                    historyMode,
-                                )
-                            }
-                            onAccountDeleted={onSignedOut}
-                        />
-                    )}
+                    {page()}
                 </main>
 
                 <Suspense fallback={null}>
@@ -322,13 +346,7 @@ function AppShellContent({ user, onSignedOut }: AppShellProps) {
                 {managementRequest ? (
                     <Suspense fallback={null}>
                         <LibraryDialog
-                            key={
-                                "feedId" in managementRequest
-                                    ? `${managementRequest.kind}:${managementRequest.feedId}`
-                                    : "folderId" in managementRequest
-                                      ? `${managementRequest.kind}:${managementRequest.folderId}`
-                                      : managementRequest.kind
-                            }
+                            key={dialogKey(managementRequest)}
                             request={managementRequest}
                             bootstrap={bootstrap}
                             onClose={() => setManagementRequest(null)}

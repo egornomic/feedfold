@@ -15,7 +15,11 @@ import {
     AUTH_REQUIRED_EVENT,
 } from "./api-contract.js";
 import { browserRequests } from "./browser-requests.js";
-import { type BrowserFetch, httpRequest } from "./http-request.js";
+import {
+    type BrowserFetch,
+    type BrowserHttp,
+    httpRequest,
+} from "./http-request.js";
 import { subscribeToReader } from "./reader-events.js";
 
 const STARTUP_ACCOUNT = "feedfold-startup-account";
@@ -35,6 +39,28 @@ interface StartupRead {
     version: () => Promise<string | undefined>;
 }
 
+// Only key management, device registration and sign-out need the vault.
+// Avoid an IndexedDB transaction for every feed and article request.
+const deviceOperations = new Set<ApiOperation>([
+    "bootstrap",
+    "updateAiModel",
+    "saveAiProviderKey",
+    "deleteAiProviderKey",
+]);
+
+async function deviceKeys(
+    http: BrowserHttp,
+    account: string,
+    provider: ApiRequestOptions["aiProvider"],
+) {
+    const device = await aiDevice(account).catch(() => null);
+    if (!device) {
+        return null;
+    }
+    http.headers.set("X-Feedfold-Device", device.id);
+    return { device, account, provider: provider ?? null, http };
+}
+
 export function browserRuntime(fetcher: BrowserFetch = fetch): ApiRuntime {
     // The server omits this tab's own edits from its update stream.
     const tabId = Math.random().toString(36).slice(2);
@@ -46,6 +72,22 @@ export function browserRuntime(fetcher: BrowserFetch = fetch): ApiRuntime {
         requests.abort();
         requests = new AbortController();
         session = undefined;
+    }
+
+    function startSession(next: SessionResponse) {
+        if (session) {
+            clearSession();
+        }
+        session = next;
+        storeItem(storageArea("localStorage"), STARTUP_ACCOUNT, next.user.id);
+    }
+
+    function expireSession(operation: ApiOperation) {
+        const notify = session && operation !== "logout";
+        clearSession();
+        if (notify && typeof window !== "undefined") {
+            window.dispatchEvent(new window.Event(AUTH_REQUIRED_EVENT));
+        }
     }
 
     async function request<K extends ApiOperation>(
@@ -62,31 +104,16 @@ export function browserRuntime(fetcher: BrowserFetch = fetch): ApiRuntime {
         const account = startup?.accountId ?? session?.user.id;
         const endSession =
             operation === "logout" || operation === "deleteAccount";
-        // Opening the AI vault would put an IndexedDB transaction in front
-        // of every feed and article request.
         const needsDevice =
-            endSession ||
-            operation === "bootstrap" ||
-            operation === "updateAiModel" ||
-            operation === "saveAiProviderKey" ||
-            operation === "deleteAiProviderKey" ||
-            aiProvider != null;
-        const device =
-            account && needsDevice
-                ? await aiDevice(account).catch(() => null)
-                : null;
+            endSession || deviceOperations.has(operation) || aiProvider != null;
         const headers = new Headers({ "X-Feedfold-Reader": tabId });
+        const http = { fetcher, headers, signal };
         if (account) {
             headers.set("X-Feedfold-Account", account);
         }
-        if (device) {
-            headers.set("X-Feedfold-Device", device.id);
-        }
-
-        const http = { fetcher, headers, signal };
         const keys =
-            device && account
-                ? { device, account, provider: aiProvider ?? null, http }
+            account && needsDevice
+                ? await deviceKeys(http, account, aiProvider)
                 : null;
         let result: ApiOutput<K>;
         try {
@@ -104,30 +131,18 @@ export function browserRuntime(fetcher: BrowserFetch = fetch): ApiRuntime {
                 error instanceof ApiError &&
                 error.code === "SESSION_REQUIRED"
             ) {
-                const expired = session && operation !== "logout";
-                clearSession();
-                if (expired && typeof window !== "undefined") {
-                    window.dispatchEvent(new window.Event(AUTH_REQUIRED_EVENT));
-                }
+                expireSession(operation);
             }
             throw error;
         }
         if (result && typeof result === "object" && "readerVersion" in result) {
-            if (session) {
-                clearSession();
-            }
-            session = result;
-            storeItem(
-                storageArea("localStorage"),
-                STARTUP_ACCOUNT,
-                result.user.id,
-            );
+            startSession(result);
         }
         // A request for fresh verification leaves the current account and its keys intact.
         if (endSession) {
             clearSession();
-            if (device && account) {
-                await forgetAiDevice(account);
+            if (keys) {
+                await forgetAiDevice(keys.account);
             }
         }
 

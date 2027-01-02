@@ -26,6 +26,18 @@ import { formatDate, formatRefreshInterval } from "./feed-format";
 import { useRefreshFeeds } from "./refresh";
 import "./feed-settings.css";
 
+function updateMessage(feed: Feed, input: FeedUpdateInput) {
+    if ("paused" in input) {
+        return `${feed.paused ? "Paused" : "Resumed"} ${feed.title}`;
+    }
+    if ("includeShorts" in input) {
+        return input.includeShorts
+            ? "New Shorts included"
+            : "New Shorts excluded";
+    }
+    return "xPosts" in input ? "Post preferences saved" : "Direction saved";
+}
+
 export function FeedSettingsPanel({
     feed: initial,
     bootstrap,
@@ -63,25 +75,7 @@ export function FeedSettingsPanel({
             const input =
                 change === "togglePause" ? { paused: !feed.paused } : change;
             const updated = await edits.updateFeed(feed.id, input);
-            if ("paused" in input) {
-                toast(
-                    updated.paused
-                        ? `Paused ${updated.title}`
-                        : `Resumed ${updated.title}`,
-                );
-            } else if ("includeShorts" in input) {
-                toast(
-                    input.includeShorts
-                        ? "New Shorts included"
-                        : "New Shorts excluded",
-                );
-            } else {
-                toast(
-                    "xPosts" in input
-                        ? "Post preferences saved"
-                        : "Direction saved",
-                );
-            }
+            toast(updateMessage(updated, input));
         },
     });
     const disabled = details.isPending || action.isPending;
@@ -161,71 +155,7 @@ export function FeedSettingsPanel({
                             />
                         </dd>
                     </div>
-                    <div>
-                        <dt>
-                            {feed.sourceKind === "web" ? "Webpage" : "Website"}
-                        </dt>
-                        <dd>
-                            {feed.siteUrl ? (
-                                <FeedLink href={feed.siteUrl} iconSize={14} />
-                            ) : (
-                                <span className="muted">Not provided</span>
-                            )}
-                        </dd>
-                    </div>
-                    {!feed.xPosts && (
-                        <div>
-                            <dt>
-                                {feed.sourceKind === "web"
-                                    ? "Page URL"
-                                    : "Feed URL"}
-                            </dt>
-                            <dd>
-                                <FeedLink href={feed.feedUrl} iconSize={14} />
-                            </dd>
-                        </div>
-                    )}
-                    <div>
-                        <dt>Subscribed</dt>
-                        <dd>{formatDate(feed.createdAt)}</dd>
-                    </div>
-                    <div>
-                        <dt>Refresh interval</dt>
-                        <dd>
-                            Every{" "}
-                            {formatRefreshInterval(feed.pollIntervalMinutes)}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt>Last attempted refresh</dt>
-                        <dd>{formatDate(feed.lastAttemptAt)}</dd>
-                    </div>
-                    <div>
-                        <dt>Last successful refresh</dt>
-                        <dd>{formatDate(feed.lastSuccessAt)}</dd>
-                    </div>
-                    <div>
-                        <dt>Next scheduled refresh</dt>
-                        <dd>
-                            {feed.paused
-                                ? "Paused"
-                                : formatDate(feed.nextPollAt)}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt>Last HTTP response</dt>
-                        <dd>{feed.lastHttpStatus ?? "No response recorded"}</dd>
-                    </div>
-                    {feed.sourceKind === "web" ? (
-                        <div>
-                            <dt>Entries found on last success</dt>
-                            <dd>
-                                {feed.lastMatchCount === null
-                                    ? "No successful refresh yet"
-                                    : formatNumber(feed.lastMatchCount)}
-                            </dd>
-                        </div>
-                    ) : null}
+                    <FeedDetails feed={feed} />
                 </dl>
 
                 {feed.deliveryError ? (
@@ -285,6 +215,66 @@ export function FeedSettingsPanel({
                     Close
                 </button>
             </footer>
+        </>
+    );
+}
+
+function FeedDetails({ feed }: { feed: Feed }) {
+    const web = feed.sourceKind === "web";
+    return (
+        <>
+            <div>
+                <dt>{web ? "Webpage" : "Website"}</dt>
+                <dd>
+                    {feed.siteUrl ? (
+                        <FeedLink href={feed.siteUrl} iconSize={14} />
+                    ) : (
+                        <span className="muted">Not provided</span>
+                    )}
+                </dd>
+            </div>
+            {!feed.xPosts && (
+                <div>
+                    <dt>{web ? "Page URL" : "Feed URL"}</dt>
+                    <dd>
+                        <FeedLink href={feed.feedUrl} iconSize={14} />
+                    </dd>
+                </div>
+            )}
+            <div>
+                <dt>Subscribed</dt>
+                <dd>{formatDate(feed.createdAt)}</dd>
+            </div>
+            <div>
+                <dt>Refresh interval</dt>
+                <dd>Every {formatRefreshInterval(feed.pollIntervalMinutes)}</dd>
+            </div>
+            <div>
+                <dt>Last attempted refresh</dt>
+                <dd>{formatDate(feed.lastAttemptAt)}</dd>
+            </div>
+            <div>
+                <dt>Last successful refresh</dt>
+                <dd>{formatDate(feed.lastSuccessAt)}</dd>
+            </div>
+            <div>
+                <dt>Next scheduled refresh</dt>
+                <dd>{feed.paused ? "Paused" : formatDate(feed.nextPollAt)}</dd>
+            </div>
+            <div>
+                <dt>Last HTTP response</dt>
+                <dd>{feed.lastHttpStatus ?? "No response recorded"}</dd>
+            </div>
+            {web ? (
+                <div>
+                    <dt>Entries found on last success</dt>
+                    <dd>
+                        {feed.lastMatchCount === null
+                            ? "No successful refresh yet"
+                            : formatNumber(feed.lastMatchCount)}
+                    </dd>
+                </div>
+            ) : null}
         </>
     );
 }

@@ -147,9 +147,37 @@ export class Birds {
             c.fill();
         }
     }
+    private steer(bird: PaperBird, age: number, dt: number) {
+        const { w, x, h, s, top } = this.g;
+        // Steer around the sheltered centre. Close neighbours turn together.
+        const rise = clamp(age / 1.1),
+            f = bird.phase;
+        const speed = (0.26 + 0.2 * bird.z) * w;
+        const vx = bird.y > top && bird.x < x ? -47 * s : speed;
+        const targetY = h * 0.106 + Math.cos(age * 3 + f) * top * 0.43;
+        const vy = clamp((targetY - bird.y) * 1.6, -370, 150) * s;
+        bird.vx += (vx - bird.vx) * dt * 2.25;
+        bird.vy += (vy - bird.vy) * dt * 4;
+        for (const other of this.flock) {
+            const dx = other.x - bird.x,
+                dy = other.y - bird.y;
+            const d = dx * dx + dy * dy;
+            if (d > 11200 || d < 1) {
+                continue;
+            }
+            bird.vx +=
+                dt * ((other.vx - bird.vx) * 0.58 + dx * (0.34 - 800 / d));
+            bird.vy +=
+                dt * ((other.vy - bird.vy) * 0.45 + dy * (0.44 - 1700 / d));
+        }
+        bird.x += bird.vx * dt * rise;
+        bird.y += bird.vy * dt;
+        return rise;
+    }
+
     draw(c: Drawing, dt: number, t: number, night: boolean) {
         const { g } = this;
-        const { w, x, h, s, top } = g;
+        const { w, x, s, top } = g;
         if (this.flight > 0 && dt) {
             this.flight = Math.max(0, this.flight - dt);
             const a = 1 - this.flight / duration;
@@ -178,32 +206,7 @@ export class Birds {
                 this.flock.splice(i, 1);
                 continue;
             }
-            // Steer around the sheltered centre. Close neighbours turn together.
-            const rise = clamp(age / 1.1),
-                f = bird.phase;
-            const speed = (0.26 + 0.2 * bird.z) * w;
-            const vx = bird.y > top && bird.x < x ? -47 * s : speed;
-            const targetY = h * 0.106 + Math.cos(age * 3 + f) * top * 0.43;
-            const vy = clamp((targetY - bird.y) * 1.6, -370, 150) * s;
-            bird.vx += (vx - bird.vx) * dt * 2.25;
-            bird.vy += (vy - bird.vy) * dt * 4;
-            for (const other of this.flock) {
-                if (bird === other) {
-                    continue;
-                }
-                const dx = other.x - bird.x,
-                    dy = other.y - bird.y;
-                const d = dx * dx + dy * dy;
-                if (d > 11200 || d < 1) {
-                    continue;
-                }
-                bird.vx +=
-                    dt * ((other.vx - bird.vx) * 0.58 + dx * (0.34 - 800 / d));
-                bird.vy +=
-                    dt * ((other.vy - bird.vy) * 0.45 + dy * (0.44 - 1700 / d));
-            }
-            bird.x += bird.vx * dt * rise;
-            bird.y += bird.vy * dt;
+            const rise = this.steer(bird, age, dt);
             c.save();
             c.translate(bird.x, bird.y);
             c.rotate(Math.atan2(bird.vy, bird.vx * rise));
@@ -224,7 +227,7 @@ export class Birds {
             }
             this.wing(
                 c,
-                Math.sin(t * 12 + f),
+                Math.sin(t * 12 + bird.phase),
                 night ? "#ffcd70" : "#142f87",
                 true,
             );

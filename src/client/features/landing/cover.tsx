@@ -102,6 +102,31 @@ export default function Cover({
         dialog.current?.showModal();
     }
 
+    function toggleSound() {
+        setSound((on) => !on);
+    }
+    function toggleNotes() {
+        if (poster) {
+            setPosterMode(false);
+        }
+        if (document.activeElement === guideButton.current) {
+            notesButton.current?.focus({ preventScroll: true });
+        }
+        setNotes(!notes);
+    }
+    function dismiss() {
+        if (scene.current?.cancelFlight()) {
+            return;
+        }
+        if (poster) {
+            setPosterMode(false);
+        } else if (notes) {
+            toggleNotes();
+        } else if (reading) {
+            turn("close");
+        }
+    }
+
     const letters = useRef("");
     const keydown = useEffectEvent((e: KeyboardEvent) => {
         if (
@@ -116,44 +141,48 @@ export default function Cover({
             return;
         }
         const k = e.key.toLowerCase();
-        if (k === "escape" && scene.current?.cancelFlight()) {
-            return;
-        }
         if (k.length === 1) {
             letters.current = (letters.current + k).slice(-4);
         }
         if (letters.current === "fold") {
             letters.current = "";
             scene.current?.flock();
-        } else if (k === "p" || (k === "escape" && poster)) {
-            setPosterMode(!poster);
-        } else if (k === "m") {
-            setSound((on) => !on);
-        } else if (k === "?" || (k === "escape" && notes)) {
-            if (poster) {
-                setPosterMode(false);
-            }
-            if (document.activeElement === guideButton.current) {
-                notesButton.current?.focus({ preventScroll: true });
-            }
-            setNotes(!notes);
-        } else if (k === "z") {
-            openGuide();
-        } else if (k === "b") {
-            scene.current?.sail();
-        } else if (k === "escape" && reading) {
-            turn("close");
-        } else if (["j", "k", "arrowleft", "arrowright"].includes(k)) {
-            e.preventDefault();
-            turn(k === "k" || k === "arrowleft" ? "previous" : "next");
-        } else if (/^[1-7]$/.test(k)) {
-            scene.current?.strike(Number(k) - 1);
-        } else if (
-            k === " " &&
-            !(e.target instanceof Element && e.target.closest("button,a"))
-        ) {
-            e.preventDefault();
-            toggleMotion();
+            return;
+        }
+        switch (k) {
+            case "escape":
+                return dismiss();
+            case "p":
+                return setPosterMode(!poster);
+            case "m":
+                return toggleSound();
+            case "?":
+                return toggleNotes();
+            case "z":
+                return openGuide();
+            case "b":
+                return scene.current?.sail();
+            case "j":
+            case "arrowright":
+                e.preventDefault();
+                return turn("next");
+            case "k":
+            case "arrowleft":
+                e.preventDefault();
+                return turn("previous");
+            case " ":
+                if (
+                    e.target instanceof Element &&
+                    e.target.closest("button,a")
+                ) {
+                    return;
+                }
+                e.preventDefault();
+                return toggleMotion();
+            default:
+                if (/^[1-7]$/.test(k)) {
+                    scene.current?.strike(Number(k) - 1);
+                }
         }
     });
 
@@ -300,7 +329,7 @@ export default function Cover({
                             aria-label={soundLabel}
                             aria-pressed={sound}
                             aria-keyshortcuts="m"
-                            onClick={() => setSound(!sound)}
+                            onClick={toggleSound}
                         >
                             <AudioLines aria-hidden="true" />
                         </button>

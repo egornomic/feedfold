@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { SessionRequiredError } from "../errors.js";
 import type { AuthService } from "../features/auth/service.js";
 import type { AuthenticatedSession } from "../features/auth/session-repository.js";
@@ -17,6 +17,17 @@ export function checkReaderAccount(publicId: string, expected: unknown) {
     }
 }
 
+function crossSiteWrite(request: FastifyRequest, configuredOrigin?: string) {
+    if (["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+        return false;
+    }
+    const { origin } = request.headers;
+    return (
+        (origin && origin !== publicOrigin(request, configuredOrigin).origin) ||
+        request.headers["sec-fetch-site"] === "cross-site"
+    );
+}
+
 export function registerAccess(
     app: FastifyInstance,
     auth: AuthService,
@@ -29,6 +40,29 @@ export function registerAccess(
     const limitReader = app.createRateLimit(perIp);
     const limitAuth = app.createRateLimit(perIp);
 
+    async function checkRequestLimit(
+        path: string,
+        request: FastifyRequest,
+        reply: FastifyReply,
+    ) {
+        if (path === "/api/auth/logout") {
+            return;
+        }
+        const authentication =
+            path.startsWith("/api/auth/") ||
+            path.startsWith("/api/youtube/") ||
+            request.routeOptions.config.access === "recent-auth";
+        const limit = authentication ? limitAuth : limitReader;
+        const burst = await limit(request);
+        if (!burst.isAllowed && burst.isExceeded) {
+            checkLimit(reply, burst.ttlInSeconds);
+        }
+        // All servers share the stricter sign-in limit.
+        if (authentication) {
+            checkLimit(reply, auth.limits.request(request.ip));
+        }
+    }
+
     app.addHook("onRequest", async (request, reply) => {
         const path =
             request.routeOptions.url ?? request.url.split("?", 1)[0] ?? "";
@@ -36,35 +70,13 @@ export function registerAccess(
             return;
         }
         reply.header("Cache-Control", "no-store");
-        if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
-            const origin = request.headers.origin;
-            if (
-                (origin &&
-                    origin !==
-                        publicOrigin(request, configuredOrigin).origin) ||
-                request.headers["sec-fetch-site"] === "cross-site"
-            ) {
-                return reply
-                    .code(403)
-                    .send({ error: "This request is not allowed." });
-            }
+        if (crossSiteWrite(request, configuredOrigin)) {
+            return reply
+                .code(403)
+                .send({ error: "This request is not allowed." });
         }
+        await checkRequestLimit(path, request, reply);
         const access = request.routeOptions.config.access ?? "account";
-        if (path !== "/api/auth/logout") {
-            const authentication =
-                path.startsWith("/api/auth/") ||
-                path.startsWith("/api/youtube/") ||
-                access === "recent-auth";
-            const limit = authentication ? limitAuth : limitReader;
-            const burst = await limit(request);
-            if (!burst.isAllowed && burst.isExceeded) {
-                checkLimit(reply, burst.ttlInSeconds);
-            }
-            // All servers share the stricter sign-in limit.
-            if (authentication) {
-                checkLimit(reply, auth.limits.request(request.ip));
-            }
-        }
         if (access === "public") {
             return;
         }

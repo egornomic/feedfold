@@ -119,6 +119,25 @@ export function useArticleNavigation({
         }
     }, [markOpenedArticleRead, queue.activeArticle, route]);
 
+    function skipStory(currentId: number, from: number) {
+        const story = queue.activeStory;
+        if (
+            !story ||
+            story.end === from ||
+            queue.activeArticle?.id !== currentId
+        ) {
+            return null;
+        }
+        const skipped = queue.articles
+            .slice(from, story.end)
+            .filter((article) => !article.isRead);
+        void markArticlesRead(
+            skipped,
+            "Could not mark skipped articles as read",
+        );
+        return story.end;
+    }
+
     async function moveArticle(
         direction: 1 | -1 | "skip",
         keyboard = false,
@@ -139,49 +158,48 @@ export function useArticleNavigation({
         if (currentIndex < 0) {
             return false;
         }
-        let nextIndex = currentIndex + (direction === -1 ? -1 : 1);
-        if (direction === "skip") {
-            const story = queue.activeStory;
-            if (
-                !story ||
-                story.end === nextIndex ||
-                queue.activeArticle?.id !== currentId
-            ) {
-                return false;
-            }
-            const skipped = queue.articles
-                .slice(nextIndex, story.end)
-                .filter((article) => !article.isRead);
-            nextIndex = story.end;
-            void markArticlesRead(
-                skipped,
-                "Could not mark skipped articles as read",
-            );
-            if (nextIndex === queue.articles.length && !queue.hasMore) {
-                returnToQueue(keyboard);
-                return true;
-            }
+        const nextIndex =
+            direction === "skip"
+                ? skipStory(currentId, currentIndex + 1)
+                : currentIndex + direction;
+        if (nextIndex === null) {
+            return false;
+        }
+        if (
+            direction === "skip" &&
+            nextIndex === queue.articles.length &&
+            !queue.hasMore
+        ) {
+            returnToQueue(keyboard);
+            return true;
         }
         const adjacent = queue.articles[nextIndex];
         if (adjacent) {
             openArticle(adjacent, keyboard);
             return true;
         }
-        if (direction === -1) {
+        if (direction === -1 || !queue.canCheckForMore) {
             return false;
         }
-        if (!queue.canCheckForMore) {
-            return false;
-        }
+        return openNextPage(currentRoute, keyboard);
+    }
+
+    async function openNextPage(
+        currentRoute: ReturnType<typeof route.current>,
+        keyboard: boolean,
+    ) {
         const next = await queue.loadMoreArticles();
         if (route.current() !== currentRoute) {
             return false;
         }
         if (next) {
             openArticle(next, keyboard);
-        } else if (queue.hasMore) {
+            return true;
+        }
+        if (queue.hasMore) {
             return false;
-        } else if (route.readerRoute.state === "all" && filter !== "all") {
+        }
+        if (route.readerRoute.state === "all" && filter !== "all") {
             route.navigate(
                 { ...route.readerRoute, state: "unread" },
                 "replace",

@@ -21,6 +21,17 @@ export function canOpenSearch(kind: "find" | "jump") {
     );
 }
 
+export function isSearchShortcut(event: KeyboardEvent, kind: "find" | "jump") {
+    return (
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === (kind === "find" ? "f" : "k") &&
+        !event.defaultPrevented &&
+        !event.shiftKey &&
+        !event.altKey &&
+        canOpenSearch(kind)
+    );
+}
+
 // Browser Find only sees the rows currently mounted in a virtual list.
 export function useFindShortcut(onFind: (() => void) | null) {
     useEffect(() => {
@@ -28,14 +39,7 @@ export function useFindShortcut(onFind: (() => void) | null) {
             return;
         }
         const find = (event: KeyboardEvent) => {
-            if (
-                (event.metaKey || event.ctrlKey) &&
-                event.key.toLowerCase() === "f" &&
-                !event.defaultPrevented &&
-                !event.shiftKey &&
-                !event.altKey &&
-                canOpenSearch("find")
-            ) {
+            if (isSearchShortcut(event, "find")) {
                 event.preventDefault();
                 onFind();
             }

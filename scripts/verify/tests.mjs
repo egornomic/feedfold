@@ -225,6 +225,49 @@ export async function regressionTests(source, files, pattern, directory) {
     return locations.size ? [...locations] : selected;
 }
 
+function testOutcomes(result, cwd) {
+    const passed = new Set();
+    const failures = [];
+    let assertionsOnly = true;
+    for (const suite of result.testResults) {
+        const file = relative(cwd, suite.name);
+        const beforeSuite = failures.length;
+        for (const test of suite.assertionResults) {
+            const id = `${file} > ${test.fullName}`;
+            if (test.status === "passed") {
+                passed.add(id);
+            }
+            if (test.status !== "failed") {
+                continue;
+            }
+            const browser = test.meta.browser;
+            failures.push({
+                id,
+                message: (browser?.message ?? test.failureMessages[0])?.split(
+                    "\n",
+                )[0],
+                diagnostics: browser?.diagnostics,
+                screenshot: browser?.screenshot,
+            });
+            assertionsOnly &&=
+                test.failureMessages.length > 0 &&
+                test.failureMessages.every(
+                    (message) =>
+                        message.startsWith("AssertionError:") ||
+                        // Vitest wraps poll and rejects mismatches in a plain Error.
+                        (message.startsWith("Error: expected ") &&
+                            (message.includes("__VITEST_POLL_CHAIN__") ||
+                                message.includes("__VITEST_REJECTS__"))),
+                );
+        }
+        if (failures.length === beforeSuite && suite.status === "failed") {
+            failures.push({ id: file, message: suite.message?.split("\n")[0] });
+            assertionsOnly = false;
+        }
+    }
+    return { passed, failures, assertionsOnly };
+}
+
 export async function runTests({
     directory,
     name,
@@ -278,46 +321,7 @@ export async function runTests({
         failure = error;
     }
     const result = read(output);
-    const passed = new Set();
-    const failures = [];
-    let assertionsOnly = true;
-    for (const suite of result.testResults) {
-        const file = relative(cwd, suite.name);
-        let failed = false;
-        for (const test of suite.assertionResults) {
-            const id = `${file} > ${test.fullName}`;
-            if (test.status === "passed") {
-                passed.add(id);
-            }
-            if (test.status !== "failed") {
-                continue;
-            }
-            failed = true;
-            const browser = test.meta.browser;
-            failures.push({
-                id,
-                message: (browser?.message ?? test.failureMessages[0])?.split(
-                    "\n",
-                )[0],
-                diagnostics: browser?.diagnostics,
-                screenshot: browser?.screenshot,
-            });
-            assertionsOnly &&=
-                test.failureMessages.length > 0 &&
-                test.failureMessages.every(
-                    (message) =>
-                        message.startsWith("AssertionError:") ||
-                        // Vitest wraps poll and rejects mismatches in a plain Error.
-                        (message.startsWith("Error: expected ") &&
-                            (message.includes("__VITEST_POLL_CHAIN__") ||
-                                message.includes("__VITEST_REJECTS__"))),
-                );
-        }
-        if (!failed && suite.status === "failed") {
-            failures.push({ id: file, message: suite.message?.split("\n")[0] });
-            assertionsOnly = false;
-        }
-    }
+    const { passed, failures, assertionsOnly } = testOutcomes(result, cwd);
     step.tests = {
         passed: result.numPassedTests,
         failed: result.numFailedTests,

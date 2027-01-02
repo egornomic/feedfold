@@ -29,9 +29,58 @@ import { MoreMatches, useRuleMatches } from "./rule-matches";
 import "./rule-preview.css";
 
 const COLLAPSED_MATCHES = 3;
+const impact = {
+    keep: "Keep only",
+    hide: "Hide",
+    mark_read: "Mark as read",
+    hide_content: "Hide",
+};
 
 function showCurrentArticle(button: HTMLButtonElement | null) {
     button?.scrollIntoView({ block: "nearest" });
+}
+
+function matchLabels(
+    first: Preview | undefined,
+    filter: ContentMatcher | null,
+    checking: boolean,
+) {
+    if (checking) {
+        return { status: "Checking…", compact: "Checking…" };
+    }
+    if (!first?.matchedCount) {
+        return { status: "", compact: first ? "No matches" : "" };
+    }
+    const { matchedCount: count, blockCount = 0 } = first;
+    const articles = `${formatNumber(count)} article${count === 1 ? "" : "s"}`;
+    if (!filter) {
+        return {
+            status: count === 1 ? "1 match" : `${formatNumber(count)} matches`,
+            compact: articles,
+        };
+    }
+    const passages = `${formatNumber(blockCount)} ${filter.target}${blockCount === 1 ? "" : "s"}`;
+    return {
+        status: `${passages} in ${articles}`,
+        compact: `${passages} · ${articles}`,
+    };
+}
+
+function expandLabel(
+    showAll: boolean,
+    filter: ContentMatcher | null,
+    summary: string,
+) {
+    if (!showAll) {
+        return {
+            label: "Show all",
+            description: `Show all ${summary}`,
+            Icon: List,
+        };
+    }
+    return filter
+        ? { label: "Back", description: "Back to preview", Icon: ChevronLeft }
+        : { label: "Show less", description: "Show less", Icon: ChevronLeft };
 }
 
 export function RulePreview({
@@ -68,18 +117,9 @@ export function RulePreview({
     const previewArticleId = selected?.id ?? current?.article.id ?? all[0]?.id;
     const selection = current?.article.id === previewArticleId ? current : null;
     const showExample = filter && !showAll && previewArticleId !== undefined;
-    const blocks = first?.blockCount ?? 0;
-    const articles = `${formatNumber(count)} article${count === 1 ? "" : "s"}`;
-    const passages =
-        filter &&
-        `${formatNumber(blocks)} ${filter.target}${blocks === 1 ? "" : "s"}`;
-    const summary = filter
-        ? `${passages} in ${articles}`
-        : count === 1
-          ? "1 match"
-          : `${formatNumber(count)} matches`;
-    const status = checking ? "Checking…" : count > 0 ? summary : "";
-    const compactCount = filter ? `${passages} · ${articles}` : articles;
+    const { status, compact } = matchLabels(first, filter, checking);
+    const { label, description, Icon } = expandLabel(showAll, filter, status);
+    const SwitchIcon = reading ? SlidersHorizontal : Eye;
     function openExample(id: number) {
         setPreviewId(id);
         setExpanded(false);
@@ -94,20 +134,9 @@ export function RulePreview({
                 aria-controls="rule-preview"
                 onClick={() => setReading(!reading)}
             >
-                {reading ? (
-                    <SlidersHorizontal aria-hidden="true" size={16} />
-                ) : (
-                    <Eye aria-hidden="true" size={16} />
-                )}
+                <SwitchIcon aria-hidden="true" size={16} />
                 {reading ? "Back to rule" : "Preview"}
-                <span aria-live="polite">
-                    {!reading &&
-                        (checking
-                            ? "Checking…"
-                            : count
-                              ? compactCount
-                              : first && "No matches")}
-                </span>
+                <span aria-live="polite">{!reading && compact}</span>
                 <ChevronDown aria-hidden="true" size={16} />
             </button>
             <section
@@ -126,27 +155,13 @@ export function RulePreview({
                             ref={toggle}
                             type="button"
                             className="rule-preview-toggle"
-                            aria-label={
-                                showAll
-                                    ? filter
-                                        ? "Back to preview"
-                                        : "Show less"
-                                    : `Show all ${summary}`
-                            }
+                            aria-label={description}
                             aria-expanded={showAll}
                             aria-controls="rule-preview-results"
                             onClick={() => setExpanded(!showAll)}
                         >
-                            {showAll ? (
-                                <ChevronLeft size={15} aria-hidden="true" />
-                            ) : (
-                                <List size={15} aria-hidden="true" />
-                            )}
-                            {showAll
-                                ? filter
-                                    ? "Back"
-                                    : "Show less"
-                                : "Show all"}
+                            <Icon size={15} aria-hidden="true" />
+                            {label}
                         </button>
                     )}
                 </div>
@@ -213,11 +228,7 @@ export function RulePreview({
                 )}
                 {!checking && first && !filter && count > 0 && (
                     <p className="rule-impact">
-                        {action === "keep"
-                            ? "Keep only"
-                            : action === "hide"
-                              ? "Hide"
-                              : "Mark as read"}
+                        {impact[action]}
                         <strong>
                             {formatNumber(count)} of{" "}
                             {formatNumber(first.total ?? count)} articles

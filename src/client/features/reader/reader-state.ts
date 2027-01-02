@@ -20,6 +20,24 @@ export interface QueuePosition {
     index: number;
 }
 
+// Only drop rows the server has covered. If the snapshot expired,
+// the last common row marks the end of the refreshed window.
+function removedFromQueue(
+    current: Article[],
+    pages: ArticlePage[],
+    delivered: Map<number, Article>,
+) {
+    if (!pages.at(-1)?.nextCursor) {
+        return () => true;
+    }
+    if (pages[0]?.removedIds) {
+        const removed = new Set(pages[0].removedIds);
+        return (id: number) => removed.has(id);
+    }
+    const through = current.findLastIndex(({ id }) => delivered.has(id));
+    return (_id: number, index: number) => index <= through;
+}
+
 // Refresh keeps the reading sequence. A new list or changed sort uses server
 // order. Switching to a full feed from an open story extends the old sequence.
 export function reconcileArticles(
@@ -32,8 +50,8 @@ export function reconcileArticles(
 ) {
     const grouped = groupsByFeed(query);
     const delivered = new Map<number, Article>();
-    for (const page of pages) {
-        for (const row of page.articles) {
+    for (const { articles } of pages) {
+        for (const row of articles) {
             delivered.set(row.id, withState(row));
         }
     }
@@ -56,32 +74,33 @@ export function reconcileArticles(
         return fresh;
     }
     const articles: Article[] = [];
+    // A bookmarked article can be missing from the list or newer than its row.
+    function restorePosition({ article, index }: QueuePosition) {
+        const at = articles.findIndex((row) => row.id === article.id);
+        const listed = articles[at];
+        if (!listed) {
+            articles.splice(index, 0, latest(article));
+        } else if (article.contentRevision > listed.contentRevision) {
+            articles[at] = withState(article);
+        }
+    }
+
     // Keep an open story in reading order even if a delivery displaces it
     // from the two-story preview. Back restores the latest preview.
-    const openStory =
-        grouped && mode === "refresh" && position?.article.storyId;
-    if ((!grouped || openStory) && mode !== "replace") {
-        // With an expired snapshot, we only know what disappeared up to
-        // the last article in the refreshed window.
-        const more = pages.at(-1)?.nextCursor;
-        const removedIds = more ? pages[0]?.removedIds : undefined;
-        const removed = removedIds && new Set(removedIds);
-        const through =
-            more && !removed
-                ? current.findLastIndex(({ id }) => delivered.has(id))
-                : current.length;
+    const groupedRefresh = grouped && mode === "refresh";
+    const openStory = groupedRefresh && position?.article.storyId;
+    function mergeCurrent() {
+        const removed =
+            mode === "refresh"
+                ? removedFromQueue(current, pages, delivered)
+                : null;
         for (const [index, row] of current.entries()) {
-            const localEdit =
-                state !== "hidden" && !articleMatchesState(row, state);
-            const missing = removed ? removed.has(row.id) : index <= through;
-            if (
-                mode === "refresh" &&
-                !delivered.has(row.id) &&
-                missing &&
-                !localEdit &&
-                row.id !== position?.article.id &&
-                !(openStory && row.storyId === openStory)
-            ) {
+            const keep =
+                delivered.has(row.id) ||
+                row.id === position?.article.id ||
+                (openStory && row.storyId === openStory) ||
+                (state !== "hidden" && !articleMatchesState(row, state));
+            if (!keep && removed?.(row.id, index)) {
                 continue;
             }
             articles.push(latest(row));
@@ -89,12 +108,15 @@ export function reconcileArticles(
         }
     }
 
+    if (mode !== "replace" && (!grouped || openStory)) {
+        mergeCurrent();
+    }
+
     // Only new rows remain. Grouped feeds replace whole pairs in server
     // order, including locally marked rows that still belong to the pair.
-    const visible =
-        grouped && mode === "refresh"
-            ? new Set(current.map((row) => row.id))
-            : null;
+    const visible = groupedRefresh
+        ? new Set(current.map((row) => row.id))
+        : null;
     for (const row of delivered.values()) {
         // On reload the open article may already be read. Keep its place
         // among the titles returned by the server, even in Unread.
@@ -108,14 +130,7 @@ export function reconcileArticles(
     }
     const incomplete = grouped && articles.length < delivered.size;
     if (position) {
-        const { article, index } = position;
-        const at = articles.findIndex((row) => row.id === article.id);
-        const listed = articles[at];
-        if (!listed) {
-            articles.splice(index, 0, latest(article));
-        } else if (article.contentRevision > listed.contentRevision) {
-            articles[at] = withState(article);
-        }
+        restorePosition(position);
     }
     return { articles, incomplete };
 }

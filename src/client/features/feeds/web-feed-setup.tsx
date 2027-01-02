@@ -155,55 +155,20 @@ export function WebFeedSetup({
           `${selectedCandidate.itemCount === 1 ? "item is" : "items are"}` +
           (compact ? " selected." : " highlighted.")
         : "No group is selected.";
-    const suggestions = suggestedCandidates.map((candidate, index) => (
-        <CandidateSuggestion
-            key={candidate.id}
-            candidate={candidate}
-            selected={candidate.id === selectedCandidate?.id}
-            recommended={index === 0}
-            disabled={disabled}
-            onSelect={() => onSelect(candidate.id)}
-        />
-    ));
-    const compactGroups = (
-        <>
-            {suggestedCandidates.length > 0 ? (
-                <section
-                    className="web-feed-compact-group"
-                    aria-labelledby={`${suggestionsHeadingId}-suggested`}
-                >
-                    <h5 id={`${suggestionsHeadingId}-suggested`}>Suggested</h5>
-                    {suggestions}
-                </section>
-            ) : null}
-            {otherCandidates.length > 0 ? (
-                <details
-                    className="web-feed-other-groups"
-                    open={suggestedCandidates.length === 0}
-                >
-                    <summary>
-                        {suggestedCandidates.length > 0
-                            ? "Other groups"
-                            : "Groups found"}{" "}
-                        ({otherCandidates.length})
-                    </summary>
-                    <div className="web-feed-compact-group">
-                        {otherCandidates.map((candidate) => (
-                            <CandidateSuggestion
-                                key={candidate.id}
-                                candidate={candidate}
-                                selected={
-                                    candidate.id === selectedCandidate?.id
-                                }
-                                disabled={disabled}
-                                onSelect={() => onSelect(candidate.id)}
-                            />
-                        ))}
-                    </div>
-                </details>
-            ) : null}
-        </>
-    );
+    function suggestion(candidate: WebFeedCandidate) {
+        return (
+            <CandidateSuggestion
+                key={candidate.id}
+                candidate={candidate}
+                selected={candidate.id === selectedCandidate?.id}
+                recommended={candidate === suggestedCandidates[0]}
+                disabled={disabled}
+                onSelect={() => onSelect(candidate.id)}
+            />
+        );
+    }
+    const suggestions = suggestedCandidates.map(suggestion);
+    const SelectionIcon = selectedCandidate ? Check : LockKeyhole;
 
     return (
         <section
@@ -240,11 +205,7 @@ export function WebFeedSetup({
                     className="accent-badge web-feed-selection-badge"
                     aria-live="polite"
                 >
-                    {selectedCandidate ? (
-                        <Check aria-hidden="true" size={13} />
-                    ) : (
-                        <LockKeyhole aria-hidden="true" size={13} />
-                    )}
+                    <SelectionIcon aria-hidden="true" size={13} />
                     {selectedCandidate
                         ? `${selectedCandidate.itemCount} selected`
                         : "Choose entries"}
@@ -252,44 +213,11 @@ export function WebFeedSetup({
             </header>
 
             {compact ? (
-                <fieldset className="web-feed-compact-picker">
-                    <legend className="sr-only">Entry groups found</legend>
-                    {selectedCandidate ? (
-                        <>
-                            <div className="web-feed-compact-selected">
-                                <span aria-hidden="true">
-                                    <Check size={13} strokeWidth={2.5} />
-                                </span>
-                                <div>
-                                    <strong>{selectedCandidate.label}</strong>
-                                    <small>
-                                        {selectedCandidate.itemCount} entries
-                                        selected · Example:{" "}
-                                        {candidateExample(selectedCandidate)}
-                                    </small>
-                                </div>
-                            </div>
-                            <details
-                                key={selectedCandidate.id}
-                                className="web-feed-change-groups"
-                            >
-                                <summary>Choose a different group</summary>
-                                {compactGroups}
-                            </details>
-                        </>
-                    ) : (
-                        <>
-                            <div className="web-feed-suggestions-heading">
-                                <h4>Entry groups found</h4>
-                                <p>
-                                    Choose one group. An example from each group
-                                    is shown below its name.
-                                </p>
-                            </div>
-                            {compactGroups}
-                        </>
-                    )}
-                </fieldset>
+                <CompactPicker
+                    selectedCandidate={selectedCandidate}
+                    suggestions={suggestions}
+                    others={otherCandidates.map(suggestion)}
+                />
             ) : (
                 <div className="web-feed-workspace">
                     <WebFeedPreview
@@ -409,5 +337,84 @@ export function WebFeedSetup({
                 <div className="web-feed-confirmation-slot">{confirmation}</div>
             ) : null}
         </section>
+    );
+}
+
+function CompactPicker({
+    selectedCandidate,
+    suggestions,
+    others,
+}: {
+    selectedCandidate: WebFeedCandidate | null;
+    suggestions: ReactNode[];
+    others: ReactNode[];
+}) {
+    const suggestionsHeadingId = useId();
+    const compactGroups = (
+        <>
+            {suggestions.length > 0 ? (
+                <section
+                    className="web-feed-compact-group"
+                    aria-labelledby={`${suggestionsHeadingId}-suggested`}
+                >
+                    <h5 id={`${suggestionsHeadingId}-suggested`}>Suggested</h5>
+                    {suggestions}
+                </section>
+            ) : null}
+            {others.length > 0 ? (
+                <details
+                    className="web-feed-other-groups"
+                    open={suggestions.length === 0}
+                >
+                    <summary>
+                        {suggestions.length > 0
+                            ? "Other groups"
+                            : "Groups found"}{" "}
+                        ({others.length})
+                    </summary>
+                    <div className="web-feed-compact-group">{others}</div>
+                </details>
+            ) : null}
+        </>
+    );
+
+    return (
+        <fieldset className="web-feed-compact-picker">
+            <legend className="sr-only">Entry groups found</legend>
+            {selectedCandidate ? (
+                <>
+                    <div className="web-feed-compact-selected">
+                        <span aria-hidden="true">
+                            <Check size={13} strokeWidth={2.5} />
+                        </span>
+                        <div>
+                            <strong>{selectedCandidate.label}</strong>
+                            <small>
+                                {selectedCandidate.itemCount} entries selected ·
+                                Example: {candidateExample(selectedCandidate)}
+                            </small>
+                        </div>
+                    </div>
+                    <details
+                        key={selectedCandidate.id}
+                        className="web-feed-change-groups"
+                    >
+                        <summary>Choose a different group</summary>
+                        {compactGroups}
+                    </details>
+                </>
+            ) : (
+                <>
+                    <div className="web-feed-suggestions-heading">
+                        <h4>Entry groups found</h4>
+                        <p>
+                            Choose one group. An example from each group is
+                            shown below its name.
+                        </p>
+                    </div>
+                    {compactGroups}
+                </>
+            )}
+        </fieldset>
     );
 }

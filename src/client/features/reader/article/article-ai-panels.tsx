@@ -88,6 +88,51 @@ export function ArticleSummaryPanel({
                   "The article text has changed. Create a summary from the current text.",
           };
 
+    function summaryBody() {
+        if (loading && !summary) {
+            return <SummarySkeleton label={copy.generating} />;
+        }
+        if (state.kind === "setup-needed") {
+            return (
+                <div className="article-summary-message">
+                    <strong>Set up summaries first</strong>
+                    <AiSetup onOpenSettings={onOpenSettings} />
+                </div>
+            );
+        }
+        if (summary) {
+            return (
+                <Suspense
+                    fallback={<SummarySkeleton label="Loading summary…" />}
+                >
+                    <div className="article-summary-text" dir="auto">
+                        <AiMarkdown
+                            text={summary.text}
+                            grounding={summary.grounding}
+                        />
+                    </div>
+                </Suspense>
+            );
+        }
+        if (state.kind === "outdated") {
+            return (
+                <div className="article-summary-message">
+                    <strong>{copy.outdated}</strong>
+                    <p>{copy.outdatedHint}</p>
+                    <button
+                        className="secondary-button"
+                        type="button"
+                        onClick={() => onRegenerate(article)}
+                    >
+                        <Sparkles aria-hidden="true" size={14} />
+                        {copy.update}
+                    </button>
+                </div>
+            );
+        }
+        return null;
+    }
+
     if (summary?.text.includes("$$")) {
         preloadMathFonts(summary.text);
     }
@@ -150,38 +195,7 @@ export function ArticleSummaryPanel({
                 ) : null}
             </div>
 
-            {loading && !summary ? (
-                <SummarySkeleton label={copy.generating} />
-            ) : state.kind === "setup-needed" ? (
-                <div className="article-summary-message">
-                    <strong>Set up summaries first</strong>
-                    <AiSetup onOpenSettings={onOpenSettings} />
-                </div>
-            ) : summary ? (
-                <Suspense
-                    fallback={<SummarySkeleton label="Loading summary…" />}
-                >
-                    <div className="article-summary-text" dir="auto">
-                        <AiMarkdown
-                            text={summary.text}
-                            grounding={summary.grounding}
-                        />
-                    </div>
-                </Suspense>
-            ) : state.kind === "outdated" ? (
-                <div className="article-summary-message">
-                    <strong>{copy.outdated}</strong>
-                    <p>{copy.outdatedHint}</p>
-                    <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={() => onRegenerate(article)}
-                    >
-                        <Sparkles aria-hidden="true" size={14} />
-                        {copy.update}
-                    </button>
-                </div>
-            ) : null}
+            {summaryBody()}
 
             {state.kind === "failed" ? (
                 <div

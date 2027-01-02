@@ -74,47 +74,94 @@ export function ReaderWorkspace({
     const readerPath = appRoutePath(displayedReaderRoute);
     const openFeed = (id: number) =>
         selectScope(feedScope(id), displayedReaderRoute.state);
-    const { keyboardFocus, clearKeyboardFocus } = articleActions;
-    const returningToQueue =
-        keyboardFocus?.kind === "queue" &&
-        route.route.kind === "reader" &&
-        appRoutePath(route.route) === keyboardFocus.path
-            ? keyboardFocus
-            : null;
-    const waitingForQueue =
-        returningToQueue && (route.pending || queue.loading);
-    const returnArticle =
-        returningToQueue && !waitingForQueue
-            ? (queue.articles.find(
-                  (article) => article.id === returningToQueue.articleId,
-              ) ??
-              queue.articles[
-                  Math.max(
-                      0,
-                      Math.min(
-                          returningToQueue.index,
-                          queue.articles.length - 1,
-                      ),
-                  )
-              ])
-            : undefined;
-    useLayoutEffect(() => {
-        if (
-            returningToQueue &&
-            !waitingForQueue &&
-            (!returnArticle || queue.error)
-        ) {
-            readingWorkspaceRef.current?.querySelector("button")?.focus();
-            clearKeyboardFocus();
-        }
-    }, [
-        clearKeyboardFocus,
-        queue.error,
+    const { waitingForQueue, focusArticleId } = useQueueFocus(
+        route,
+        queue,
+        articleActions,
         readingWorkspaceRef,
-        returnArticle,
-        returningToQueue,
-        waitingForQueue,
-    ]);
+    );
+
+    function content() {
+        if (queue.showLoading) {
+            return (
+                <ReaderSkeleton mode={readerOpen ? "article" : displayedMode} />
+            );
+        }
+        if (waitingForQueue || (queue.loading && !queue.loadedReaderRoute)) {
+            return null;
+        }
+        if (queue.error) {
+            if (!readerOpen) {
+                return (
+                    <InlineError
+                        title="Could not load articles"
+                        detail={queue.error}
+                        retry={() => void queue.loadArticles()}
+                    />
+                );
+            }
+            return (
+                <InlineError
+                    title="Could not load the article"
+                    detail={queue.error}
+                    {...(queue.missingArticle
+                        ? { back: articleActions.returnToQueue }
+                        : { retry: queue.retryRoutedArticle })}
+                />
+            );
+        }
+        if (queue.articles.length === 0) {
+            return (
+                <EmptyArticles
+                    hasFeeds={bootstrap.feeds.length > 0}
+                    scope={displayedReaderRoute.scope}
+                    search={displayedReaderRoute.search}
+                    state={displayedReaderRoute.state}
+                    onAddFeed={() => route.addSubscription()}
+                    onShowSaved={() => selectScope(ALL_FEEDS, "saved")}
+                    onShowAll={() => {
+                        setArticleFilter("all");
+                        route.navigate(
+                            displayedReaderRoute.state === "all"
+                                ? { ...DEFAULT_READER_ROUTE, state: "all" }
+                                : { ...displayedReaderRoute, state: "all" },
+                        );
+                    }}
+                    onManageFeeds={() => route.navigate({ kind: "feeds" })}
+                    onClearSearch={() => route.searchArticles("")}
+                />
+            );
+        }
+        return (
+            <>
+                {(!readerOpen || displayedMode === "grouped") && (
+                    <ArticleList
+                        key={readerPath}
+                        bootstrap={bootstrap}
+                        queue={queue}
+                        actions={articleActions}
+                        singleFeed={displayedReaderRoute.scope === "feed"}
+                        onOpenFeed={openFeed}
+                        enabled={!queue.loading && !readerOpen}
+                        focusArticleId={focusArticleId}
+                        hasMore={
+                            queue.hasMore && queue.readingMode === readingMode
+                        }
+                    />
+                )}
+                {queue.activeArticle && (
+                    <ReaderPane
+                        article={queue.activeArticle}
+                        queue={queue}
+                        actions={articleActions}
+                        enrichment={articleEnrichment}
+                        settings={bootstrap.settings}
+                        route={route}
+                    />
+                )}
+            </>
+        );
+    }
 
     return (
         <ContentFilters value={filters}>
@@ -140,78 +187,41 @@ export function ReaderWorkspace({
                 aria-busy={queue.loading}
                 inert={queue.loading && !queue.showLoading}
             >
-                {queue.showLoading ? (
-                    <ReaderSkeleton
-                        mode={readerOpen ? "article" : displayedMode}
-                    />
-                ) : waitingForQueue ||
-                  (queue.loading &&
-                      !queue.loadedReaderRoute) ? null : queue.error ? (
-                    <InlineError
-                        title={
-                            readerOpen
-                                ? "Could not load the article"
-                                : "Could not load articles"
-                        }
-                        detail={queue.error}
-                        {...(!readerOpen
-                            ? { retry: () => void queue.loadArticles() }
-                            : queue.missingArticle
-                              ? { back: articleActions.returnToQueue }
-                              : { retry: queue.retryRoutedArticle })}
-                    />
-                ) : queue.articles.length === 0 ? (
-                    <EmptyArticles
-                        hasFeeds={bootstrap.feeds.length > 0}
-                        scope={displayedReaderRoute.scope}
-                        search={displayedReaderRoute.search}
-                        state={displayedReaderRoute.state}
-                        onAddFeed={() => route.addSubscription()}
-                        onShowSaved={() => selectScope(ALL_FEEDS, "saved")}
-                        onShowAll={() => {
-                            setArticleFilter("all");
-                            route.navigate(
-                                displayedReaderRoute.state === "all"
-                                    ? { ...DEFAULT_READER_ROUTE, state: "all" }
-                                    : { ...displayedReaderRoute, state: "all" },
-                            );
-                        }}
-                        onManageFeeds={() => route.navigate({ kind: "feeds" })}
-                        onClearSearch={() => route.searchArticles("")}
-                    />
-                ) : (
-                    <>
-                        {(!readerOpen || displayedMode === "grouped") && (
-                            <ArticleList
-                                key={readerPath}
-                                bootstrap={bootstrap}
-                                queue={queue}
-                                actions={articleActions}
-                                singleFeed={
-                                    displayedReaderRoute.scope === "feed"
-                                }
-                                onOpenFeed={openFeed}
-                                enabled={!queue.loading && !readerOpen}
-                                focusArticleId={returnArticle?.id}
-                                hasMore={
-                                    queue.hasMore &&
-                                    queue.readingMode === readingMode
-                                }
-                            />
-                        )}
-                        {queue.activeArticle && (
-                            <ReaderPane
-                                article={queue.activeArticle}
-                                queue={queue}
-                                actions={articleActions}
-                                enrichment={articleEnrichment}
-                                settings={bootstrap.settings}
-                                route={route}
-                            />
-                        )}
-                    </>
-                )}
+                {content()}
             </div>
         </ContentFilters>
     );
+}
+
+function useQueueFocus(
+    route: ReaderNavigation,
+    queue: ArticleQueueController,
+    { keyboardFocus, clearKeyboardFocus }: ArticleActions,
+    workspace: ReaderWorkspaceProps["readingWorkspaceRef"],
+) {
+    const returning =
+        keyboardFocus?.kind === "queue" &&
+        route.route.kind === "reader" &&
+        appRoutePath(route.route) === keyboardFocus.path;
+    const waitingForQueue = returning && (route.pending || queue.loading);
+    const restore = returning && !waitingForQueue;
+    let focusArticleId: number | undefined;
+    if (restore) {
+        const { articleId, index } = keyboardFocus;
+        // If a refresh removed the article, focus the nearest remaining row.
+        const fallback = Math.max(
+            0,
+            Math.min(index, queue.articles.length - 1),
+        );
+        focusArticleId =
+            queue.articles.find((article) => article.id === articleId)?.id ??
+            queue.articles[fallback]?.id;
+    }
+    useLayoutEffect(() => {
+        if (restore && (focusArticleId === undefined || queue.error)) {
+            workspace.current?.querySelector("button")?.focus();
+            clearKeyboardFocus();
+        }
+    }, [clearKeyboardFocus, queue.error, workspace, focusArticleId, restore]);
+    return { waitingForQueue, focusArticleId };
 }

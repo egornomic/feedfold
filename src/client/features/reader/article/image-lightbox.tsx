@@ -266,22 +266,31 @@ export function ImageLightbox({
                 if (event.metaKey || event.ctrlKey || event.altKey) {
                     return;
                 }
-                if (key === "arrowleft" || key === "k") {
-                    if (multiple) {
-                        showImage(index - 1);
-                    }
-                } else if (key === "arrowright" || key === "j") {
-                    if (multiple) {
-                        showImage(index + 1);
-                    }
-                } else if (key === "+" || key === "=") {
-                    zoomIn();
-                } else if (key === "-") {
-                    zoomOut();
-                } else if (key === "0") {
-                    resetView();
-                } else {
-                    return;
+                switch (key) {
+                    case "arrowleft":
+                    case "k":
+                        if (multiple) {
+                            showImage(index - 1);
+                        }
+                        break;
+                    case "arrowright":
+                    case "j":
+                        if (multiple) {
+                            showImage(index + 1);
+                        }
+                        break;
+                    case "+":
+                    case "=":
+                        zoomIn();
+                        break;
+                    case "-":
+                        zoomOut();
+                        break;
+                    case "0":
+                        resetView();
+                        break;
+                    default:
+                        return;
                 }
                 event.preventDefault();
                 event.stopPropagation();

@@ -94,6 +94,35 @@ export function createTimelineLoader(
         fetchTimeline(url, timeoutMs, publisher, xMirrors, bodies);
 }
 
+interface MirrorFailure {
+    kind: FeedErrorKind;
+    status: number | null;
+    message?: string;
+}
+
+function mirrorFailure(
+    error: unknown,
+    status: number | null,
+    timedOut: boolean,
+): MirrorFailure {
+    const tooLarge = error instanceof ResponseTooLarge;
+    if (tooLarge) {
+        status = error.publisherStatus;
+    }
+    if (timedOut) {
+        return { kind: "timeout", status, message: "Request timed out." };
+    }
+    if (!tooLarge && status === null) {
+        return { kind: "network", status };
+    }
+    const kind = tooLarge ? "unsupported_content" : "parse";
+    const message =
+        error instanceof Error && error.message === NOTICE
+            ? NOTICE
+            : "The response did not contain a valid feed.";
+    return { kind, status, message };
+}
+
 async function fetchTimeline(
     feedUrl: string,
     timeoutMs: number,
@@ -102,13 +131,11 @@ async function fetchTimeline(
     bodies: PostBodies,
 ): Promise<DownloadedFeed> {
     const failures = new Set<string>();
-    let kind: FeedErrorKind = "network";
-    let status: number | null = null;
+    let last: MirrorFailure = { kind: "network", status: null };
     let deferred: FeedRequestDeferred | null = null;
     for (const baseUrl of xMirrors.urls) {
         const signal = AbortSignal.timeout(timeoutMs);
-        status = null;
-        kind = "network";
+        let status: number | null = null;
         try {
             const response = await publisher.read(
                 xMirrors.rssUrl(feedUrl, baseUrl),
@@ -118,35 +145,27 @@ async function fetchTimeline(
                 },
             );
             status = response.status;
-            if (!response.ok) {
-                kind =
-                    response.status === 401 || response.status === 403
-                        ? "access_blocked"
-                        : "http";
-                throw new Error(`HTTP ${response.status}`);
+            if (response.ok) {
+                const { source } = response;
+                return {
+                    ...parseTimeline(
+                        source,
+                        feedUrl,
+                        baseUrl,
+                        response.url,
+                        xMirrors,
+                        bodies,
+                    ),
+                    httpStatus: response.status,
+                    // The merged timeline represents multiple requests and mirrors.
+                    etag: null,
+                };
             }
-            const { source } = response;
-            kind = "parse";
-            return {
-                ...parseTimeline(
-                    source,
-                    feedUrl,
-                    baseUrl,
-                    response.url,
-                    xMirrors,
-                    bodies,
-                ),
-                httpStatus: response.status,
-                // The merged timeline represents multiple requests and mirrors.
-                etag: null,
-            };
+            const blocked = status === 401 || status === 403;
+            last = { kind: blocked ? "access_blocked" : "http", status };
         } catch (error) {
             if (error instanceof QuotaExceededError) {
                 throw error;
-            }
-            if (error instanceof ResponseTooLarge) {
-                kind = "unsupported_content";
-                status = error.publisherStatus;
             }
             if (
                 error instanceof FeedRequestDeferred &&
@@ -154,16 +173,16 @@ async function fetchTimeline(
             ) {
                 deferred = error;
             }
-            if (signal.aborted) {
-                kind = "timeout";
-                failures.add("Request timed out.");
-            } else if (status && status >= 400) {
-                failures.add(`HTTP ${status}.`);
-            } else if (error instanceof Error && error.message === NOTICE) {
-                failures.add(NOTICE);
-            } else if (kind === "parse" || kind === "unsupported_content") {
-                failures.add("The response did not contain a valid feed.");
-            }
+            last = mirrorFailure(error, status, signal.aborted);
+        }
+        if (
+            last.kind !== "timeout" &&
+            last.status !== null &&
+            last.status >= 400
+        ) {
+            failures.add(`HTTP ${last.status}.`);
+        } else if (last.message) {
+            failures.add(last.message);
         }
     }
     if (deferred) {
@@ -173,7 +192,7 @@ async function fetchTimeline(
         ["Could not load posts from X.", ...failures, "Try again later."].join(
             " ",
         ),
-        kind,
-        status,
+        last.kind,
+        last.status,
     );
 }

@@ -57,49 +57,63 @@ function prepare(article: StoryHeadline) {
         second,
         numbers: [...words].filter((word) => /\d/.test(word)),
         weight: 0,
-        compared: 0,
-        overlap: undefined as string[] | undefined,
     };
 }
 
 type Headline = ReturnType<typeof prepare>;
 
 class HeadlineIndex {
-    private comparison = 0;
     private readonly words = new Map<string, Headline[]>();
     private readonly links = new Map<string, Headline[]>();
 
     constructor(private readonly scope: "feed" | "library" | "history") {}
 
+    private bucket(index: Map<string, Headline[]>, key: string) {
+        let bucket = index.get(key);
+        if (!bucket) {
+            bucket = [];
+            index.set(key, bucket);
+        }
+        return bucket;
+    }
+
     add(headline: Headline) {
-        // A feed can reuse a URL for different issues. Only compare links
-        // between publishers, never within the single-feed view.
+        // A feed can reuse a URL for different issues.
         if (this.scope !== "feed" && headline.link && headline.words.size) {
-            const links = this.links.get(headline.link);
-            if (links) {
-                links.push(headline);
-            } else {
-                this.links.set(headline.link, [headline]);
-            }
+            this.bucket(this.links, headline.link).push(headline);
         }
         for (const word of headline.words) {
-            const bucket = this.words.get(word);
-            if (bucket) {
-                // Within one feed dates move in one direction. An expired lead
-                // can never match again, even in oldest-first order.
-                if (this.scope === "feed") {
-                    while (
-                        bucket[0] &&
-                        Math.abs(headline.time - bucket[0].time) > STORY_WINDOW
-                    ) {
-                        bucket.shift();
-                    }
+            const bucket = this.bucket(this.words, word);
+            // Within one feed dates move in one direction, even in oldest-first order.
+            while (
+                this.scope === "feed" &&
+                bucket[0] &&
+                Math.abs(headline.time - bucket[0].time) > STORY_WINDOW
+            ) {
+                bucket.shift();
+            }
+            bucket.push(headline);
+        }
+    }
+
+    private overlaps(a: Headline) {
+        // Preserve first encounter order for ties. Cache rejected candidates
+        // too, so dates and versions are checked only once per pair.
+        const candidates = new Map<Headline, string[] | null>();
+        const eligible = this.scope === "history" ? canRepeat : canGroup;
+        for (const word of a.words) {
+            for (const b of this.words.get(word) ?? []) {
+                const shared = candidates.get(b);
+                if (shared !== undefined) {
+                    shared?.push(word);
+                    continue;
                 }
-                bucket.push(headline);
-            } else {
-                this.words.set(word, [headline]);
+                const match =
+                    Math.abs(a.time - b.time) <= STORY_WINDOW && eligible(a, b);
+                candidates.set(b, match ? [word] : null);
             }
         }
+        return candidates;
     }
 
     match(a: Headline, scores: () => ReturnType<typeof headlineScoring>) {
@@ -108,44 +122,21 @@ class HeadlineIndex {
             return;
         }
         // A translation may share no words with the original headline.
-        if (a.link) {
-            for (const b of this.links.get(a.link) ?? []) {
-                if (
-                    a.sourceId !== b.sourceId &&
-                    Math.abs(a.time - b.time) <= STORY_WINDOW &&
-                    (!read || canRepeat(a, b))
-                ) {
-                    return b;
-                }
-            }
-        }
-        // Collect shared words in the same pass that finds candidates.
-        // Each lead belongs to one index. Keep its first encounter order
-        // for tied scores and check its dates and versions only once.
-        const candidates: Headline[] = [];
-        const comparison = ++this.comparison;
-        for (const word of a.words) {
-            for (const b of this.words.get(word) ?? []) {
-                if (b.compared === comparison) {
-                    b.overlap?.push(word);
-                    continue;
-                }
-                b.compared = comparison;
-                if (
-                    Math.abs(a.time - b.time) > STORY_WINDOW ||
-                    (read ? !canRepeat(a, b) : !canGroup(a, b))
-                ) {
-                    b.overlap = undefined;
-                    continue;
-                }
-                b.overlap = [word];
-                candidates.push(b);
-            }
+        const linked =
+            a.link &&
+            this.links
+                .get(a.link)
+                ?.find(
+                    (b) =>
+                        Math.abs(a.time - b.time) <= STORY_WINDOW &&
+                        (read ? canRepeat(a, b) : a.sourceId !== b.sourceId),
+                );
+        if (linked) {
+            return linked;
         }
         let best: Headline | undefined;
         let highest = 0;
-        for (const b of candidates) {
-            const overlap = b.overlap;
+        for (const [b, overlap] of this.overlaps(a)) {
             if (
                 !overlap ||
                 overlap.length < (read ? 4 : minimumSharedWords(a, b))
@@ -159,7 +150,9 @@ class HeadlineIndex {
                 if (score >= 0.8) {
                     return b;
                 }
-            } else if (
+                continue;
+            }
+            if (
                 score > highest &&
                 related(a, b, overlap, score, scoring.distinctive)
             ) {

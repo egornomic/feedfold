@@ -89,72 +89,14 @@ export function rainMask(g: Geometry) {
     return mask;
 }
 
-export function nightSky(c: Drawing, g: Geometry) {
-    const { w, h, x, R, floor, s, portrait } = g;
+const gold = "#ffdc8a";
 
-    const rand = randomStream(879),
-        gold = "#ffdc8a";
-    c.fillStyle = "#122040";
-    c.fillRect(0, 0, w, h);
-    c.fillStyle = gradient(c, 0, floor, [
-        [0, "#0c1631"],
-        [0.58, "#214790"],
-        [1, "#456498"],
-    ]);
-    c.fillRect(0, 0, w, floor + 5);
-    // Thin, nearly invisible parallels in the night sky.
-    const mx = w * (portrait ? 0.18 : 0.104),
-        my = h * (portrait ? 0.106 : 0.152),
-        moon = portrait ? Math.min(w * 0.06, h * 0.04) : h * 0.061;
-    for (let i = 0; i < 58; i++) {
-        c.strokeStyle = i % 4 ? "#efdab216" : "#efd4ab2f";
-        c.lineWidth = 0.68 * s;
-        c.beginPath();
-        c.arc(mx, my, moon * (1 + i * 0.265), 0, tau);
-        c.stroke();
-    }
-    for (let i = 0; i < (w * h) / 722; i++) {
-        const a = rand() * w,
-            b = rand() * floor;
-        c.globalAlpha = rand() * 0.83 + 0.12;
-        if (i % 13 === 0) {
-            star(c, a, b, (2 + rand() * 5.4) * s, gold);
-        } else {
-            circle(
-                c,
-                a,
-                b,
-                (rand() ** 3 * 1.1 + 0.33) * s,
-                rand() < 0.52 ? "#fff4d5" : "#88abfe",
-            );
-        }
-    }
-    c.globalAlpha = 1;
-    for (let i = 1; i < 5; i++) {
-        c.strokeStyle = "#ffdc8a44";
-        c.lineWidth = 0.75 * s;
-        c.beginPath();
-        c.arc(mx, my, moon * (1.025 + i * 0.051), 0, tau);
-        c.stroke();
-    }
-    circle(c, mx, my, moon, gold);
-    circle(c, mx + moon * 0.338, my - moon * 0.175, moon * 0.841, "#101e3e");
-    star(c, mx + moon * 0.58, my + moon * 0.04, moon * 0.18, gold);
-    for (let i = 0; i < 96; i++) {
-        const theta = rand() * tau,
-            distance = rand() * moon,
-            j = mx + Math.cos(theta) * distance,
-            k = my + Math.sin(theta) * distance;
-        if (
-            Math.hypot(j - mx - moon * 0.338, k - my + moon * 0.175) >
-            moon * 0.84
-        ) {
-            circle(c, j, k, rand() * 1.7 * s, "#7c432e41");
-        }
-    }
-    // An engraved city at the edge of the pool.
-    for (let layer = 0; layer < 3; layer++) {
-        const silhouette = ["#223d74", "#192e55", "#0c1833"][layer] ?? ink;
+function skyline(c: Drawing, { w, floor, s }: Geometry, rand: () => number) {
+    for (const [layer, silhouette] of [
+        "#223d74",
+        "#192e55",
+        "#0c1833",
+    ].entries()) {
         let bx = -8;
         while (bx < w) {
             const bw = (13 + rand() * 27) * s,
@@ -197,6 +139,71 @@ export function nightSky(c: Drawing, g: Geometry) {
             bx += bw - 0.6;
         }
     }
+}
+
+export function nightSky(c: Drawing, g: Geometry) {
+    const { w, h, x, R, floor, s, portrait } = g;
+
+    const rand = randomStream(879);
+    c.fillStyle = "#122040";
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = gradient(c, 0, floor, [
+        [0, "#0c1631"],
+        [0.58, "#214790"],
+        [1, "#456498"],
+    ]);
+    c.fillRect(0, 0, w, floor + 5);
+    // Thin, nearly invisible parallels in the night sky.
+    const mx = w * (portrait ? 0.18 : 0.104),
+        my = h * (portrait ? 0.106 : 0.152),
+        moon = portrait ? Math.min(w * 0.06, h * 0.04) : h * 0.061;
+    function ring(radius: number) {
+        c.beginPath();
+        c.arc(mx, my, radius, 0, tau);
+        c.stroke();
+    }
+    for (let i = 0; i < 58; i++) {
+        c.strokeStyle = i % 4 ? "#efdab216" : "#efd4ab2f";
+        c.lineWidth = 0.68 * s;
+        ring(moon * (1 + i * 0.265));
+    }
+    for (let i = 0; i < (w * h) / 722; i++) {
+        const a = rand() * w,
+            b = rand() * floor;
+        c.globalAlpha = rand() * 0.83 + 0.12;
+        if (i % 13 === 0) {
+            star(c, a, b, (2 + rand() * 5.4) * s, gold);
+        } else {
+            circle(
+                c,
+                a,
+                b,
+                (rand() ** 3 * 1.1 + 0.33) * s,
+                rand() < 0.52 ? "#fff4d5" : "#88abfe",
+            );
+        }
+    }
+    c.globalAlpha = 1;
+    for (let i = 1; i < 5; i++) {
+        c.strokeStyle = "#ffdc8a44";
+        c.lineWidth = 0.75 * s;
+        ring(moon * (1.025 + i * 0.051));
+    }
+    circle(c, mx, my, moon, gold);
+    const shadowX = mx + moon * 0.338;
+    const shadowY = my - moon * 0.175;
+    circle(c, shadowX, shadowY, moon * 0.841, "#101e3e");
+    star(c, mx + moon * 0.58, my + moon * 0.04, moon * 0.18, gold);
+    for (let i = 0; i < 96; i++) {
+        const theta = rand() * tau,
+            distance = rand() * moon,
+            j = mx + Math.cos(theta) * distance,
+            k = my + Math.sin(theta) * distance;
+        if (Math.hypot(j - shadowX, k - shadowY) > moon * 0.84) {
+            circle(c, j, k, rand() * 1.7 * s, "#7c432e41");
+        }
+    }
+    skyline(c, g, rand);
     for (let i = 0; i < 90; i++) {
         const d = rand() * (h - floor);
         const xx =
@@ -215,6 +222,54 @@ export function nightSky(c: Drawing, g: Geometry) {
         }
     }
 }
+
+function coastline(
+    c: Drawing,
+    { w, h, floor, s }: Geometry,
+    rand: () => number,
+    sunX: number,
+) {
+    const sea = floor - h * 0.084;
+    for (let j = 0; j < 2; j++) {
+        c.beginPath();
+        c.moveTo(0, floor);
+        for (let i = 0; i < w + 2; i += 2) {
+            const offset =
+                11 * Math.sin(i * 0.05 + j) +
+                6 * Math.cos(i * 0.088) +
+                26 * Math.sin(i * 0.015 + j * 2) +
+                42;
+            c.lineTo(i, sea - (offset * (1 - j * 0.43) + rand() * 5) * s);
+        }
+        c.lineTo(w, floor);
+        c.fillStyle = j ? "#3d6261" : "#78968a";
+        c.fill();
+    }
+    c.fillStyle = "#53899b";
+    c.fillRect(0, sea, w, h - sea);
+    for (let j = 0; j < 510; j++) {
+        const y = lerp(sea, h, rand() ** 1.25);
+        oval(
+            c,
+            rand() * w,
+            y,
+            (rand() ** 2 * 53 + 2) * s,
+            (rand() * 0.77 + 0.3) * s,
+            rand() < 0.55 ? "#ebf2da8c" : "#28496898",
+        );
+        if (j % 2 === 0) {
+            oval(
+                c,
+                sunX + (rand() + rand() - 1) * w * 0.077,
+                y,
+                rand() ** 2 * 31 * s,
+                0.25 + rand(),
+                rand() < 0.35 ? "#ffd5a1dd" : "#ffeba0b4",
+            );
+        }
+    }
+}
+
 // The last story changes the same plate into a coastal morning.
 export function morningSky(c: Drawing, g: Geometry) {
     const { w, h, x, R, rim, top, floor, s, portrait } = g;
@@ -227,7 +282,7 @@ export function morningSky(c: Drawing, g: Geometry) {
         [1, "#e1ba76"],
     ]);
     c.fillRect(0, 0, w, h);
-    const sx = portrait ? w * 0.2 : w * 0.108,
+    const sx = w * (portrait ? 0.2 : 0.108),
         sy = h * (portrait ? 0.099 : 0.188);
     const sun = Math.min(w * 0.06, h * 0.08);
     for (let i = 0; i < 165; i++) {
@@ -287,45 +342,7 @@ export function morningSky(c: Drawing, g: Geometry) {
             );
         }
     }
-    const sea = floor - h * 0.084;
-    for (let j = 0; j < 2; j++) {
-        c.beginPath();
-        c.moveTo(0, floor);
-        for (let i = 0; i < w + 2; i += 2) {
-            const offset =
-                11 * Math.sin(i * 0.05 + j) +
-                6 * Math.cos(i * 0.088) +
-                26 * Math.sin(i * 0.015 + j * 2) +
-                42;
-            c.lineTo(i, sea - (offset * (1 - j * 0.43) + rand() * 5) * s);
-        }
-        c.lineTo(w, floor);
-        c.fillStyle = j ? "#3d6261" : "#78968a";
-        c.fill();
-    }
-    c.fillStyle = "#53899b";
-    c.fillRect(0, sea, w, h - sea);
-    for (let j = 0; j < 510; j++) {
-        const y = lerp(sea, h, rand() ** 1.25);
-        oval(
-            c,
-            rand() * w,
-            y,
-            (rand() ** 2 * 53 + 2) * s,
-            (rand() * 0.77 + 0.3) * s,
-            rand() < 0.55 ? "#ebf2da8c" : "#28496898",
-        );
-        if (j % 2 === 0) {
-            oval(
-                c,
-                sx + (rand() + rand() - 1) * w * 0.077,
-                y,
-                rand() ** 2 * 31 * s,
-                0.25 + rand(),
-                rand() < 0.35 ? "#ffd5a1dd" : "#ffeba0b4",
-            );
-        }
-    }
+    coastline(c, g, rand, sx);
     for (const [a, b, k] of [
         [0.27, 0.125, 1],
         [0.31, 0.1, 0.54],
@@ -350,12 +367,13 @@ export function morningSky(c: Drawing, g: Geometry) {
     c.moveTo(x - R, rim);
     c.lineTo(x, top + 6);
     c.lineTo(x + R, rim);
-    for (let y = rim; y <= h + 1; y += 1) {
-        c.lineTo(x + R + rand() * (y < floor ? 1.1 : 42) * s, y);
+    const roughness = (y: number) => rand() * (y < floor ? 1.1 : 42) * s;
+    for (let y = rim; y <= h + 1; y++) {
+        c.lineTo(x + R + roughness(y), y);
     }
     c.lineTo(x - R, h + 1);
     for (let y = h; y >= rim; y--) {
-        c.lineTo(x - R - rand() * (y < floor ? 1.1 : 42) * s, y);
+        c.lineTo(x - R - roughness(y), y);
     }
     c.fillStyle = paper;
     c.fill();

@@ -28,6 +28,20 @@ export function tokenCount(value: unknown): number | null {
     return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+export function tokenUsage(
+    counts: Record<string, unknown> | null,
+    previous?: AiUsage,
+): AiUsage {
+    function total(value: unknown, prior: number | null = null) {
+        const count = tokenCount(value);
+        return count === null ? prior : (prior ?? 0) + count;
+    }
+    return {
+        inputTokens: total(counts?.input_tokens, previous?.inputTokens),
+        outputTokens: total(counts?.output_tokens, previous?.outputTokens),
+    };
+}
+
 export class Answer {
     private readonly sources: AiGrounding["sources"] = [];
     private readonly indices = new Map<string, number>();

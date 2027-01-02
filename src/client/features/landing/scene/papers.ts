@@ -465,11 +465,43 @@ export class Papers {
         sheet.ink.clearRect(x - width / 2, y - size * 0.54, width, size * 1.08);
     }
 
+    private placement(sheet: Sheet, p: Print, home: number, end: number) {
+        const { s } = this.g;
+        const { direction } = this;
+        const { length, size, line } = p.headline;
+        const origin = position(sheet, p.x, p.y);
+        const anchor = direction > 0 ? line[0] : line.at(-1);
+        if (!anchor) {
+            return null;
+        }
+        const radius = anchor.offset - length / 2;
+        const pin = position(sheet, p.x - radius, p.y);
+        // Allow for the swing around a left-hand pin as well as
+        // the wind, so the line needn't double back to land.
+        const downwind =
+            origin.x + sheet.speed * 0.8 - Math.max(0, radius) * 0.6;
+        if (
+            home > downwind ||
+            home < downwind - 28 * s ||
+            downwind < length / 2 ||
+            downwind > this.g.w - length / 2 ||
+            (Math.abs(this.previous - origin.x) < length * 0.5 + 43 * s &&
+                this.next > -0.34) ||
+            !this.visible(sheet, origin, length, size)
+        ) {
+            return null;
+        }
+        const top = Math.max(this.bottom(pin.x), this.bottom(home));
+        if (end - top < length + 2.5 * size) {
+            return null;
+        }
+        return { origin, radius };
+    }
+
     take(home: number, end: number) {
         if (this.next > 0) {
             return null;
         }
-        const { s } = this.g;
         const { direction } = this;
         for (const sheet of this.sheets) {
             if (
@@ -482,34 +514,12 @@ export class Papers {
                 if (!p.whole) {
                     continue;
                 }
+                const placement = this.placement(sheet, p, home, end);
+                if (!placement) {
+                    continue;
+                }
+                const { origin, radius } = placement;
                 const { length, size, line } = p.headline;
-                const origin = position(sheet, p.x, p.y);
-                const anchor = direction > 0 ? line[0] : line.at(-1);
-                if (!anchor) {
-                    continue;
-                }
-                const radius = anchor.offset - length / 2;
-                const pin = position(sheet, p.x - radius, p.y);
-                // Allow for the swing around a left-hand pin as well as
-                // the wind, so the line needn't double back to land.
-                const downwind =
-                    origin.x + sheet.speed * 0.8 - Math.max(0, radius) * 0.6;
-                if (
-                    home > downwind ||
-                    home < downwind - 28 * s ||
-                    downwind < length / 2 ||
-                    downwind > this.g.w - length / 2 ||
-                    (Math.abs(this.previous - origin.x) <
-                        length * 0.5 + 43 * s &&
-                        this.next > -0.34) ||
-                    !this.visible(sheet, origin, length, size)
-                ) {
-                    continue;
-                }
-                const top = Math.max(this.bottom(pin.x), this.bottom(home));
-                if (end - top < length + 2.5 * size) {
-                    continue;
-                }
                 this.erase(sheet, p.x, p.y, length, size);
                 sheet.phrases.splice(i, 1);
                 // Measure offsets from the falling end so the first letter

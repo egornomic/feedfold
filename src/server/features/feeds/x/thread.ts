@@ -121,6 +121,19 @@ function parseXThread(source: string, account: string, requestedId: string) {
     if (!found) {
         return null;
     }
+    const more = threadLinks(
+        thread,
+        posts[0]?.externalId,
+        posts.at(-1)?.externalId,
+    );
+    return { posts, more, replyId: null };
+}
+
+function threadLinks(
+    thread: Element,
+    first: string | undefined,
+    last: string | undefined,
+) {
     // Long threads have links to the first or last visible post. Only
     // expand a post from this chain, never links in the replies section.
     const more = [];
@@ -130,14 +143,11 @@ function parseXThread(source: string, account: string, requestedId: string) {
         const id = xPostId(
             URL.parse(link.getAttribute("href") ?? "", "https://x.com")?.href,
         );
-        if (
-            id &&
-            (id === posts[0]?.externalId || id === posts.at(-1)?.externalId)
-        ) {
+        if (id && (id === first || id === last)) {
             more.push(id);
         }
     }
-    return { posts, more, replyId: null };
+    return more;
 }
 
 type ThreadPage = NonNullable<ReturnType<typeof parseXThread>>;
