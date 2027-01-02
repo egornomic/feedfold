@@ -8,6 +8,7 @@ import {
     defineConfig,
     type Plugin,
     type PreviewServer,
+    type Rolldown,
     type ViteDevServer,
 } from "vite";
 import katexRanges from "./src/client/fonts/katex-ranges.json" with {
@@ -142,6 +143,38 @@ function bundleSharedAssets(): Plugin {
     };
 }
 
+function initialAssets(bundle: Rolldown.OutputBundle) {
+    // Only install the initial screen. The worker caches lazy screens
+    // as they are opened, including their shared scripts and styles.
+    const assets = new Set<string>();
+    const cover = new Set<string>();
+    function include(path: string, files: Set<string>) {
+        const chunk = bundle[path];
+        if (files.has(path) || chunk?.type !== "chunk") {
+            return;
+        }
+        files.add(path);
+        for (const css of chunk.viteMetadata?.importedCss ?? []) {
+            files.add(css);
+        }
+        for (const dependency of chunk.imports) {
+            include(dependency, files);
+        }
+    }
+    for (const chunk of Object.values(bundle)) {
+        if (chunk.type === "asset") {
+            if (chunk.names.includes(coreFont)) {
+                assets.add(chunk.fileName);
+            }
+        } else if (chunk.isEntry) {
+            include(chunk.fileName, assets);
+        } else if (chunk.facadeModuleId?.endsWith("/landing/cover.tsx")) {
+            include(chunk.fileName, cover);
+        }
+    }
+    return { assets, cover };
+}
+
 function readerPwa(): Plugin {
     const manifest = {
         id: appBaseUrl,
@@ -217,36 +250,7 @@ function readerPwa(): Plugin {
                 join(dir, "manifest.webmanifest"),
                 JSON.stringify(manifest),
             );
-            // Only install the initial screen. The worker caches lazy screens
-            // as they are opened, including their shared scripts and styles.
-            const assets = new Set<string>();
-            const cover = new Set<string>();
-            function include(path: string, files: Set<string>) {
-                const chunk = bundle[path];
-                if (files.has(path) || chunk?.type !== "chunk") {
-                    return;
-                }
-                files.add(path);
-                for (const css of chunk.viteMetadata?.importedCss ?? []) {
-                    files.add(css);
-                }
-                for (const dependency of chunk.imports) {
-                    include(dependency, files);
-                }
-            }
-            for (const chunk of Object.values(bundle)) {
-                if (chunk.type === "chunk") {
-                    if (chunk.isEntry) {
-                        include(chunk.fileName, assets);
-                    } else if (
-                        chunk.facadeModuleId?.endsWith("/landing/cover.tsx")
-                    ) {
-                        include(chunk.fileName, cover);
-                    }
-                } else if (chunk.names.includes(coreFont)) {
-                    assets.add(chunk.fileName);
-                }
-            }
+            const { assets, cover } = initialAssets(bundle);
             // Only the signed-out homepage needs these hints. Keep the cover
             // out of the reader's initial download and offline installation.
             if (!demoMode) {

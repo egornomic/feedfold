@@ -215,20 +215,21 @@ describe("feed refresh and full-text extraction", () => {
       () => "A substantial article paragraph keeps the readability result representative.",
     ).join(" ");
     const baseUrl = await serve((request, response) => {
-      if (request.url === "/feed") {
-        feedRequests += 1;
-        conditionalHeader = request.headers["if-none-match"];
-        if (conditionalHeader === '"v1"' && !forceFullResponse) {
-          response.writeHead(304, { ETag: '"v1"' });
-          response.end();
-          return;
-        }
-        response.writeHead(200, {
-          "Content-Type": "application/rss+xml",
-          ETag: '"v1"',
-          "Last-Modified": "Mon, 13 Jul 2026 12:00:00 GMT",
-        });
-        response.end(`<?xml version="1.0"?>
+      switch (request.url) {
+        case "/feed":
+          feedRequests += 1;
+          conditionalHeader = request.headers["if-none-match"];
+          if (conditionalHeader === '"v1"' && !forceFullResponse) {
+            response.writeHead(304, { ETag: '"v1"' });
+            response.end();
+            return;
+          }
+          response.writeHead(200, {
+            "Content-Type": "application/rss+xml",
+            ETag: '"v1"',
+            "Last-Modified": "Mon, 13 Jul 2026 12:00:00 GMT",
+          });
+          response.end(`<?xml version="1.0"?>
           <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
             <channel>
               <title>Remote title</title><link>${baseUrl}</link><description>Test feed</description>
@@ -239,41 +240,34 @@ describe("feed refresh and full-text extraction", () => {
               </item>
             </channel>
           </rss>`);
-        return;
-      }
-      if (request.url === "/article") {
-        articleRequests += 1;
-        response.writeHead(200, { "Content-Type": "text/html" });
-        response.end(`<!doctype html><html><head><title>Extract me</title></head><body>
+          return;
+        case "/article":
+          articleRequests += 1;
+          response.writeHead(200, { "Content-Type": "text/html" });
+          response.end(`<!doctype html><html><head><title>Extract me</title></head><body>
           <article><h1>${revised ? "Corrected article" : "Extract me"}</h1><p>${articleText}</p>
           <a href="/more">Related</a><img src="/image.jpg" alt="Example"><script>bad()</script></article>
         </body></html>`);
-        return;
-      }
-      if (request.url === "/missing") {
-        missingRequests += 1;
-        response.writeHead(503).end("offline");
-        return;
-      }
-      if (request.url === "/broken") {
-        response.writeHead(503).end("offline");
-        return;
-      }
-      if (request.url === "/video") {
-        response.writeHead(200, {
-          "Content-Type": "video/mp4",
-          "Content-Length": "847456566",
-        });
-        response.end("not article HTML");
-        return;
-      }
-      if (request.url === "/oversized") {
-        response.writeHead(200, {
-          "Content-Type": "text/html",
-          "Content-Length": String(5 * 1024 * 1024 + 1),
-        });
-        response.end("<p>declared too large</p>");
-        return;
+          return;
+        case "/missing":
+        case "/broken":
+          if (request.url === "/missing") missingRequests += 1;
+          response.writeHead(503).end("offline");
+          return;
+        case "/video":
+          response.writeHead(200, {
+            "Content-Type": "video/mp4",
+            "Content-Length": "847456566",
+          });
+          response.end("not article HTML");
+          return;
+        case "/oversized":
+          response.writeHead(200, {
+            "Content-Type": "text/html",
+            "Content-Length": String(5 * 1024 * 1024 + 1),
+          });
+          response.end("<p>declared too large</p>");
+          return;
       }
       response.writeHead(404).end();
     });

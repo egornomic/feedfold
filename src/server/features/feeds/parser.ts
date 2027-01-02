@@ -8,6 +8,7 @@ import { escapeHtml } from "../../content/text.js";
 import {
     type ParsedArticle,
     type ParsedFeed,
+    type PublisherHints,
     publicationDate,
 } from "./publication.js";
 
@@ -131,45 +132,6 @@ export function parseAndNormalizeFeed(
         });
         return { title, siteUrl, articles };
     }
-    const rss = format === "rss" ? feed : undefined;
-    // Feedsmith drops single-value skip lists. Read those from the channel.
-    if (rss && /<skip(?:Hours|Days)\b/.test(source)) {
-        const document = parseDocument(source, { xmlMode: true });
-        const root = DomUtils.getElementsByTagName(
-            "rss",
-            document.children,
-            false,
-        )[0];
-        const channel =
-            root &&
-            DomUtils.getElementsByTagName("channel", root.children, false)[0];
-        if (channel) {
-            const values = (container: string, element: string) => {
-                const parent = DomUtils.getElementsByTagName(
-                    container,
-                    channel.children,
-                    false,
-                )[0];
-                return parent
-                    ? DomUtils.getElementsByTagName(
-                          element,
-                          parent.children,
-                          false,
-                      )
-                          .map((node) => DomUtils.textContent(node).trim())
-                          .filter(Boolean)
-                    : undefined;
-            };
-            const hours = values("skipHours", "hour");
-            const days = values("skipDays", "day");
-            if (hours) {
-                rss.skipHours ??= hours.map(Number).filter(Number.isFinite);
-            }
-            if (days) {
-                rss.skipDays ??= days;
-            }
-        }
-    }
     const title = feed.title ?? feedUrl;
     const siteUrl = url(feed.link, feedUrl);
     const baseUrl = siteUrl ?? feedUrl;
@@ -200,8 +162,48 @@ export function parseAndNormalizeFeed(
         title,
         siteUrl,
         articles,
-        ...(rss?.ttl !== undefined ? { ttl: rss.ttl } : {}),
-        ...(rss?.skipHours ? { skipHours: rss.skipHours } : {}),
-        ...(rss?.skipDays ? { skipDays: rss.skipDays } : {}),
+        ...(format === "rss" && publisherHints(feed, source)),
+    };
+}
+
+// Feedsmith drops single-value skip lists. Read those from the channel.
+function publisherHints(
+    { ttl, skipHours, skipDays }: PublisherHints,
+    source: string,
+): PublisherHints {
+    if (/<skip(?:Hours|Days)\b/.test(source)) {
+        const document = parseDocument(source, { xmlMode: true });
+        const root = DomUtils.getElementsByTagName(
+            "rss",
+            document.children,
+            false,
+        )[0];
+        const channel =
+            root &&
+            DomUtils.getElementsByTagName("channel", root.children, false)[0];
+        const values = (container: string, element: string) => {
+            const parent =
+                channel &&
+                DomUtils.getElementsByTagName(
+                    container,
+                    channel.children,
+                    false,
+                )[0];
+            return (
+                parent &&
+                DomUtils.getElementsByTagName(element, parent.children, false)
+                    .map((node) => DomUtils.textContent(node).trim())
+                    .filter(Boolean)
+            );
+        };
+        skipHours ??= values("skipHours", "hour")
+            ?.map(Number)
+            .filter(Number.isFinite);
+        skipDays ??= values("skipDays", "day");
+    }
+    return {
+        ...(ttl !== undefined && { ttl }),
+        ...(skipHours && { skipHours }),
+        ...(skipDays && { skipDays }),
     };
 }

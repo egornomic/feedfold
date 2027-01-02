@@ -1,11 +1,11 @@
 import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
 import { toast } from "sonner";
 import { ALL_FEEDS } from "../../shared/app-routes";
-import type { BootstrapData } from "../../shared/types";
+import type { Article, BootstrapData } from "../../shared/types";
 import { useRefreshFeeds } from "../features/feeds/refresh";
 import {
-    canOpenSearch,
     goToShortcuts,
+    isSearchShortcut,
     readerShortcuts,
     readingViews,
 } from "../features/navigation/shortcuts";
@@ -26,6 +26,34 @@ interface AppShortcuts {
     readingWorkspaceRef: RefObject<HTMLDivElement | null>;
 }
 
+function acceptsSingleKey({ target, ctrlKey, metaKey, altKey }: KeyboardEvent) {
+    if (ctrlKey || metaKey || altKey) {
+        return false;
+    }
+    return !(
+        target instanceof HTMLElement &&
+        (target.isContentEditable || target.matches("input,textarea,select"))
+    );
+}
+
+function pageWithSpace(event: KeyboardEvent, workspace: HTMLDivElement | null) {
+    const { target } = event;
+    if (
+        target instanceof Element &&
+        target.closest(
+            'button, a[href], summary, [role="button"], ' +
+                '[role="checkbox"], [role="menuitem"], ' +
+                '[role="option"], [role="radio"], ' +
+                '[role="switch"], [role="tab"]',
+        )
+    ) {
+        return;
+    }
+    if (scrollArticlePage(workspace, event.shiftKey ? -1 : 1)) {
+        event.preventDefault();
+    }
+}
+
 export function useAppShortcuts({
     bootstrap,
     drawerOpen,
@@ -36,14 +64,12 @@ export function useAppShortcuts({
     readingWorkspaceRef,
 }: AppShortcuts) {
     const refresh = useRefreshFeeds();
-    const managementRequest = useInterfaceState(
-        (state) => state.managementRequest,
+    const dialogOpen = useInterfaceState((state) =>
+        Boolean(
+            state.managementRequest || state.jumpOpen || state.shortcutHelpOpen,
+        ),
     );
-    const jumpOpen = useInterfaceState((state) => state.jumpOpen);
     const setJumpOpen = useInterfaceState((state) => state.setJumpOpen);
-    const shortcutHelpOpen = useInterfaceState(
-        (state) => state.shortcutHelpOpen,
-    );
     const setShortcutHelpOpen = useInterfaceState(
         (state) => state.setShortcutHelpOpen,
     );
@@ -53,154 +79,47 @@ export function useAppShortcuts({
     const setArticleFilter = useReaderPreferences(
         (state) => state.setArticleFilter,
     );
-    const sequence = useRef<{ startedAt: number } | null>(null);
-    const handleKey = useEffectEvent((event: KeyboardEvent) => {
-        if (
-            event.defaultPrevented ||
-            managementRequest ||
-            shortcutHelpOpen ||
-            jumpOpen ||
-            (event.target instanceof Element &&
-                event.target.closest(
-                    '[role="dialog"]:not(.sidebar):not([inert])',
-                ))
-        ) {
-            return;
-        }
-        if (
-            (event.metaKey || event.ctrlKey) &&
-            !event.shiftKey &&
-            !event.altKey &&
-            event.key.toLowerCase() === "k" &&
-            bootstrap &&
-            canOpenSearch("jump")
-        ) {
-            event.preventDefault();
-            sequence.current = null;
-            setJumpOpen(true);
-            return;
-        }
-        if (drawerOpen) {
-            return;
-        }
-        if (event.key === "Escape") {
-            if (!event.repeat && route.routedArticleId !== null) {
-                articleActions.returnToQueue(true);
-            }
-            return;
-        }
-        if (!bootstrap?.settings.singleKeyShortcuts) {
-            return;
-        }
-        const target = event.target;
-        if (
-            target instanceof HTMLElement &&
-            (target.isContentEditable ||
-                ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
-        ) {
-            return;
-        }
-        if (event.metaKey || event.ctrlKey || event.altKey) {
-            return;
-        }
+    const goToUntil = useRef(0);
 
-        const key =
-            event.key.length === 1 ? event.key.toUpperCase() : event.key;
-        if (
-            sequence.current &&
-            Date.now() - sequence.current.startedAt < 1200
-        ) {
-            sequence.current = null;
-            const destination = goToShortcuts.find(
-                (item) => item.key === key.toLowerCase(),
-            );
-            if (!destination) {
-                return;
-            }
-            event.preventDefault();
-            if ("view" in destination) {
-                route.navigateToView(destination.view);
-            } else {
-                if (destination.state !== "saved") {
-                    setArticleFilter(destination.state);
-                }
-                route.selectScope(ALL_FEEDS, destination.state);
-            }
+    function goTo(event: KeyboardEvent) {
+        goToUntil.current = 0;
+        const destination = goToShortcuts.find(
+            (item) => item.key === event.key.toLowerCase(),
+        );
+        if (!destination) {
             return;
         }
+        event.preventDefault();
+        if ("view" in destination) {
+            route.navigateToView(destination.view);
+            return;
+        }
+        if (destination.state !== "saved") {
+            setArticleFilter(destination.state);
+        }
+        route.selectScope(ALL_FEEDS, destination.state);
+    }
 
-        if (key === readerShortcuts.help) {
-            event.preventDefault();
-            setShortcutHelpOpen(true);
-            return;
-        }
-        if (key === "G") {
-            sequence.current = { startedAt: Date.now() };
-            return;
-        }
-        const readerReady =
-            route.view === "reader" &&
-            !queue.loading &&
-            (!route.pending || route.current().kind === "article");
-        const appearance =
-            route.route.kind === "settings" &&
-            route.route.category === "appearance";
-        if (
-            (readerReady || appearance) &&
-            (key === readerShortcuts.smaller || key === readerShortcuts.larger)
-        ) {
-            event.preventDefault();
-            const step = key === readerShortcuts.smaller ? -1 : 1;
-            const size = setArticleFontSize((current) => current + step);
-            toast(`Article text size set to ${size}px`);
-            return;
-        }
-        if (!readerReady) {
-            return;
-        }
-        if (
-            key === readerShortcuts.refresh &&
-            !bootstrap.capabilities.manualRefresh
-        ) {
-            return;
-        }
-        if (event.shiftKey && key === readerShortcuts.refresh) {
-            event.preventDefault();
-            void refresh(ALL_FEEDS);
-            return;
-        }
+    function readerKey(key: string, event: KeyboardEvent) {
         if (key === " ") {
-            if (
-                target instanceof Element &&
-                target.closest(
-                    'button, a[href], summary, [role="button"], ' +
-                        '[role="checkbox"], [role="menuitem"], ' +
-                        '[role="option"], [role="radio"], ' +
-                        '[role="switch"], [role="tab"]',
-                )
-            ) {
-                return;
-            }
-            if (
-                scrollArticlePage(
-                    readingWorkspaceRef.current,
-                    event.shiftKey ? -1 : 1,
-                )
-            ) {
-                event.preventDefault();
-            }
-            return;
+            return pageWithSpace(event, readingWorkspaceRef.current);
         }
-
         const view = readingViews.find((item) => item.shortcut === key);
         if (view) {
             event.preventDefault();
             route.changeReadingMode(view.mode);
             return;
         }
-
-        const activeArticle = queue.activeArticle;
-        const actions: Record<string, () => void> = {
+        const { activeArticle } = queue;
+        function onArticle(command: (article: Article) => void) {
+            return () => {
+                if (activeArticle) {
+                    command(activeArticle);
+                }
+            };
+        }
+        const previous = () => void articleActions.moveArticle(-1, true);
+        const actions: Record<string, (() => void) | undefined> = {
             [readerShortcuts.next]: () => {
                 if (!event.shiftKey || !event.repeat) {
                     void articleActions.moveArticle(
@@ -209,38 +128,113 @@ export function useAppShortcuts({
                     );
                 }
             },
-            [readerShortcuts.previous]: () =>
-                void articleActions.moveArticle(-1, true),
+            [readerShortcuts.previous]: previous,
+            ArrowLeft: previous,
             ArrowRight: () => void articleActions.moveArticle(1, true),
-            ArrowLeft: () => void articleActions.moveArticle(-1, true),
-            [readerShortcuts.read]: () =>
-                activeArticle && articleActions.toggleRead(activeArticle, true),
-            [readerShortcuts.save]: () =>
-                activeArticle && articleActions.toggleSave(activeArticle, true),
             [readerShortcuts.copy]: () =>
                 void articleActions.copyArticleUrl(activeArticle),
             [readerShortcuts.source]: () =>
                 articleActions.openArticleSource(activeArticle),
-            [readerShortcuts.fullText]: () => {
-                if (activeArticle) {
-                    void articleEnrichment.toggleFullContent(activeArticle);
-                }
-            },
-            [readerShortcuts.summary]: () => {
-                if (activeArticle) {
-                    articleEnrichment.toggleArticleSummary(activeArticle);
-                }
-            },
-            [readerShortcuts.translate]: () => {
-                if (activeArticle) {
-                    articleEnrichment.toggleArticleTranslation(activeArticle);
-                }
-            },
-            [readerShortcuts.refresh]: () => void refresh(route.readerRoute),
+            [readerShortcuts.refresh]: bootstrap?.capabilities.manualRefresh
+                ? () =>
+                      void refresh(
+                          event.shiftKey ? ALL_FEEDS : route.readerRoute,
+                      )
+                : undefined,
+            [readerShortcuts.read]: onArticle((article) =>
+                articleActions.toggleRead(article, true),
+            ),
+            [readerShortcuts.save]: onArticle((article) =>
+                articleActions.toggleSave(article, true),
+            ),
+            [readerShortcuts.fullText]: onArticle(
+                (article) => void articleEnrichment.toggleFullContent(article),
+            ),
+            [readerShortcuts.summary]: onArticle(
+                articleEnrichment.toggleArticleSummary,
+            ),
+            [readerShortcuts.translate]: onArticle(
+                articleEnrichment.toggleArticleTranslation,
+            ),
         };
-        if (actions[key]) {
+        const action = actions[key];
+        if (action) {
             event.preventDefault();
-            actions[key]();
+            action();
+        }
+    }
+
+    function singleKey(event: KeyboardEvent) {
+        if (Date.now() < goToUntil.current) {
+            return goTo(event);
+        }
+        const key =
+            event.key.length === 1 ? event.key.toUpperCase() : event.key;
+        switch (key) {
+            case "G":
+                goToUntil.current = Date.now() + 1200;
+                return;
+            case readerShortcuts.help:
+                event.preventDefault();
+                return setShortcutHelpOpen(true);
+            case readerShortcuts.smaller:
+                return resizeText(event, -1);
+            case readerShortcuts.larger:
+                return resizeText(event, 1);
+        }
+        if (readerReady()) {
+            readerKey(key, event);
+        }
+    }
+
+    function resizeText(event: KeyboardEvent, step: number) {
+        const appearance =
+            route.route.kind === "settings" &&
+            route.route.category === "appearance";
+        if (!appearance && !readerReady()) {
+            return;
+        }
+        event.preventDefault();
+        const size = setArticleFontSize((current) => current + step);
+        toast(`Article text size set to ${size}px`);
+    }
+
+    function readerReady() {
+        return (
+            route.view === "reader" &&
+            !queue.loading &&
+            (!route.pending || route.current().kind === "article")
+        );
+    }
+
+    const canReturnToQueue = !drawerOpen && route.routedArticleId !== null;
+    const singleKeysEnabled =
+        !drawerOpen && bootstrap?.settings.singleKeyShortcuts;
+    const handleKey = useEffectEvent((event: KeyboardEvent) => {
+        if (
+            event.defaultPrevented ||
+            dialogOpen ||
+            (event.target instanceof Element &&
+                event.target.closest(
+                    '[role="dialog"]:not(.sidebar):not([inert])',
+                ))
+        ) {
+            return;
+        }
+        if (bootstrap && isSearchShortcut(event, "jump")) {
+            event.preventDefault();
+            goToUntil.current = 0;
+            setJumpOpen(true);
+            return;
+        }
+        if (event.key === "Escape") {
+            if (canReturnToQueue && !event.repeat) {
+                articleActions.returnToQueue(true);
+            }
+            return;
+        }
+        if (singleKeysEnabled && acceptsSingleKey(event)) {
+            singleKey(event);
         }
     });
     useEffect(() => {

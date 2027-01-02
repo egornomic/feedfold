@@ -4,7 +4,6 @@ import { type FormEvent, type SubmitEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
     AI_PROVIDER_LABELS,
-    type AiProvider,
     type AiSettings,
     YOUTUBE_SUMMARY_PROVIDER,
 } from "../../../shared/ai";
@@ -17,9 +16,7 @@ import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
 import { SettingsError, SettingsSection, useFocusAfterSave } from "./fields";
 import { submitOrigin, useSensitiveAction } from "./security";
 
-export function AiConnection({ aiSettings }: { aiSettings: AiSettings }) {
-    const { runSensitive, authenticationDialog } = useSensitiveAction();
-    const client = useQueryClient();
+function useModelDraft(aiSettings: AiSettings) {
     const activeFeature = aiSettings.features.articleSummary;
     const savedProvider = activeFeature?.provider ?? "gemini";
     const savedModel =
@@ -27,36 +24,52 @@ export function AiConnection({ aiSettings }: { aiSettings: AiSettings }) {
         aiSettings.providers.find((provider) => provider.id === savedProvider)
             ?.defaultModel ??
         "";
-    const [providerId, setProviderId] = useState<AiProvider>(savedProvider);
-    const [modelId, setModelId] = useState(savedModel);
-    const [previousFeature, setPreviousFeature] = useState({
-        provider: savedProvider,
-        model: savedModel,
-    });
+    const saved = { provider: savedProvider, model: savedModel };
+    const [selection, setSelection] = useState(saved);
+    const [previous, setPrevious] = useState(saved);
     const [apiKey, setApiKey] = useState("");
-    const [showKey, setShowKey] = useState(false);
-    const modelInputRef = useRef<HTMLInputElement>(null);
-    const keyInputRef = useRef<HTMLInputElement>(null);
-    if (
-        previousFeature.provider !== savedProvider ||
-        previousFeature.model !== savedModel
-    ) {
-        // A pending key also pins the provider, even when the model itself is untouched.
-        const dirty =
-            providerId !== previousFeature.provider ||
-            modelId.trim() !== previousFeature.model ||
-            apiKey.length > 0;
+    const { provider: providerId, model: modelId } = selection;
+    if (previous.provider !== savedProvider || previous.model !== savedModel) {
+        // An unsaved key pins its provider. Follow updates from another tab
+        // only when the draft is clean or the saved values caught up with it.
+        const clean =
+            !apiKey &&
+            providerId === previous.provider &&
+            modelId.trim() === previous.model;
         const matchesSaved =
             providerId === savedProvider && modelId.trim() === savedModel;
-        if (!dirty || matchesSaved) {
-            setPreviousFeature({ provider: savedProvider, model: savedModel });
-            if (!dirty) {
-                setProviderId(savedProvider);
-                setModelId(savedModel);
-            }
+        if (clean || matchesSaved) {
+            setPrevious(saved);
+        }
+        if (clean) {
+            setSelection(saved);
         }
     }
 
+    return {
+        activeFeature,
+        providerId,
+        modelId,
+        apiKey,
+        setApiKey,
+        setSelection,
+    };
+}
+
+export function AiConnection({ aiSettings }: { aiSettings: AiSettings }) {
+    const { runSensitive, authenticationDialog } = useSensitiveAction();
+    const client = useQueryClient();
+    const {
+        activeFeature,
+        providerId,
+        modelId,
+        apiKey,
+        setApiKey,
+        setSelection,
+    } = useModelDraft(aiSettings);
+    const [showKey, setShowKey] = useState(false);
+    const modelInputRef = useRef<HTMLInputElement>(null);
+    const keyInputRef = useRef<HTMLInputElement>(null);
     const provider = aiSettings.providers.find(
         (option) => option.id === providerId,
     );
@@ -203,12 +216,13 @@ export function AiConnection({ aiSettings }: { aiSettings: AiSettings }) {
                             if (!nextProvider) {
                                 return;
                             }
-                            setProviderId(nextProviderId);
-                            setModelId(
-                                activeFeature?.provider === nextProviderId
-                                    ? activeFeature.model
-                                    : nextProvider.defaultModel,
-                            );
+                            setSelection({
+                                provider: nextProviderId,
+                                model:
+                                    activeFeature?.provider === nextProviderId
+                                        ? activeFeature.model
+                                        : nextProvider.defaultModel,
+                            });
                             clearKey();
                             clearError();
                             window.requestAnimationFrame(() =>
@@ -242,7 +256,10 @@ export function AiConnection({ aiSettings }: { aiSettings: AiSettings }) {
                         aria-describedby="ai-summary-model-help"
                         disabled={disabled}
                         onChange={(event) => {
-                            setModelId(event.target.value);
+                            setSelection({
+                                provider: providerId,
+                                model: event.target.value,
+                            });
                             clearError();
                         }}
                     />

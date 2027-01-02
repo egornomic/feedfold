@@ -139,9 +139,8 @@ export function ArticleCard({
         grouped ? layout.heading.length : 0,
     );
     const related = story && !disclosure;
-    const sameSource = !grouped && story?.source;
-    const date = article.publishedAt ?? article.discoveredAt;
-    const postLabel = xPostLabel(article.xPostKind);
+    const sharedSource = !grouped && story?.source ? story : undefined;
+    const descriptionId = `article-${article.id}-rules`;
     const stateActions = (
         <CardActions article={article} label={label} actions={actions} />
     );
@@ -150,7 +149,7 @@ export function ArticleCard({
             className={
                 "article-list-item" +
                 `${related ? " is-related" : ""}` +
-                `${sameSource ? " same-source" : ""}` +
+                `${sharedSource ? " same-source" : ""}` +
                 `${story?.articles.at(-1) === article ? " story-end" : ""}` +
                 `${article.isRead ? " is-read" : ""}`
             }
@@ -165,11 +164,7 @@ export function ArticleCard({
                 }
                 ref={focusRow}
                 type="button"
-                aria-describedby={
-                    article.hiddenByRuleIds
-                        ? `article-${article.id}-rules`
-                        : undefined
-                }
+                aria-describedby={article.hiddenByRuleIds && descriptionId}
                 {...onIntent(article)}
                 onClick={(event) =>
                     actions.openArticle(article, event.detail === 0)
@@ -198,48 +193,18 @@ export function ArticleCard({
                     >
                         {label}
                     </span>
-                    <span className="article-list-meta">
-                        {!grouped && !story?.source && (
-                            <>
-                                <span className="article-feed-identity">
-                                    <span
-                                        className="feed-name truncate"
-                                        dir="auto"
-                                    >
-                                        {article.feedTitle}
-                                    </span>
-                                </span>
-                                {article.media && (
-                                    <span
-                                        className={`article-media-badge ${article.media.type}`}
-                                    >
-                                        {mediaTypeLabel(article)}
-                                    </span>
-                                )}
-                            </>
-                        )}
-                        {postLabel && <span>{postLabel}</span>}
-                        {disclosure}
-                        {sameSource && stateActions}
-                        <time
-                            dateTime={date}
-                            title={
-                                grouped
-                                    ? new Date(date).toLocaleString()
-                                    : undefined
-                            }
-                        >
-                            <bdi>
-                                {sameSource
-                                    ? storyTimeLabel(date, story.kind)
-                                    : articleDate(article)}
-                            </bdi>
-                        </time>
-                    </span>
+                    <CardMetadata
+                        article={article}
+                        grouped={grouped}
+                        sharedSource={sharedSource}
+                        disclosure={disclosure}
+                    >
+                        {sharedSource && stateActions}
+                    </CardMetadata>
                     {article.hiddenByRuleIds ? (
                         <HiddenRules
                             ids={article.hiddenByRuleIds}
-                            listDescriptionId={`article-${article.id}-rules`}
+                            listDescriptionId={descriptionId}
                         />
                     ) : null}
                     {!grouped &&
@@ -256,7 +221,57 @@ export function ArticleCard({
                     ) : null}
                 </span>
             </div>
-            {!sameSource && stateActions}
+            {!sharedSource && stateActions}
         </div>
+    );
+}
+
+function CardMetadata({
+    article,
+    grouped,
+    sharedSource,
+    disclosure,
+    children,
+}: {
+    article: Article;
+    grouped: boolean;
+    sharedSource: StoryGroup | undefined;
+    disclosure: ReactNode;
+    children: ReactNode;
+}) {
+    const date = article.publishedAt ?? article.discoveredAt;
+    const postLabel = xPostLabel(article.xPostKind);
+    return (
+        <span className="article-list-meta">
+            {!grouped && !sharedSource && (
+                <>
+                    <span className="article-feed-identity">
+                        <span className="feed-name truncate" dir="auto">
+                            {article.feedTitle}
+                        </span>
+                    </span>
+                    {article.media && (
+                        <span
+                            className={`article-media-badge ${article.media.type}`}
+                        >
+                            {mediaTypeLabel(article)}
+                        </span>
+                    )}
+                </>
+            )}
+            {postLabel && <span>{postLabel}</span>}
+            {disclosure}
+            {children}
+            <time
+                dateTime={date}
+                title={grouped ? new Date(date).toLocaleString() : undefined}
+            >
+                <bdi>
+                    {sharedSource
+                        ? storyTimeLabel(date, sharedSource.kind)
+                        : articleDate(article)}
+                </bdi>
+            </time>
+        </span>
     );
 }

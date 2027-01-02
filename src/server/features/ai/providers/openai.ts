@@ -1,5 +1,5 @@
 import type { AiProviderAdapter } from "../types.js";
-import { Answer, refused, tokenCount, unfinished } from "./answer.js";
+import { Answer, refused, tokenUsage, unfinished } from "./answer.js";
 import { endpoint, postJson, record, records } from "./http.js";
 
 const id = "openai";
@@ -40,62 +40,66 @@ export function openaiProvider(
                 },
                 request.signal,
             );
-            if (response.status !== "completed") {
-                if (
-                    record(response.incomplete_details)?.reason ===
-                    "content_filter"
-                ) {
-                    refused(id);
-                }
-                unfinished(id);
-            }
-
-            const answer = new Answer();
-            for (const item of records(response.output)) {
-                for (const block of records(item.content)) {
-                    if (block.type === "refusal") {
-                        refused(id);
-                    }
-                    if (
-                        block.type !== "output_text" ||
-                        typeof block.text !== "string"
-                    ) {
-                        continue;
-                    }
-                    const offset = answer.append(block.text);
-                    if (!request.webSearch) {
-                        continue;
-                    }
-                    for (const annotation of records(block.annotations)) {
-                        const { start_index: start, end_index: end } =
-                            annotation;
-                        if (
-                            annotation.type !== "url_citation" ||
-                            typeof start !== "number" ||
-                            typeof end !== "number" ||
-                            !Number.isInteger(start) ||
-                            !Number.isInteger(end) ||
-                            start < 0 ||
-                            end <= start ||
-                            end > block.text.length
-                        ) {
-                            continue;
-                        }
-                        const source = answer.source(
-                            annotation.url,
-                            annotation.title,
-                        );
-                        if (source !== null) {
-                            answer.cite(offset + start, offset + end, [source]);
-                        }
-                    }
-                }
-            }
-            const usage = record(response.usage);
-            return answer.finish(id, {
-                inputTokens: tokenCount(usage?.input_tokens),
-                outputTokens: tokenCount(usage?.output_tokens),
-            });
+            return readAnswer(response, !!request.webSearch);
         },
     };
+}
+
+function readAnswer(response: Record<string, unknown>, search: boolean) {
+    if (response.status !== "completed") {
+        if (record(response.incomplete_details)?.reason === "content_filter") {
+            refused(id);
+        }
+        unfinished(id);
+    }
+
+    const answer = new Answer();
+    const blocks = records(response.output).flatMap((item) =>
+        records(item.content),
+    );
+    for (const block of blocks) {
+        if (block.type === "refusal") {
+            refused(id);
+        }
+        if (block.type !== "output_text" || typeof block.text !== "string") {
+            continue;
+        }
+        const offset = answer.append(block.text);
+        if (search) {
+            citeAnnotations(
+                answer,
+                block.annotations,
+                offset,
+                block.text.length,
+            );
+        }
+    }
+    return answer.finish(id, tokenUsage(record(response.usage)));
+}
+
+function citeAnnotations(
+    answer: Answer,
+    annotations: unknown,
+    offset: number,
+    length: number,
+) {
+    for (const annotation of records(annotations)) {
+        const { start_index: start, end_index: end } = annotation;
+        if (
+            annotation.type !== "url_citation" ||
+            typeof start !== "number" ||
+            typeof end !== "number" ||
+            !Number.isInteger(start) ||
+            !Number.isInteger(end) ||
+            start < 0 ||
+            end <= start ||
+            end > length
+        ) {
+            continue;
+        }
+        const source = answer.source(annotation.url, annotation.title);
+        if (source !== null) {
+            answer.cite(offset + start, offset + end, [source]);
+        }
+    }
 }

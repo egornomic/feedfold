@@ -41,8 +41,14 @@ interface ManagementRoute {
     kind: "feeds" | "rules";
 }
 
-export type SettingsCategory =
-    "appearance" | "reading" | "feeds" | "ai" | "account";
+const settingsCategories = [
+    "appearance",
+    "reading",
+    "feeds",
+    "ai",
+    "account",
+] as const;
+export type SettingsCategory = (typeof settingsCategories)[number];
 
 interface SettingsRoute {
     kind: "settings";
@@ -66,7 +72,7 @@ function normalizedBasePath(basePath: string): string {
     return withLeadingSlash === "/" ? "" : withLeadingSlash.replace(/\/+$/, "");
 }
 
-function positiveId(segment: string | undefined): number | null {
+function positiveId(segment: string | null | undefined): number | null {
     if (!segment || !/^\d+$/.test(segment)) {
         return null;
     }
@@ -74,16 +80,33 @@ function positiveId(segment: string | undefined): number | null {
     return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-function articleState(segment: string | undefined): ArticleState | null {
-    if (
-        segment === "unread" ||
-        segment === "all" ||
-        segment === "read" ||
-        segment === "saved"
-    ) {
-        return segment;
+const articleStates = ["unread", "all", "read", "saved"] as const;
+
+function articleState(segment: string | undefined) {
+    return articleStates.find((state) => state === segment);
+}
+
+function addFeedRoute(
+    path: string,
+    params: URLSearchParams,
+): AddFeedRoute | null {
+    if (path === "feeds/add") {
+        const sourceType = parseFeedSourceType(params.get("type"));
+        return {
+            kind: "add-feed",
+            sourceUrl: "",
+            ...(sourceType && { sourceType }),
+        };
     }
-    return null;
+    try {
+        const sourceUrl = decodeURIComponent(path.slice("feeds/add/".length));
+        return {
+            kind: "add-feed",
+            sourceUrl: xTimeline(sourceUrl)?.profileUrl ?? sourceUrl,
+        };
+    } catch {
+        return null;
+    }
 }
 
 export function readerRoute(
@@ -116,116 +139,91 @@ export function matchAppRoute(
     if (!relativePath) {
         return DEFAULT_READER_ROUTE;
     }
-    const segments = relativePath.split("/");
     const params = new URLSearchParams(search);
-    const query = params.get("q")?.trim() ?? "";
+    const query = params.get("q") ?? "";
 
-    if (relativePath === "rules/hidden") {
-        const feedId = positiveId(params.get("feed") ?? undefined);
-        if (feedId === null && params.has("feed")) {
-            return null;
-        }
-        return readerRoute(feedScope(feedId), "hidden", query);
-    }
-
-    if (segments[0] === "feeds" && segments[1] === "add") {
-        if (segments.length === 2) {
-            const sourceType = parseFeedSourceType(params.get("type"));
-            return {
-                kind: "add-feed",
-                sourceUrl: "",
-                ...(sourceType && { sourceType }),
-            };
-        }
-        try {
-            const sourceUrl = decodeURIComponent(segments.slice(2).join("/"));
-            if (sourceUrl) {
-                return {
-                    kind: "add-feed",
-                    sourceUrl: xTimeline(sourceUrl)?.profileUrl ?? sourceUrl,
-                };
+    switch (relativePath) {
+        case "feeds":
+        case "rules":
+            return { kind: relativePath };
+        case "rules/hidden": {
+            const feedId = positiveId(params.get("feed"));
+            if (feedId === null && params.has("feed")) {
+                return null;
             }
-        } catch {
-            return null;
+            return readerRoute(feedScope(feedId), "hidden", query);
         }
     }
 
-    if (segments[0] === "settings") {
-        if (segments.length === 1) {
-            return { kind: "settings", category: "appearance" };
-        }
-        const category = segments[1];
-        if (
-            segments.length === 2 &&
-            (category === "appearance" ||
-                category === "reading" ||
-                category === "feeds" ||
-                category === "ai" ||
-                category === "account")
-        ) {
-            return { kind: "settings", category };
-        }
+    const segments = relativePath.split("/");
+    const [page, target, filter] = segments;
+    if (page === "feeds" && target === "add") {
+        return addFeedRoute(relativePath, params);
     }
-
-    if (segments.length === 1) {
-        const [page] = segments;
-        if (page === "feeds" || page === "rules") {
-            return { kind: page };
-        }
+    if (page === "settings" && filter === undefined) {
+        const category = settingsCategories.find(
+            (item) => item === (target ?? "appearance"),
+        );
+        return category ? { kind: "settings", category } : null;
     }
+    return matchReaderPath(segments, query);
+}
 
-    if (segments[0] === "articles" && segments.length === 2) {
-        const state = articleState(segments[1]);
+function matchReaderPath(
+    segments: string[],
+    query: string,
+): ReaderRoute | ArticleRoute | null {
+    if (segments.length > 3) {
+        return null;
+    }
+    const [page, target, filter] = segments;
+    if (page === "articles" && filter === undefined) {
+        const state = articleState(target);
         if (state) {
             return readerRoute(ALL_FEEDS, state, query);
         }
-        const id = positiveId(segments[1]);
-        if (id !== null) {
-            return { kind: "article", articleId: id };
-        }
+        const articleId = positiveId(target);
+        return articleId === null ? null : { kind: "article", articleId };
     }
-
-    if (
-        (segments[0] === "feeds" || segments[0] === "folders") &&
-        segments.length === 3
-    ) {
-        const id = positiveId(segments[1]);
-        const state = articleState(segments[2]);
-        if (id !== null && state) {
-            return readerRoute(
-                {
-                    scope: segments[0] === "feeds" ? "feed" : "folder",
-                    scopeId: id,
-                },
-                state,
-                query,
-            );
-        }
+    if (page !== "feeds" && page !== "folders") {
+        return null;
     }
-
-    return null;
+    const scopeId = positiveId(target);
+    const state = articleState(filter);
+    if (scopeId === null || !state) {
+        return null;
+    }
+    return readerRoute(
+        { scope: page === "feeds" ? "feed" : "folder", scopeId },
+        state,
+        query,
+    );
 }
 
 export function appRoutePath(route: AppRoute): string {
-    if (route.kind === "article") {
-        return `/articles/${route.articleId}`;
-    }
-    if (route.kind === "add-feed") {
-        return route.sourceUrl
-            ? `/feeds/add/${encodeURIComponent(route.sourceUrl)}`
-            : route.sourceType
-              ? `/feeds/add?type=${route.sourceType}`
-              : "/feeds/add";
-    }
-    if (route.kind === "settings") {
-        return route.category === "appearance"
-            ? "/settings"
-            : `/settings/${route.category}`;
-    }
-    if (route.kind !== "reader") {
-        return `/${route.kind}`;
+    switch (route.kind) {
+        case "article":
+            return `/articles/${route.articleId}`;
+        case "add-feed":
+            if (route.sourceUrl) {
+                return `/feeds/add/${encodeURIComponent(route.sourceUrl)}`;
+            }
+            return route.sourceType
+                ? `/feeds/add?type=${route.sourceType}`
+                : "/feeds/add";
+        case "settings":
+            return route.category === "appearance"
+                ? "/settings"
+                : `/settings/${route.category}`;
+        case "feeds":
+        case "rules":
+            return `/${route.kind}`;
     }
 
+    return readerPath(route);
+}
+
+function readerPath(route: ReaderRoute) {
     const query = new URLSearchParams();
     let path: string;
     if (route.state === "hidden") {
@@ -233,11 +231,11 @@ export function appRoutePath(route: AppRoute): string {
         if (route.scope === "feed") {
             query.set("feed", String(route.scopeId));
         }
+    } else if (route.scope === "all") {
+        path = `/articles/${route.state}`;
     } else {
-        path =
-            route.scope === "all"
-                ? `/articles/${route.state}`
-                : `/${route.scope === "feed" ? "feeds" : "folders"}/${route.scopeId}/${route.state}`;
+        const page = route.scope === "feed" ? "feeds" : "folders";
+        path = `/${page}/${route.scopeId}/${route.state}`;
     }
     if (route.search.trim()) {
         query.set("q", route.search.trim());

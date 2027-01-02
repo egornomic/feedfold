@@ -165,6 +165,26 @@ export interface SubscriptionProps {
     onExit: () => void;
 }
 
+function publishedPresentation(
+    preview: FeedPreview,
+    sourceType: AddFeedSourceType,
+) {
+    if (preview.shorts) {
+        return {
+            source: feedSources.youtube,
+            title: "Review channel",
+            description: `Your feed starts with up to ${INITIAL_ARTICLE_LIMIT} recent videos.`,
+        };
+    }
+    return {
+        source: preview.xExtras ? feedSources.x : feedSources[sourceType],
+        title: "This feed is ready",
+        description: preview.xExtras
+            ? `Start with up to ${INITIAL_ARTICLE_LIMIT} matching posts, plus earlier posts in those threads.`
+            : "Check the recent entries, then choose its name and folder.",
+    };
+}
+
 export function AddFeedReview({
     review,
     feeds,
@@ -183,15 +203,8 @@ export function AddFeedReview({
     const edits = useLibraryEdits();
     const published = review.kind === "published" ? review.preview : null;
     const web = review.kind === "web" ? review.analysis : null;
-    const source =
-        feedSources[
-            published?.shorts
-                ? "youtube"
-                : published?.xExtras
-                  ? "x"
-                  : sourceType
-        ];
-    const SelectedSourceIcon = source.icon;
+    const presentation =
+        published && publishedPresentation(published, sourceType);
     const [title, setTitle] = useState(() =>
         suggestedFeedTitle(
             review.kind === "published"
@@ -267,7 +280,7 @@ export function AddFeedReview({
     );
     const confirmation = (
         <FeedConfirmationBar
-            addLabel={published ? source.add : "Add web feed"}
+            addLabel={presentation?.source.add ?? "Add web feed"}
             title={title}
             folderId={folderId}
             folders={folders}
@@ -279,7 +292,8 @@ export function AddFeedReview({
         />
     );
 
-    if (published) {
+    if (published && presentation) {
+        const SelectedSourceIcon = presentation.source.icon;
         return (
             <form className="add-feed-stage" aria-busy={saving} onSubmit={save}>
                 <header className="add-feed-stage-heading add-feed-review-heading">
@@ -288,17 +302,9 @@ export function AddFeedReview({
                             Step 3 of 3 · Review and add
                         </span>
                         <h2 ref={headingRef} tabIndex={-1}>
-                            {published.shorts
-                                ? "Review channel"
-                                : "This feed is ready"}
+                            {presentation.title}
                         </h2>
-                        <p>
-                            {published.shorts
-                                ? `Your feed starts with up to ${INITIAL_ARTICLE_LIMIT} recent videos.`
-                                : published.xExtras
-                                  ? `Start with up to ${INITIAL_ARTICLE_LIMIT} matching posts, plus earlier posts in those threads.`
-                                  : "Check the recent entries, then choose its name and folder."}
-                        </p>
+                        <p>{presentation.description}</p>
                     </div>
                     <button
                         className="quiet-button"

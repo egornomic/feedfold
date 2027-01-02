@@ -225,6 +225,14 @@ export function useArticleQueue({
         setArticles,
     ]);
 
+    function openPosition(current: Article[]): QueuePosition | null {
+        const index = current.findIndex(
+            ({ id }) => id === route.routedArticleId,
+        );
+        const article = current[index];
+        return article ? { article, index } : null;
+    }
+
     // Next needs the same queue as the list before React renders the new page.
     // Either caller can arrive first. Apply each result only once.
     function applyPages(
@@ -232,20 +240,19 @@ export function useArticleQueue({
     ) {
         const previous = applied.current;
         const sameQueue = previous?.key === requestKey;
-        const reset =
+        const refresh =
             sameQueue &&
-            previous.reconciliationRevision !== reconciliationRevision;
+            previous.reconciliationRevision === reconciliationRevision;
         if (
             !result.data ||
-            (sameQueue &&
-                !reset &&
+            (refresh &&
                 previous.data === result.data &&
                 previous.updatedAt === result.dataUpdatedAt)
         ) {
             return;
         }
         // A server event can replace the refetch awaited by an explicit change.
-        if (reset && (result.isFetching || result.isStale)) {
+        if (sameQueue && !refresh && (result.isFetching || result.isStale)) {
             return;
         }
         const current = getArticles();
@@ -253,23 +260,16 @@ export function useArticleQueue({
         const returning =
             target &&
             appRoutePath(target.route) === appRoutePath(route.readerRoute);
-        const index = current.findIndex(
-            ({ id }) => id === route.routedArticleId,
-        );
-        const open = current[index];
+        const position = returning ? target : openPosition(current);
         const extend =
             !sameQueue && route.routedArticleId !== null && anchor === null;
-        const mode = extend
-            ? "extend"
-            : sameQueue && !reset
-              ? "refresh"
-              : "replace";
+        const mode = extend ? "extend" : refresh ? "refresh" : "replace";
         const { articles, incomplete } = reconcileArticles(
             current,
             result.data.pages,
             request,
             mode,
-            returning ? target : open ? { article: open, index } : null,
+            position,
             flags.current,
         );
         applied.current = {

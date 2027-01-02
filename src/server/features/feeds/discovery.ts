@@ -100,6 +100,59 @@ async function fetchSource(
     }
 }
 
+function pageFeedLinks(page: { url: string; source: string }) {
+    const candidates = new Set<string>();
+    const pageFeed = new URL(page.url);
+    const self = pageFeed.href;
+    const add = (href: string | null): void => {
+        const value = parseHttpUrl(href, page.url)?.href;
+        if (value) {
+            candidates.add(value);
+        }
+    };
+    const dom = new JSDOM(page.source, { url: page.url });
+    const title = dom.window.document.title.trim();
+    try {
+        for (const link of dom.window.document.querySelectorAll<HTMLLinkElement>(
+            'link[rel~="alternate"][href]',
+        )) {
+            if (
+                !FEED_MIME_TYPES.has(mediaType(link.type)) &&
+                !isFeedReference(`${link.title} ${link.href}`)
+            ) {
+                continue;
+            }
+            add(link.getAttribute("href"));
+        }
+        for (const link of dom.window.document.querySelectorAll<HTMLAnchorElement>(
+            "a[href]",
+        )) {
+            const href = link.getAttribute("href") ?? "";
+            if (!isFeedReference(`${link.textContent ?? ""} ${href}`)) {
+                continue;
+            }
+            add(href);
+        }
+    } finally {
+        dom.window.close();
+    }
+    const pagePath = pageFeed.pathname.replace(/\/+$/, "");
+    if (pagePath && !pagePath.endsWith(".atom")) {
+        pageFeed.pathname = `${pagePath}.atom`;
+        pageFeed.hash = "";
+        add(pageFeed.href);
+    }
+    for (const path of COMMON_FEED_PATHS) {
+        add(path);
+    }
+
+    candidates.delete(self);
+    return {
+        candidates,
+        title: title || pageFeed.hostname.replace(/^www\./, "") || page.url,
+    };
+}
+
 export async function discoverFeed(
     inputUrl: string,
     timeoutMs: number,
@@ -171,53 +224,7 @@ export async function discoverFeed(
         return page;
     }
 
-    const candidates: string[] = [];
-    const seen = new Set([new URL(page.url).toString()]);
-    const add = (href: string | null): void => {
-        const value = parseHttpUrl(href, page.url)?.href;
-        if (!value || seen.has(value)) {
-            return;
-        }
-        seen.add(value);
-        candidates.push(value);
-    };
-    const dom = new JSDOM(page.source, { url: page.url });
-    const title = dom.window.document.title.trim();
-    try {
-        for (const link of dom.window.document.querySelectorAll<HTMLLinkElement>(
-            'link[rel~="alternate"][href]',
-        )) {
-            if (
-                !FEED_MIME_TYPES.has(mediaType(link.type)) &&
-                !isFeedReference(`${link.title} ${link.href}`)
-            ) {
-                continue;
-            }
-            add(link.getAttribute("href"));
-        }
-        for (const link of dom.window.document.querySelectorAll<HTMLAnchorElement>(
-            "a[href]",
-        )) {
-            const href = link.getAttribute("href") ?? "";
-            if (!isFeedReference(`${link.textContent ?? ""} ${href}`)) {
-                continue;
-            }
-            add(href);
-        }
-    } finally {
-        dom.window.close();
-    }
-    const pageFeed = new URL(page.url);
-    const pagePath = pageFeed.pathname.replace(/\/+$/, "");
-    if (pagePath && !pagePath.endsWith(".atom")) {
-        pageFeed.pathname = `${pagePath}.atom`;
-        pageFeed.hash = "";
-        add(pageFeed.href);
-    }
-    for (const path of COMMON_FEED_PATHS) {
-        add(path);
-    }
-
+    const { candidates, title } = pageFeedLinks(page);
     for (const candidate of candidates) {
         try {
             const result = await visit(candidate);
@@ -253,6 +260,6 @@ export async function discoverFeed(
     return {
         kind: "web_page",
         pageUrl: page.url,
-        title: title || pageFeed.hostname.replace(/^www\./, "") || page.url,
+        title,
     };
 }

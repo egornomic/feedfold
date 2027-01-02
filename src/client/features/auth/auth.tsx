@@ -23,6 +23,40 @@ import { interactionMotionIsInstant } from "../../ui/motion";
 import { AccountBrand } from "../landing/entry-motion";
 import "./authentication.css";
 
+const signIn = {
+    heading: (
+        <>
+            Sign <em>in</em>
+        </>
+    ),
+    action: "Sign in",
+    progress: "Signing in",
+    passkey: "Waiting for passkey",
+    cancelled: "Passkey sign-in was cancelled or timed out.",
+    username: { maxLength: LOGIN_USERNAME_MAX_LENGTH },
+    password: { autoComplete: "current-password" },
+};
+const createAccount = {
+    heading: (
+        <>
+            Create <em>account</em>
+        </>
+    ),
+    action: "Create account",
+    progress: "Creating account",
+    passkey: "Creating passkey",
+    cancelled: "Passkey creation was cancelled or timed out.",
+    username: {
+        minLength: USERNAME_MIN_LENGTH,
+        maxLength: USERNAME_MAX_LENGTH,
+    },
+    password: {
+        "aria-describedby": "password-hint",
+        autoComplete: "new-password",
+        minLength: PASSWORD_MIN_LENGTH,
+    },
+};
+
 export function LoginForm({
     joining,
     config,
@@ -49,6 +83,7 @@ export function LoginForm({
     const registrationAvailable = config?.registrationAvailable ?? false;
     const passkeysAvailable = config?.passkeysAvailable;
     const registering = registrationAvailable && joining;
+    const mode = registering ? createAccount : signIn;
     const heading = useRef<HTMLHeadingElement>(null);
     useLayoutEffect(() => {
         if (interactionMotionIsInstant()) {
@@ -100,11 +135,7 @@ export function LoginForm({
                 caught instanceof DOMException &&
                 caught.name === "NotAllowedError"
             ) {
-                setError(
-                    registering
-                        ? "Passkey creation was cancelled or timed out."
-                        : "Passkey sign-in was cancelled or timed out.",
-                );
+                setError(mode.cancelled);
             } else {
                 setError(errorMessage(caught));
             }
@@ -112,13 +143,10 @@ export function LoginForm({
     });
     const usingPasskey = isPending && variables === "passkey";
     const submitting = isPending && variables === "password";
+    const inviteRequired = registering && registrationMode === "invite";
     const needsDetails =
-        registering &&
-        (username.trim().length < USERNAME_MIN_LENGTH ||
-            (registrationMode === "invite" &&
-                inviteCode.length !== INVITE_CODE_LENGTH));
-    const actionLabel = registering ? "Create account" : "Sign in";
-    const progressLabel = registering ? "Creating account" : "Signing in";
+        (registering && username.trim().length < USERNAME_MIN_LENGTH) ||
+        (inviteRequired && inviteCode.length !== INVITE_CODE_LENGTH);
     const spinner = (
         <LoaderCircle className="spin" aria-hidden="true" size={16} />
     );
@@ -140,15 +168,16 @@ export function LoginForm({
                 }}
             >
                 {usingPasskey ? (
-                    spinner
+                    <>
+                        {spinner}
+                        {mode.passkey}
+                    </>
                 ) : (
-                    <KeyRound aria-hidden="true" size={16} />
+                    <>
+                        <KeyRound aria-hidden="true" size={16} />
+                        {mode.action} with a passkey
+                    </>
                 )}
-                {usingPasskey
-                    ? registering
-                        ? "Creating passkey"
-                        : "Waiting for passkey"
-                    : `${actionLabel} with a passkey`}
             </button>
             <div className="auth-divider">
                 <span>or</span>
@@ -170,15 +199,7 @@ export function LoginForm({
                 </button>
             </div>
             <h1 id="auth-heading" ref={heading} tabIndex={-1}>
-                {registering ? (
-                    <>
-                        Create <em>account</em>
-                    </>
-                ) : (
-                    <>
-                        Sign <em>in</em>
-                    </>
-                )}
+                {mode.heading}
             </h1>
             <form
                 ref={form}
@@ -200,21 +221,14 @@ export function LoginForm({
                             autoCapitalize="none"
                             spellCheck={false}
                             required
-                            minLength={
-                                registering ? USERNAME_MIN_LENGTH : undefined
-                            }
-                            maxLength={
-                                registering
-                                    ? USERNAME_MAX_LENGTH
-                                    : LOGIN_USERNAME_MAX_LENGTH
-                            }
+                            {...mode.username}
                             value={username}
                             onChange={(event) =>
                                 setUsername(event.target.value)
                             }
                         />
                     </label>
-                    {registering && registrationMode === "invite" ? (
+                    {inviteRequired ? (
                         <label className="form-field" htmlFor="auth-invite">
                             <span>Invite code</span>
                             <input
@@ -254,16 +268,8 @@ export function LoginForm({
                         name="password"
                         type="password"
                         aria-labelledby="password-label"
-                        aria-describedby={
-                            registering ? "password-hint" : undefined
-                        }
-                        autoComplete={
-                            registering ? "new-password" : "current-password"
-                        }
+                        {...mode.password}
                         required
-                        minLength={
-                            registering ? PASSWORD_MIN_LENGTH : undefined
-                        }
                         maxLength={PASSWORD_MAX_LENGTH}
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
@@ -278,11 +284,16 @@ export function LoginForm({
                     type="submit"
                     disabled={isPending}
                 >
-                    {submitting ? progressLabel : actionLabel}
                     {submitting ? (
-                        spinner
+                        <>
+                            {mode.progress}
+                            {spinner}
+                        </>
                     ) : (
-                        <ArrowRight aria-hidden="true" size={20} />
+                        <>
+                            {mode.action}
+                            <ArrowRight aria-hidden="true" size={20} />
+                        </>
                     )}
                 </button>
             </form>

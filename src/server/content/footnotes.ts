@@ -80,6 +80,23 @@ function numberedNote(root: ParentNode, label: string) {
     return matches.length === 1 ? matches[0] : null;
 }
 
+function markBacklinks(
+    note: HTMLElement,
+    link: HTMLAnchorElement,
+    article: URL | null,
+) {
+    const marker = referenceMarker(link);
+    for (const back of note.querySelectorAll('a[href*="#"]')) {
+        const destination = fragmentId(back, article);
+        if (
+            destination &&
+            (marker ? destination === marker : back.textContent.trim() === "↩")
+        ) {
+            back.setAttribute("data-reader-note-back", "");
+        }
+    }
+}
+
 // Resolve publisher IDs before sanitization. Only inert, article-local keys
 // reach the reader, even when several articles use the same fragment names.
 export function markFootnotes(
@@ -118,18 +135,7 @@ export function markFootnotes(
         note.dataset.readerNote = id;
         link.dataset.readerNoteRef = id;
         link.removeAttribute("title");
-        const marker = referenceMarker(link);
-        for (const back of note.querySelectorAll('a[href*="#"]')) {
-            const destination = fragmentId(back, article);
-            if (
-                destination &&
-                (marker
-                    ? destination === marker
-                    : back.textContent.trim() === "↩")
-            ) {
-                back.setAttribute("data-reader-note-back", "");
-            }
-        }
+        markBacklinks(note, link, article);
     }
     if (endnotes.children.length) {
         container.append(endnotes);
@@ -167,31 +173,40 @@ export function articleSerializer(document: Document) {
             ),
         );
         for (const group of originals) {
-            const missing: HTMLElement[] = [];
-            let last: HTMLElement | undefined;
-            for (const note of group) {
-                const key = note.dataset.readerNote;
-                const current = retained.get(key);
-                if (current) {
-                    current.before(...missing.splice(0));
-                    last = current;
-                } else if (referenced.has(key)) {
-                    missing.push(note);
-                }
-            }
-            if (!missing.length) {
-                continue;
-            }
-            if (last) {
-                last.after(...missing);
-            } else if (missing[0]?.tagName === "LI") {
-                const list = document.createElement("ol");
-                list.append(...missing);
-                article.append(list);
-            } else {
-                article.append(...missing);
-            }
+            restoreEndnotes(article, group, referenced, retained);
         }
         return article.innerHTML;
     };
+}
+
+function restoreEndnotes(
+    article: HTMLElement,
+    group: HTMLElement[],
+    referenced: Set<string | undefined>,
+    retained: Map<string | undefined, HTMLElement>,
+) {
+    const missing: HTMLElement[] = [];
+    let last: HTMLElement | undefined;
+    for (const note of group) {
+        const key = note.dataset.readerNote;
+        const current = retained.get(key);
+        if (current) {
+            current.before(...missing.splice(0));
+            last = current;
+        } else if (referenced.has(key)) {
+            missing.push(note);
+        }
+    }
+    if (!missing.length) {
+        return;
+    }
+    if (last) {
+        last.after(...missing);
+    } else if (missing[0]?.tagName === "LI") {
+        const list = article.ownerDocument.createElement("ol");
+        list.append(...missing);
+        article.append(list);
+    } else {
+        article.append(...missing);
+    }
 }

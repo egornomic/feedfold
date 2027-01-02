@@ -100,6 +100,25 @@ export interface FeedPreviews {
     current: Map<number, FeedPreview>;
 }
 
+function cachedPreview(
+    previews: FeedPreviews,
+    key: number,
+    rows: QueueEntry[],
+) {
+    const prior = previews.previous.get(key);
+    if (prior?.ids.length !== rows.length) {
+        return;
+    }
+    const unchanged = rows.every(
+        ({ id }, index) => id === prior.ids[index] && !previews.edited.has(id),
+    );
+    if (!unchanged) {
+        return;
+    }
+    previews.current.set(key, prior);
+    return prior.headlines;
+}
+
 // Order stays local to each feed. Only the overview limits the number of
 // stories, and a direct link reserves one slot for its entire story.
 export function feedHeadlines(
@@ -120,25 +139,18 @@ export function feedHeadlines(
         }
         // A linked preview can replace the second story. Only reuse ordinary
         // previews with exactly the same visible articles in the same order.
-        const key = preview && !linked ? rows[0].feedId : null;
-        if (previews && key !== null) {
-            const prior = previews.previous.get(key);
-            if (
-                prior?.ids.length === rows.length &&
-                rows.every(
-                    ({ id }, index) =>
-                        id === prior.ids[index] && !previews.edited.has(id),
-                )
-            ) {
-                previews.current.set(key, prior);
-                return prior.headlines;
-            }
+        const ordinaryPreview = preview && !linked;
+        const key = ordinaryPreview ? rows[0].feedId : null;
+        const cached =
+            previews && key !== null && cachedPreview(previews, key, rows);
+        if (cached) {
+            return cached;
         }
         // Only these titles can affect this feed's stories and word weights.
         const ids = rows.map((row) => row.id);
         const titles = load(ids);
         const matches = matchHeadlines(titles, "feed");
-        const stories = group(rows, titles, matches, preview && !linked);
+        const stories = group(rows, titles, matches, ordinaryPreview);
         const anchor =
             linked &&
             stories.find(

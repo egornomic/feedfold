@@ -130,6 +130,37 @@ export class FeedRepository {
         );
     }
 
+    private ignorePastPosts(
+        existing: Feed,
+        input: FeedUpdateInput,
+        sourceId: number,
+    ) {
+        // Enabling a category must not deliver the old posts we already saw
+        // while it was off. Read and saved articles keep their existing links.
+        const enableReplies =
+            input.xPosts?.includeReplies &&
+            existing.xPosts?.includeReplies === false;
+        const enableRetweets =
+            input.xPosts?.includeRetweets &&
+            existing.xPosts?.includeRetweets === false;
+        const enableShorts =
+            input.includeShorts && existing.includeShorts === false;
+        if (enableReplies || enableRetweets || enableShorts) {
+            this.sqlite
+                .prepare(`INSERT OR IGNORE INTO ignored_feed_articles (feed_id, external_id)
+                    SELECT ?, external_id FROM articles
+                    WHERE source_id = ? AND (x_post_kind IN (?, ?)
+                        OR (? AND media_json ->> 'type' = 'short'))`)
+                .run(
+                    existing.id,
+                    sourceId,
+                    enableReplies ? "reply" : null,
+                    enableRetweets ? "repost" : null,
+                    enableShorts ? 1 : 0,
+                );
+        }
+    }
+
     updateFeed(
         userId: number,
         existing: Feed,
@@ -148,38 +179,18 @@ export class FeedRepository {
             (newSource && existing.title === existing.feedUrl
                 ? newSource.title
                 : existing.title);
-        const paused = input.paused ?? existing.paused;
+        const {
+            paused = existing.paused,
+            folderId = existing.folderId,
+            sortDirection = existing.sortDirection,
+        } = input;
         const sourceChanged = sourceId !== oldSourceId;
         const xPosts = applyXPostOptions(
             sourceChanged ? undefined : existing.xPosts,
             input.xPosts,
         );
-        // Enabling a category must not deliver the old posts we already saw
-        // while it was off. Read and saved articles keep their existing links.
-        const enableReplies =
-            input.xPosts?.includeReplies &&
-            existing.xPosts?.includeReplies === false;
-        const enableRetweets =
-            input.xPosts?.includeRetweets &&
-            existing.xPosts?.includeRetweets === false;
-        const enableShorts =
-            input.includeShorts && existing.includeShorts === false;
-        if (
-            !sourceChanged &&
-            (enableReplies || enableRetweets || enableShorts)
-        ) {
-            this.sqlite
-                .prepare(`INSERT OR IGNORE INTO ignored_feed_articles (feed_id, external_id)
-                    SELECT ?, external_id FROM articles
-                    WHERE source_id = ? AND (x_post_kind IN (?, ?)
-                        OR (? AND media_json ->> 'type' = 'short'))`)
-                .run(
-                    id,
-                    sourceId,
-                    enableReplies ? "reply" : null,
-                    enableRetweets ? "repost" : null,
-                    enableShorts ? 1 : 0,
-                );
+        if (!sourceChanged) {
+            this.ignorePastPosts(existing, input, sourceId);
         }
         this.sqlite
             .prepare(
@@ -193,15 +204,11 @@ export class FeedRepository {
             .run(
                 sourceId,
                 this.xMirrors.publicLinks(title),
-                input.folderId === undefined
-                    ? existing.folderId
-                    : input.folderId,
-                paused ? 1 : 0,
-                input.sortDirection === undefined
-                    ? existing.sortDirection
-                    : input.sortDirection,
-                xPosts.includeReplies ? 1 : 0,
-                xPosts.includeRetweets ? 1 : 0,
+                folderId,
+                Number(paused),
+                sortDirection,
+                Number(xPosts.includeReplies),
+                Number(xPosts.includeRetweets),
                 Number(sourceChanged || input.includeShorts !== undefined),
                 existing.sourceKind === "published"
                     ? youtubeShorts(feedUrl, input)

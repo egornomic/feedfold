@@ -99,6 +99,22 @@ export function ReaderPane({
         }
     }, [active.article.id, focusHeading, clearKeyboardFocus, stage]);
 
+    function placeholder(page: ArticleView | undefined) {
+        if (page?.contentLoaded) {
+            return;
+        }
+        if (page?.contentError) {
+            return (
+                <InlineError
+                    title="Could not load the article"
+                    detail={page.contentError}
+                    retry={queue.retryRoutedArticle}
+                />
+            );
+        }
+        return loading && <ArticleContentSkeleton />;
+    }
+
     function filterSelectedText(
         article: Article,
         text: string,
@@ -251,17 +267,7 @@ export function ReaderPane({
                                         />
                                     )
                                 }
-                                contentPlaceholder={
-                                    page?.contentLoaded ? undefined : page?.contentError ? (
-                                        <InlineError
-                                            title="Could not load the article"
-                                            detail={page.contentError}
-                                            retry={queue.retryRoutedArticle}
-                                        />
-                                    ) : (
-                                        loading && <ArticleContentSkeleton />
-                                    )
-                                }
+                                contentPlaceholder={placeholder(page)}
                             />
                         </motion.div>
                     );

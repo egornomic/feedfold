@@ -228,14 +228,12 @@ export function demoArticles(
                 ? null
                 : folderBranchIds(query.folderId, data.folders);
         const contains = query.search ? articleTextMatcher(query.search) : null;
-        return data.articles.filter((article) => {
+        const { state, feedId, anchorId } = query;
+        function inScope(article: Article) {
             if (ids && !ids.has(article.id)) {
                 return false;
             }
-            if (query.state !== "saved" && article.feedId === null) {
-                return false;
-            }
-            if (query.feedId !== undefined && article.feedId !== query.feedId) {
+            if (feedId !== undefined && article.feedId !== feedId) {
                 return false;
             }
             if (
@@ -244,19 +242,25 @@ export function demoArticles(
             ) {
                 return false;
             }
-            if (article.id === query.anchorId && query.state !== "hidden") {
+            return state === "saved" || article.feedId !== null;
+        }
+        function visible(article: Article) {
+            if (state === "saved") {
+                return article.isSaved;
+            }
+            const hidden = hiddenRuleIds(article).length > 0;
+            return state === "hidden"
+                ? hidden
+                : !hidden && articleMatchesState(article, state);
+        }
+        return data.articles.filter((article) => {
+            if (!inScope(article)) {
+                return false;
+            }
+            if (article.id === anchorId && state !== "hidden") {
                 return true;
             }
-            if (query.state !== "saved") {
-                const hidden = hiddenRuleIds(article).length > 0;
-                if (hidden !== (query.state === "hidden")) {
-                    return false;
-                }
-            }
-            if (
-                query.state !== "hidden" &&
-                !articleMatchesState(article, query.state)
-            ) {
+            if (!visible(article)) {
                 return false;
             }
             if (!contains) {

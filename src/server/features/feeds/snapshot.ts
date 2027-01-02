@@ -138,6 +138,69 @@ function articleEdit(
     return null;
 }
 
+function insertArticles(
+    sqlite: Sqlite.Database,
+    { sourceId, observedAt, sourceKind }: ReturnType<typeof updateSource>,
+    additions: ParsedArticle[],
+) {
+    if (!additions.length) {
+        return [];
+    }
+    return sqlite
+        .prepare<
+            {
+                sourceId: number;
+                observedAt: string;
+                webDate: string | null;
+                additions: string;
+            },
+            { id: number; externalId: string }
+        >(
+            `INSERT INTO articles (
+                   source_id, external_id, title, url, author, published_at, discovered_at,
+                   summary, image_url, media_json, feed_content_html, x_post_kind, x_quoted_id, x_thread_id,
+                   x_repost_sort_at
+                 )
+                 SELECT @sourceId, value ->> 'externalId', value ->> 'title', value ->> 'url',
+                   value ->> 'author', coalesce(value ->> 'publishedAt', @webDate), @observedAt,
+                   value ->> 'summary', value ->> 'imageUrl', value ->> 'media',
+                   value ->> 'feedContentHtml', value ->> 'xPostKind', value ->> 'xQuotedId', value ->> 'xThreadId',
+                   value ->> 'xRepostSortAt'
+                 FROM json_each(@additions)
+                 RETURNING id, external_id AS externalId`,
+        )
+        .all({
+            sourceId,
+            observedAt,
+            webDate: sourceKind === "web" ? observedAt : null,
+            additions: JSON.stringify(additions),
+        });
+}
+
+function updateArticles(
+    sqlite: Sqlite.Database,
+    edits: NonNullable<ReturnType<typeof articleEdit>>[],
+) {
+    sqlite
+        .prepare(
+            `UPDATE articles SET
+                   title = value ->> 'title', url = value ->> 'url', author = value ->> 'author',
+                   published_at = value ->> 'publishedAt', summary = value ->> 'summary',
+                   image_url = value ->> 'imageUrl', media_json = value ->> 'media',
+                   x_post_kind = value ->> 'xPostKind', x_quoted_id = value ->> 'xQuotedId',
+                   x_thread_id = value ->> 'xThreadId', x_repost_sort_at = value ->> 'xRepostSortAt',
+                   feed_content_html = value ->> 'feedContentHtml',
+                   content_html = CASE WHEN NOT (value ->> 'resetExtraction') THEN content_html END,
+                   content_source = CASE WHEN NOT (value ->> 'resetExtraction') THEN content_source END,
+                   extraction_status = CASE WHEN value ->> 'resetExtraction' THEN 'feed' ELSE extraction_status END,
+                   extraction_worker = CASE WHEN NOT (value ->> 'resetExtraction') THEN extraction_worker END,
+                   extraction_error = CASE WHEN NOT (value ->> 'resetExtraction') THEN extraction_error END,
+                   content_revision = content_revision + (value ->> 'revisionChanged')
+                 FROM json_each(?) WHERE articles.id = value ->> 'id'`,
+        )
+        .run(JSON.stringify(edits));
+}
+
 function storeArticles(
     sqlite: Sqlite.Database,
     source: ReturnType<typeof updateSource>,
@@ -193,60 +256,16 @@ function storeArticles(
 
     // Batch writes so the full-text index can merge a whole response
     // instead of flushing a new segment for each individual story.
-    if (additions.length) {
-        const inserted = sqlite
-            .prepare<
-                {
-                    sourceId: number;
-                    observedAt: string;
-                    webDate: string | null;
-                    additions: string;
-                },
-                { id: number; externalId: string }
-            >(
-                `INSERT INTO articles (
-                   source_id, external_id, title, url, author, published_at, discovered_at,
-                   summary, image_url, media_json, feed_content_html, x_post_kind, x_quoted_id, x_thread_id,
-                   x_repost_sort_at
-                 )
-                 SELECT @sourceId, value ->> 'externalId', value ->> 'title', value ->> 'url',
-                   value ->> 'author', coalesce(value ->> 'publishedAt', @webDate), @observedAt,
-                   value ->> 'summary', value ->> 'imageUrl', value ->> 'media',
-                   value ->> 'feedContentHtml', value ->> 'xPostKind', value ->> 'xQuotedId', value ->> 'xThreadId',
-                   value ->> 'xRepostSortAt'
-                 FROM json_each(@additions)
-                 RETURNING id, external_id AS externalId`,
-            )
-            .all({
-                sourceId,
-                observedAt,
-                webDate: sourceKind === "web" ? observedAt : null,
-                additions: JSON.stringify(additions),
-            });
-        for (const { id, externalId } of inserted) {
-            idsByExternalId.set(externalId, id);
-            changedArticleIds.add(id);
-        }
+    for (const { id, externalId } of insertArticles(
+        sqlite,
+        source,
+        additions,
+    )) {
+        idsByExternalId.set(externalId, id);
+        changedArticleIds.add(id);
     }
     if (edits.length) {
-        sqlite
-            .prepare(
-                `UPDATE articles SET
-                   title = value ->> 'title', url = value ->> 'url', author = value ->> 'author',
-                   published_at = value ->> 'publishedAt', summary = value ->> 'summary',
-                   image_url = value ->> 'imageUrl', media_json = value ->> 'media',
-                   x_post_kind = value ->> 'xPostKind', x_quoted_id = value ->> 'xQuotedId',
-                   x_thread_id = value ->> 'xThreadId', x_repost_sort_at = value ->> 'xRepostSortAt',
-                   feed_content_html = value ->> 'feedContentHtml',
-                   content_html = CASE WHEN NOT (value ->> 'resetExtraction') THEN content_html END,
-                   content_source = CASE WHEN NOT (value ->> 'resetExtraction') THEN content_source END,
-                   extraction_status = CASE WHEN value ->> 'resetExtraction' THEN 'feed' ELSE extraction_status END,
-                   extraction_worker = CASE WHEN NOT (value ->> 'resetExtraction') THEN extraction_worker END,
-                   extraction_error = CASE WHEN NOT (value ->> 'resetExtraction') THEN extraction_error END,
-                   content_revision = content_revision + (value ->> 'revisionChanged')
-                 FROM json_each(?) WHERE articles.id = value ->> 'id'`,
-            )
-            .run(JSON.stringify(edits));
+        updateArticles(sqlite, edits);
     }
 
     // A newly visible opening also belongs to parts missing from this

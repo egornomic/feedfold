@@ -130,7 +130,6 @@ export function mountScene(
     }
 
     function resize() {
-        finishDelivery();
         g = state.layout;
         const { w, h } = g;
         c = context(art, w, h, g.dpr);
@@ -258,6 +257,54 @@ export function mountScene(
         still();
     }
 
+    function updateDelivery(prev: SceneState) {
+        if (!delivery) {
+            return;
+        }
+        if (state.paused && !prev.paused) {
+            // The pocket guide includes the story we just caught.
+            return finishDelivery();
+        }
+        if (state.blocked || state.poster) {
+            // History navigation can leave the cover without a pointer press.
+            return stopDelivery();
+        }
+        if (prev.layout !== state.layout) {
+            return finishDelivery();
+        }
+        if (prev.progress === state.progress) {
+            return;
+        }
+        const { reading, page } = state.progress;
+        if (!reading || !delivery.receive(page)) {
+            stopDelivery();
+        }
+    }
+
+    function updateSky(prev: SceneState, instant: boolean) {
+        const { finished } = state.progress;
+        const restart = prev.progress.finished && !finished;
+        if (restart) {
+            birds = new Birds(g);
+        }
+        change =
+            instant || restart || poster.position !== Number(state.poster)
+                ? null
+                : reveal(g, umbrella.cordTip, sky, art);
+        // Cover the new sky before the browser can paint between scene ticks.
+        change?.(c, 0);
+        poster.background(state.night, finished);
+        if (prev.night && !state.night) {
+            rain.uncoverPapers();
+        }
+        rain.hover = null;
+        ribbon.hidden = true;
+        water.engrave();
+        if (finished && !prev.progress.finished) {
+            flock("finish");
+        }
+    }
+
     function update(value: SceneState) {
         // Retiring a faded page renders React again without changing the scene.
         if (fields.every((key) => value[key] === state[key])) {
@@ -265,14 +312,8 @@ export function mountScene(
         }
         const prev = state;
         state = value;
-        if (state.paused && !prev.paused) {
-            // The pocket guide includes the story we just caught.
-            finishDelivery();
-        } else if (state.blocked || state.poster) {
-            // History navigation can leave the cover without a pointer press.
-            stopDelivery();
-        }
         const resized = prev.layout !== state.layout;
+        updateDelivery(prev);
         if (resized) {
             resize();
         }
@@ -282,36 +323,16 @@ export function mountScene(
         if (instant || prev.poster !== state.poster) {
             change = null;
         }
-        const { finished, reading, page } = state.progress;
         if (prev.progress !== state.progress) {
-            if (delivery && (!reading || !delivery.receive(page))) {
-                stopDelivery();
-            }
             rain.setProgress(state.progress);
             ribbon.hidden = true;
         }
         playback();
-        if (prev.night !== state.night || finished !== prev.progress.finished) {
-            const restart = prev.progress.finished && !finished;
-            if (restart) {
-                birds = new Birds(g);
-            }
-            change =
-                instant || restart || poster.position !== Number(state.poster)
-                    ? null
-                    : reveal(g, umbrella.cordTip, sky, art);
-            // Cover the new sky before the browser can paint between scene ticks.
-            change?.(c, 0);
-            poster.background(state.night, finished);
-            if (prev.night && !state.night) {
-                rain.uncoverPapers();
-            }
-            rain.hover = null;
-            ribbon.hidden = true;
-            water.engrave();
-            if (finished && !prev.progress.finished) {
-                flock("finish");
-            }
+        if (
+            prev.night !== state.night ||
+            state.progress.finished !== prev.progress.finished
+        ) {
+            updateSky(prev, instant);
         }
         if (prev.poster !== state.poster) {
             poster.set(state.poster, instant);

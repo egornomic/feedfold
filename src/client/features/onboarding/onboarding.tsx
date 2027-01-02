@@ -16,6 +16,12 @@ import { SetupAddress, type SetupDraft } from "./setup-address.js";
 import { useSetupLibrary } from "./use-setup-library.js";
 import "./onboarding.css";
 
+const connectionMessages: Record<YouTubeConnectionResult, string> = {
+    connected: "YouTube subscriptions synced.",
+    cancelled: "YouTube connection cancelled.",
+    failed: "YouTube could not connect. Try again.",
+};
+
 export default function Onboarding({
     user,
     youtubeResult,
@@ -34,16 +40,9 @@ export default function Onboarding({
     const draft: SetupDraft = drafts[source] ?? { address: "", choices: {} };
     const { address, choices } = draft;
     const [expanded, setExpanded] = useState(false);
-    const [connectionNotice, setConnectionNotice] = useState(() => {
-        if (!youtubeResult) {
-            return "";
-        }
-        return youtubeResult === "connected"
-            ? "YouTube subscriptions synced."
-            : youtubeResult === "cancelled"
-              ? "YouTube connection cancelled."
-              : "YouTube could not connect. Try again.";
-    });
+    const [connectionNotice, setConnectionNotice] = useState(
+        youtubeResult ? connectionMessages[youtubeResult] : "",
+    );
     const headingRef = useRef<HTMLHeadingElement>(null);
     const countRef = useRef<HTMLButtonElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
@@ -61,16 +60,21 @@ export default function Onboarding({
     } = useSetupLibrary(user.id, source);
     const busy = pending?.kind ?? null;
     const showProgress = useDelayedPending(request.isPending, busy);
-    const notice = request.isIdle
-        ? connectionNotice
-        : (request.data?.message ?? "");
     const failed = request.data?.failed ?? [];
-    const feedback =
-        showProgress && busy === "address"
-            ? "Looking for a feed…"
-            : showProgress && busy === "import"
-              ? "Importing subscriptions…"
-              : notice;
+    const searching = showProgress && busy === "address";
+    function statusMessage() {
+        if (searching) {
+            return "Looking for a feed…";
+        }
+        if (showProgress && busy === "import") {
+            return "Importing subscriptions…";
+        }
+        return request.isIdle
+            ? connectionNotice
+            : (request.data?.message ?? "");
+    }
+    const feedback = statusMessage();
+    const hasFeeds = feeds.length > 0;
 
     useLayoutEffect(() => {
         headingRef.current?.focus({ preventScroll: true });
@@ -136,7 +140,7 @@ export default function Onboarding({
                         What would you like to <em>read?</em>
                     </h1>
                     <div aria-live="polite">
-                        {feeds.length > 0 && (
+                        {hasFeeds && (
                             <button
                                 ref={countRef}
                                 className="quiet-button onboarding-count"
@@ -156,7 +160,7 @@ export default function Onboarding({
                         )}
                     </div>
                 </div>
-                {expanded && feeds.length > 0 && (
+                {expanded && hasFeeds && (
                     <AddedFeeds
                         feeds={feeds}
                         folders={folders}
@@ -168,7 +172,7 @@ export default function Onboarding({
                     source={source}
                     draft={draft}
                     busy={!!busy}
-                    searching={showProgress && busy === "address"}
+                    searching={searching}
                     disabled={disabled}
                     onSelect={(value) => {
                         clearMessages();
@@ -306,7 +310,7 @@ export default function Onboarding({
                 </button>
                 <button
                     className={
-                        feeds.length
+                        hasFeeds
                             ? "primary-button"
                             : "quiet-button onboarding-skip"
                     }
@@ -315,8 +319,8 @@ export default function Onboarding({
                     onClick={onFinish}
                 >
                     <span className="onboarding-action">
-                        <span aria-hidden={!feeds.length}>Start reading</span>
-                        <span aria-hidden={!!feeds.length}>Skip for now</span>
+                        <span aria-hidden={!hasFeeds}>Start reading</span>
+                        <span aria-hidden={hasFeeds}>Skip for now</span>
                     </span>
                     <ArrowRight size={16} aria-hidden="true" />
                 </button>

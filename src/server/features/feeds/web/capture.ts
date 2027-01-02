@@ -117,6 +117,47 @@ function captureDocument({
     const encoder = new TextEncoder();
     let count = 0;
     let hasShadowText = false;
+    function copyAppearance(element: Element, clone: Element) {
+        if (
+            !(clone instanceof HTMLElement || clone instanceof SVGElement) ||
+            element.matches(
+                "script, noscript, iframe, frame, object, embed, template, style, link",
+            )
+        ) {
+            return;
+        }
+        const computed = getComputedStyle(element);
+        if (computed.display === "none" || computed.visibility === "hidden") {
+            clone.style.display = "none";
+            clone.setAttribute("hidden", "");
+            return;
+        }
+        if (
+            !hasShadowText &&
+            element.parentNode instanceof ShadowRoot &&
+            element instanceof HTMLElement
+        ) {
+            // biome-ignore lint/performance/useDomNodeTextContent: Only rendered text counts as readable content.
+            hasShadowText = !!element.innerText.trim();
+        }
+        if (styleBudget === 0) {
+            return;
+        }
+        const cssText = properties
+            .map(
+                (property) =>
+                    `${property}:${computed.getPropertyValue(property)};`,
+            )
+            .join("");
+        const bytes = encoder.encode(cssText).byteLength;
+        if (bytes > styleBudget) {
+            styleBudget = 0;
+            return;
+        }
+        styleBudget -= bytes;
+        clone.style.cssText = cssText;
+    }
+
     for (const { source, copy } of trees) {
         const elements = source.querySelectorAll("*");
         count += elements.length;
@@ -141,49 +182,7 @@ function captureDocument({
                 clone.append(container);
                 trees.push({ source: element.shadowRoot, copy: container });
             }
-            if (
-                !(
-                    clone instanceof HTMLElement || clone instanceof SVGElement
-                ) ||
-                element.matches(
-                    "script, noscript, iframe, frame, object, embed, template, style, link",
-                )
-            ) {
-                continue;
-            }
-            const computed = getComputedStyle(element);
-            if (
-                computed.display === "none" ||
-                computed.visibility === "hidden"
-            ) {
-                clone.style.display = "none";
-                clone.setAttribute("hidden", "");
-                continue;
-            }
-            if (
-                !hasShadowText &&
-                element.parentNode instanceof ShadowRoot &&
-                element instanceof HTMLElement
-            ) {
-                // biome-ignore lint/performance/useDomNodeTextContent: Only rendered text counts as readable content.
-                hasShadowText = !!element.innerText.trim();
-            }
-            if (styleBudget === 0) {
-                continue;
-            }
-            const cssText = properties
-                .map(
-                    (property) =>
-                        `${property}:${computed.getPropertyValue(property)};`,
-                )
-                .join("");
-            const bytes = encoder.encode(cssText).byteLength;
-            if (bytes > styleBudget) {
-                styleBudget = 0;
-                continue;
-            }
-            styleBudget -= bytes;
-            clone.style.cssText = cssText;
+            copyAppearance(element, clone);
         }
     }
     const doctype = document.doctype
