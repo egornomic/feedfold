@@ -6,8 +6,8 @@ import {
     replaceEqualDeep,
     skipToken,
 } from "@tanstack/react-query";
+import { ApiError } from "../../shared/api/error.js";
 import type { Article, ArticlePage } from "../../shared/types.js";
-import { ApiError } from "../api/api-contract.js";
 import {
     type ArticleStateChange,
     type ArticleUpdate,

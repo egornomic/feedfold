@@ -23,7 +23,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import type { Feed } from "../../../shared/types";
-import { errorMessage } from "../../api/api-contract";
+import { errorMessage } from "../../ui/error-message.js";
 import { useMoveFeed } from "./move-feed";
 
 export type FeedDropTarget = number | "top-level";

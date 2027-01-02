@@ -7,7 +7,6 @@ import {
 } from "../../../shared/reading-options";
 import type { Article } from "../../../shared/types";
 import { api } from "../../api/api";
-import { errorMessage } from "../../api/api-contract";
 import {
     type ArticleEdit,
     type ArticleStateChange,
@@ -19,6 +18,7 @@ import { articleStates, readerKeys } from "../../library/cache";
 import { articleQuery } from "../../library/queries";
 import { copyText } from "../../platform/clipboard";
 import { useReaderPreferences } from "../../session/provider";
+import { errorMessage } from "../../ui/error-message.js";
 import type { AppRouteController } from "../navigation/route";
 import { useArticleNavigation } from "./article-navigation";
 import type { ArticleQueueController } from "./article-queue";

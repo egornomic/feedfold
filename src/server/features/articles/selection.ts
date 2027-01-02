@@ -1,4 +1,4 @@
-import type { ArticleQuery } from "../../../shared/api/inputs.js";
+import type { ArticleQuery } from "../../../shared/api/reading-inputs.js";
 import {
     articleSearchColumns,
     normalizeSearchText,

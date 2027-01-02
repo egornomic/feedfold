@@ -43,7 +43,8 @@
     "hooks:install": "install -m 755 scripts/hooks/pre-push \"$(git rev-parse --git-path hooks)/pre-push\"",
     "install:profile": "node scripts/install-profile.mjs",
     "verify:dependencies": "node scripts/verify-dependencies.mjs",
-    "typecheck:desktop": "tsc -p tsconfig.desktop.json --noEmit"
+    "typecheck:desktop": "tsc -p tsconfig.desktop.json --noEmit",
+    "verify:architecture": "depcruise --config .dependency-cruiser.cjs src tests scripts .codex/scripts .github/smoke-web.mjs public/legal/motion.js vite.config.ts vitest.config.ts"
   },
   "dependencies": {
     "@fastify/rate-limit": "11.3.1",
@@ -78,6 +79,7 @@
     "@vitejs/plugin-react": "6.4.0",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
+    "dependency-cruiser": "18.9.1",
     "esbuild": "0.28.2",
     "katex": "0.19.1",
     "lucide-react": "1.96.0",

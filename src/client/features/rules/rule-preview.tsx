@@ -9,15 +9,15 @@ import {
     SlidersHorizontal,
 } from "lucide-react";
 import { useRef, useState } from "react";
-import type { ApiInput } from "../../../shared/api/operations";
+import type { RulePreviewInput } from "../../../shared/api/inputs";
 import { normalizeSearchText } from "../../../shared/article-search";
 import {
     type ContentMatcher,
     escapeSearchPattern,
 } from "../../../shared/content-filter";
 import type { RulePreview as Preview, RuleAction } from "../../../shared/rules";
-import { routeUrl } from "../../platform/app-url";
 import { isDesktopApp } from "../../platform/desktop";
+import { routeUrl } from "../../platform/route-url";
 import { formatNumber } from "../../ui/number-format";
 import {
     ContentPreview,
@@ -90,7 +90,7 @@ export function RulePreview({
     filter,
     action,
 }: {
-    criteria: ApiInput<"previewRule">;
+    criteria: RulePreviewInput;
     instruction: string | null;
     current: SelectedPassage | null;
     filter: ContentMatcher | null;
@@ -240,7 +240,7 @@ export function RulePreview({
     );
 }
 
-function highlightPattern(criteria: ApiInput<"previewRule">) {
+function highlightPattern(criteria: RulePreviewInput) {
     const terms = criteria.conditions
         .filter(({ field }) => field === "title" || field === "any")
         .map(({ pattern }) => escapeSearchPattern(normalizeSearchText(pattern)))

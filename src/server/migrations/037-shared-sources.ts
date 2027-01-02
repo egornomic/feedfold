@@ -1,6 +1,5 @@
 import { xTimeline } from "../../shared/x.js";
 import { xContentHtml } from "../features/feeds/x/post.js";
-import { requestLimitSchema } from "../request-limits.js";
 import {
     addFactcheck,
     updateAnthropic,
@@ -8,6 +7,7 @@ import {
     updateGemini,
 } from "./ai-settings.js";
 import type { Migration } from "./migration.js";
+import { requestLimitSchema } from "./request-limit-schema.js";
 
 export const sharedSources: Migration[] = [
     {

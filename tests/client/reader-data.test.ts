@@ -1,6 +1,10 @@
 import { act, createElement } from "react";
 import { describe, expect, it } from "vitest";
 import type { ArticleStateChange } from "../../src/client/library/article-edits.js";
+import {
+  invalidateArticleSummaries,
+  invalidateReader,
+} from "../../src/client/library/invalidation.js";
 import { ALL_FEEDS, feedScope, type ReaderScope } from "../../src/shared/app-routes.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { saveSummary } from "../helpers/prompts.js";
@@ -152,8 +156,8 @@ describe("reader query coordination", () => {
       fixture.deliver("Another article");
       database.articles.updateArticleState(1, story.id, { isSaved: true });
       database.settings.updateSettings(1, { summaryPrompt: "Pick the main claim." });
-      await queries.invalidateReader(client);
-      queries.invalidateArticleSummaries(client, new Set([null]));
+      await invalidateReader(client);
+      invalidateArticleSummaries(client, new Set([null]));
 
       const updated = await client.fetchQuery(detail);
       const returned = await client.fetchInfiniteQuery(list);
@@ -181,7 +185,7 @@ describe("reader query coordination", () => {
       database.settings.updateSettings(1, { summaryPrompt: "Summarize the evidence." });
       database.articles.updateArticleState(1, story.id, { isSaved: true });
       slow.release();
-      queries.invalidateArticleSummaries(client, new Set([null]));
+      invalidateArticleSummaries(client, new Set([null]));
       await stale;
       await waitFor("newer save", () => detail.getCurrentResult().data?.isSaved === true);
       const current = detail.getCurrentResult().data;
@@ -354,7 +358,7 @@ describe("reader query coordination", () => {
       if (!first) throw new Error("Missing first story");
       const remoteEdit = (state: ArticleStateChange) => {
         database.articles.updateArticleState(1, first.id, state);
-        return queries.invalidateReader(client, { id: first.id, state });
+        return invalidateReader(client, { id: first.id, state });
       };
       const delivery = fixture.hold("articles");
       const saved = remoteEdit({ isSaved: true });
@@ -577,7 +581,7 @@ describe("reader query coordination", () => {
         }),
       );
       expect(fixture.titles).toEqual(["Article 1"]);
-      await act(async () => fixture.queries.invalidateReader(fixture.client));
+      await act(async () => invalidateReader(fixture.client));
       await waitFor("recovery", () => fixture.current.bootstrap.isSuccess);
     } finally {
       await fixture.close();

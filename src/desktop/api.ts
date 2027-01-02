@@ -7,7 +7,8 @@ import {
     type Operations,
 } from "../server/library.js";
 import type { ApplicationServices } from "../server/runtime/application-runtime.js";
-import { resourceId as id, inputs } from "../shared/api/inputs.js";
+import { resourceId as id } from "../shared/api/fields.js";
+import { inputs } from "../shared/api/inputs.js";
 import type {
     ApiOperation,
     ApiOutput,

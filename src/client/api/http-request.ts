@@ -1,6 +1,6 @@
+import { ApiError } from "../../shared/api/error.js";
 import { OPML_MEDIA_TYPE } from "../../shared/opml.js";
 import { appUrl } from "../platform/app-url.js";
-import { ApiError } from "./api-contract.js";
 
 export type BrowserFetch = (
     url: string,

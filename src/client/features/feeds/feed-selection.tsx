@@ -5,9 +5,9 @@ import { toast } from "sonner";
 import type { WebFeedSelectionInput } from "../../../shared/api/inputs";
 import type { Feed } from "../../../shared/types";
 import { api } from "../../api/api";
-import { errorMessage } from "../../api/api-contract";
 import { useLibraryEdits } from "../../library/edits";
 import { DialogError } from "../../ui/dialog";
+import { errorMessage } from "../../ui/error-message.js";
 import { FeedPreviewSkeleton } from "./feed-entries-preview";
 
 const WebFeedSetup = lazy(async () => ({

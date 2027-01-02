@@ -5,7 +5,6 @@ import type { Article, BootstrapData } from "../../shared/types";
 import { useRefreshFeeds } from "../features/feeds/refresh";
 import {
     goToShortcuts,
-    isSearchShortcut,
     readerShortcuts,
     readingViews,
 } from "../features/navigation/shortcuts";
@@ -15,6 +14,7 @@ import type { ArticleQueueController } from "../features/reader/article-queue";
 import { scrollArticlePage } from "../features/reader/interaction/reading-progress";
 import type { ReaderNavigation } from "../features/reader/navigation";
 import { useInterfaceState, useReaderPreferences } from "../session/provider";
+import { isSearchShortcut } from "../ui/search-shortcuts";
 
 interface AppShortcuts {
     bootstrap: BootstrapData | null;

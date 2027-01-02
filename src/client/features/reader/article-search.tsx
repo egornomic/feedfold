@@ -10,7 +10,7 @@ import type { ReaderRoute } from "../../../shared/app-routes";
 import { ARTICLE_SEARCH_MAX_LENGTH } from "../../../shared/reading-options";
 import { useInterfaceState } from "../../session/provider";
 import { useMotionPresence } from "../../ui/motion";
-import { useFindShortcut } from "../navigation/shortcuts";
+import { useFindShortcut } from "../../ui/search-shortcuts";
 
 interface ArticleSearchProps {
     route: ReaderRoute;

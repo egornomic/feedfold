@@ -1,10 +1,8 @@
 import { z } from "zod";
-import { inputs, resourceId } from "../shared/api/inputs.js";
-import type {
-    ApiInput,
-    ApiOperation,
-    ApiOutput,
-} from "../shared/api/operations.js";
+import { resourceId } from "../shared/api/fields.js";
+import { inputs } from "../shared/api/inputs.js";
+import type { ApiOperation, ApiOutput } from "../shared/api/operations.js";
+import type { ArticleStateInput } from "../shared/api/reading-inputs.js";
 import { ApplicationApiError, requireResource } from "./errors.js";
 import type { ApplicationServices } from "./runtime/application-runtime.js";
 
@@ -12,7 +10,7 @@ export interface Reader {
     userId: number;
     changed: () => void;
     // The local desktop has a single reader. Only the server relays article edits to other tabs.
-    articleChanged?: (change?: ApiInput<"updateArticleState">) => void;
+    articleChanged?: (change?: ArticleStateInput) => void;
 }
 
 export type Operations = {
@@ -23,7 +21,6 @@ export type Operations = {
 };
 
 export const byId = z.strictObject({ id: resourceId });
-const stateChange = byId.extend({ state: inputs.updateArticleState });
 
 function edit<T extends z.ZodType>(input: T) {
     return byId.extend({ input });
@@ -86,7 +83,7 @@ export function libraryOperations(services: ApplicationServices) {
             return article;
         },
         updateArticleState: ({ userId, articleChanged }, payload) => {
-            const change = stateChange.parse(payload);
+            const change = inputs.updateArticleState.parse(payload);
             const article = requireResource(
                 articles.updateArticleState(userId, change.id, change.state),
                 "Article",

@@ -8,10 +8,14 @@ import {
 } from "react";
 import { appUrl } from "../../platform/app-url";
 import { BrandIdentity } from "../../ui/brand";
+import {
+    focusOnKeyboard,
+    MotionControl,
+    useEntryMotion,
+} from "../../ui/entry-motion";
 import { LegalLinks } from "../../ui/legal-links";
 import { useMotionPresence } from "../../ui/motion";
 import { CoverIntro } from "./cover-intro";
-import { focusOnKeyboard, MotionControl, useEntryMotion } from "./entry-motion";
 import { Newspaper } from "./newspaper/newspaper";
 import {
     initialProgress,

@@ -1,6 +1,6 @@
 import type Sqlite from "better-sqlite3";
 import { type Opml, parseOpml } from "feedsmith";
-import { httpUrl } from "../../../shared/api/inputs.js";
+import { httpUrl } from "../../../shared/api/fields.js";
 import { feedSourceKey } from "../../../shared/feed-identity.js";
 import {
     exportOpml,

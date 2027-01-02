@@ -123,10 +123,7 @@ interface ApiOperations {
         ResourceId & Input<"translateArticle">,
         ArticleAiTranslation
     >;
-    updateArticleState: Operation<
-        ResourceId & { state: Input<"updateArticleState"> },
-        Article
-    >;
+    updateArticleState: Operation<Input<"updateArticleState">, Article>;
     previewMarkRead: Operation<
         Input<"previewMarkRead">,
         { count: number; olderThan: string }

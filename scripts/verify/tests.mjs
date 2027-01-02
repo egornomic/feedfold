@@ -39,9 +39,10 @@ const externalInputs = {
 // Each flow names the application paths that affect it. Run new flows on
 // application changes until their scope is known.
 const requests =
-    /client\/api\/(api[.-]|browser-|http-request)|shared\/api\/operations/;
+    /client\/api\/(api[.-]|browser-|http-request)|shared\/api\/(operations|error|fields|reading-inputs)/;
 const account = [requests, /auth|session|account-(api|routes|actions)/];
-const library = /library\/(queries|cache|use-library)|server\/queries\//;
+const library =
+    /library\/(queries|cache|invalidation|use-library)|server\/queries\//;
 const ordering =
     /queue-refresh|ordering-options|reading\/ordering|reading-options/;
 const navigation = [
@@ -82,7 +83,7 @@ const browserFlows = {
     "keyboard-shortcuts": [
         /shortcut|navigation\/jump|preferences|settings\/(reading|appearance)|reader-toolbar|article-(action-bar|group)|service-policy/,
     ],
-    "sign-in": [...account, /landing|onboarding|feeds/],
+    "sign-in": [...account, /landing|entry-motion|onboarding|feeds/],
     onboarding: [...account, /onboarding|rules|youtube|use-library|opml/],
     invitations: [
         ...account,
@@ -102,7 +103,7 @@ const browserFlows = {
     "web-feed-repair": [/feeds|onboarding|web-feed|feed-status/],
     "feed-settings": [
         ordering,
-        /feeds|feed-(settings|status|options)|shared\/x\.ts/,
+        /feeds|feed-(filters|settings|status|options)|shared\/x\.ts/,
     ],
     opml: [requests, /opml|settings\/feeds|feeds\/feeds/],
     "youtube-settings": [/youtube/],

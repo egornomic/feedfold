@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import type { ApiInput } from "../../shared/api/operations.js";
+import type { ArticleStateInput } from "../../shared/api/reading-inputs.js";
 import { OPML_FILENAME, OPML_MEDIA_TYPE } from "../../shared/opml.js";
 import { FeedReadError } from "../features/feeds/error.js";
 import { bootstrap, libraryOperations, type Reader } from "../library.js";
@@ -27,14 +27,14 @@ export async function libraryRoutes(
         userId: UserId;
         notifyReaders: (
             request: FastifyRequest,
-            change?: ApiInput<"updateArticleState">,
+            change?: ArticleStateInput,
         ) => void;
     },
 ): Promise<void> {
     const ops = libraryOperations(services);
     const { webFeedService } = services;
     function reader(request: FastifyRequest): Reader {
-        const notify = (change?: ApiInput<"updateArticleState">) =>
+        const notify = (change?: ArticleStateInput) =>
             notifyReaders(request, change);
         return {
             userId: userId(request),

@@ -10,7 +10,6 @@ import {
 } from "react";
 import { appRoutePath, DEFAULT_READER_ROUTE } from "../../shared/app-routes";
 import type { SessionUser } from "../../shared/auth";
-import { errorMessage } from "../api/api-contract";
 import { JumpDialog } from "../features/navigation/jump-dialog";
 import { usePageFocus } from "../features/navigation/page-focus";
 import { Sidebar } from "../features/navigation/sidebar";
@@ -30,6 +29,7 @@ import {
     useInterfaceState,
     useReaderPreferences,
 } from "../session/provider";
+import { errorMessage } from "../ui/error-message.js";
 import { useDelayedPending } from "../ui/loading";
 import { SessionLoading, StartupError } from "../ui/startup";
 import { ReaderToaster } from "./reader-toaster";

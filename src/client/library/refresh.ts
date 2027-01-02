@@ -4,7 +4,7 @@ import { folderBranchIds } from "../../shared/folder-tree.js";
 import type { BootstrapData } from "../../shared/types.js";
 import { api } from "../api/api.js";
 import { readerKeys } from "./cache.js";
-import { invalidateReader } from "./queries.js";
+import { invalidateReader } from "./invalidation.js";
 
 export function refreshFeedIds(
     bootstrap: BootstrapData,

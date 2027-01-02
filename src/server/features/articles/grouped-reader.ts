@@ -3,7 +3,7 @@ import type Sqlite from "better-sqlite3";
 import type {
     ArticlePageRequest,
     ArticleQuery,
-} from "../../../shared/api/inputs.js";
+} from "../../../shared/api/reading-inputs.js";
 import {
     cursorSnapshot,
     type PageOrder,

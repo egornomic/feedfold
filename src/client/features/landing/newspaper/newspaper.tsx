@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { focusOnKeyboard } from "../../../ui/entry-motion";
 import { demoLink } from "../demo-link";
-import { focusOnKeyboard } from "../entry-motion";
 import { usePageTurn } from "./page-turn";
 import type { PageAction, ReadingProgress } from "./reading";
 import { stories } from "./stories";

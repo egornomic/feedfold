@@ -24,7 +24,6 @@ import type {
     ArticlePage,
     BootstrapData,
 } from "../../../shared/types";
-import { errorMessage } from "../../api/api-contract";
 import { counterMutationsForFeed } from "../../library/article-edits";
 import {
     articleStates,
@@ -34,6 +33,7 @@ import {
 import { articlePagesQuery } from "../../library/queries";
 import type { ReadingMode } from "../../session/preferences";
 import { useReaderPreferences } from "../../session/provider";
+import { errorMessage } from "../../ui/error-message.js";
 import { useDelayedPending } from "../../ui/loading";
 import type { AppRouteController } from "../navigation/route";
 import { storyGroups } from "./article/article-format";

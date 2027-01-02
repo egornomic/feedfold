@@ -8,10 +8,10 @@ import {
     YOUTUBE_SUMMARY_PROVIDER,
 } from "../../../shared/ai";
 import { api } from "../../api/api";
-import { errorMessage } from "../../api/api-contract";
 import { applySavedSettings } from "../../library/settings";
 import { isDesktopApp } from "../../platform/desktop";
 import { DropdownSelect } from "../../ui/dropdown";
+import { errorMessage } from "../../ui/error-message.js";
 import { type AnimationOrigin, triggerCenter } from "../../ui/motion";
 import { SettingsError, SettingsSection, useFocusAfterSave } from "./fields";
 import { submitOrigin, useSensitiveAction } from "./security";

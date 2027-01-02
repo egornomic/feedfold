@@ -6,7 +6,7 @@ import type { ParsedArticle } from "../../src/server/features/feeds/publication.
 import { RuleRepository } from "../../src/server/features/rules/repository.js";
 import { migrateDatabase } from "../../src/server/migrations.js";
 import { visibleClause } from "../../src/server/queries/visibility.js";
-import type { ArticlePageRequest } from "../../src/shared/api/inputs.js";
+import type { ArticlePageRequest } from "../../src/shared/api/reading-inputs.js";
 import type { ArticlePage } from "../../src/shared/types.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";

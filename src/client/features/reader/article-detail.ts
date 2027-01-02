@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
+import { ApiError } from "../../../shared/api/error.js";
 import type { Article } from "../../../shared/types";
-import { ApiError, errorMessage } from "../../api/api-contract";
 import { articleStates, readerKeys } from "../../library/cache";
 import { articleQuery } from "../../library/queries";
+import { errorMessage } from "../../ui/error-message.js";
 
 // A detail request has no feed filter. Keep the menu and rule explanation
 // for the subscription the reader opened while that link still exists.

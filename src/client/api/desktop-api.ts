@@ -1,3 +1,4 @@
+import { ApiError } from "../../shared/api/error.js";
 import type {
     ApiInput,
     ApiOperation,
@@ -9,8 +10,7 @@ import {
     type DesktopResponse,
     type FeedfoldDesktopBridge,
 } from "../../shared/desktop.js";
-import type { ApiRuntime } from "./api-client.js";
-import { ApiError, type ApiRequestOptions } from "./api-contract.js";
+import type { ApiRequestOptions, ApiRuntime } from "./api-contract.js";
 
 function value<T>(response: DesktopResponse<T>): T {
     if (!response.ok) {

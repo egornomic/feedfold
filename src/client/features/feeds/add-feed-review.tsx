@@ -31,10 +31,10 @@ import {
 } from "../../../shared/feed-preview";
 import type { Feed, Folder } from "../../../shared/types";
 import { applyXPostOptions, DEFAULT_X_POSTS } from "../../../shared/x";
-import { errorMessage } from "../../api/api-contract";
 import { useLibraryEdits } from "../../library/edits";
 import { folderOptions } from "../../library/folders";
 import { DropdownSelect } from "../../ui/dropdown";
+import { errorMessage } from "../../ui/error-message.js";
 import { ShortsChoice, XPostChoices } from "./feed-choices";
 import { FeedEntriesPreview, FeedLink } from "./feed-entries-preview";
 import { feedHost } from "./feed-format";

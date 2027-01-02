@@ -19,12 +19,12 @@ import type {
     Feed,
     Folder as FolderType,
 } from "../../../shared/types";
-import { errorMessage } from "../../api/api-contract";
 import { useLibraryEdits } from "../../library/edits";
 import { folderOptions } from "../../library/folders";
 import { inheritedOrderOptions } from "../../library/ordering-options";
 import { DialogError } from "../../ui/dialog";
 import { DropdownSelect } from "../../ui/dropdown";
+import { errorMessage } from "../../ui/error-message.js";
 import { useMoveFeed } from "./move-feed";
 
 function ActionForm({

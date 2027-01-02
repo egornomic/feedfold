@@ -1,3 +1,4 @@
+import { ApiError } from "../../shared/api/error.js";
 import type {
     ApiInput,
     ApiOperation,
@@ -8,11 +9,11 @@ import type { SessionResponse } from "../../shared/auth.js";
 import { storageArea, storeItem } from "../platform/browser-storage.js";
 import { downloadOpml } from "../platform/opml.js";
 import { aiDevice, forgetAiDevice } from "./ai-vault.js";
-import { type ApiRuntime, readerApi } from "./api-client.js";
 import {
-    ApiError,
     type ApiRequestOptions,
+    type ApiRuntime,
     AUTH_REQUIRED_EVENT,
+    readerApi,
 } from "./api-contract.js";
 import { browserRequests } from "./browser-requests.js";
 import {
@@ -27,7 +28,7 @@ function startupAccountId() {
     return storageArea("localStorage")?.getItem(STARTUP_ACCOUNT) ?? null;
 }
 
-export function forgetStartupAccount(accountId?: string) {
+function forgetStartupAccount(accountId?: string) {
     const storage = storageArea("localStorage");
     if (!accountId || storage?.getItem(STARTUP_ACCOUNT) === accountId) {
         storage?.removeItem(STARTUP_ACCOUNT);
@@ -152,6 +153,7 @@ export function browserRuntime(fetcher: BrowserFetch = fetch): ApiRuntime {
     return {
         request,
         startupAccountId,
+        forgetStartupAccount,
         startupReader(verifiedUser) {
             const accountId = startupAccountId();
             if (!accountId) {

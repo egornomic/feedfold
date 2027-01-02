@@ -2,8 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffectEvent, useLayoutEffect, useState } from "react";
 import type { SessionUser } from "../../shared/auth";
 import { youtubeConnectionResult } from "../../shared/youtube-sync";
-import { AUTH_REQUIRED_EVENT, errorMessage } from "../api/api-contract";
-import { enterReader } from "../features/landing/entry-motion";
+import { AUTH_REQUIRED_EVENT } from "../api/api-contract";
 import { Homepage } from "../features/landing/homepage";
 import {
     finishOnboarding,
@@ -12,6 +11,8 @@ import {
 } from "../features/onboarding/onboarding-state";
 import { authConfigQuery } from "../library/queries";
 import { appUrl } from "../platform/app-url";
+import { enterReader } from "../ui/entry-motion";
+import { errorMessage } from "../ui/error-message.js";
 import { screenQuery } from "../ui/loading";
 
 const accountScreen = screenQuery(

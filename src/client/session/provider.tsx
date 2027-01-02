@@ -9,7 +9,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { assert } from "../../shared/assert";
-import type { FeedFilters } from "../features/feeds/feed-filters";
+import type { FeedFilters } from "../library/feed-filters";
 import { useStore } from "../platform/store.js";
 import { createInterfaceStore } from "./interface";
 import {

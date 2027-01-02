@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { AI_PROVIDER_IDS } from "../ai.js";
 import { AI_PROMPT_MAX_LENGTH } from "../ai-prompts.js";
-import { parseHttpUrl } from "../article-links.js";
 import {
     DUPLICATE_ARTICLE_WINDOW_DAYS,
     FEED_POLL_INTERVAL_MINUTES,
@@ -9,14 +8,7 @@ import {
     MAX_FOLDER_NAME_LENGTH,
     MAX_WEB_FEED_SELECTOR_LENGTH,
 } from "../feed-options.js";
-import {
-    ARTICLE_ORDERINGS,
-    ARTICLE_SEARCH_MAX_LENGTH,
-    MARK_READ_AGE_DAYS,
-    MARK_READ_BATCH_SIZE,
-    MAX_ARTICLE_PAGE_SIZE,
-    SORT_DIRECTIONS,
-} from "../reading-options.js";
+import { ARTICLE_ORDERINGS, SORT_DIRECTIONS } from "../reading-options.js";
 import {
     CONDITION_OPERATORS,
     CONTENT_TARGETS,
@@ -25,17 +17,10 @@ import {
     RULE_NAME_MAX_LENGTH,
     RULE_PATTERN_MAX_LENGTH,
 } from "../rules.js";
+import { httpUrl, resourceId } from "./fields.js";
+import { readingInputs } from "./reading-inputs.js";
 
-export const resourceId = z.number().int().positive();
 const nullableId = resourceId.nullable();
-export const httpUrl = z
-    .string()
-    .trim()
-    .min(1)
-    .refine(
-        (value) => parseHttpUrl(value) !== null,
-        "Enter a URL that begins with http:// or https://.",
-    );
 const selector = z.string().trim().min(1).max(MAX_WEB_FEED_SELECTOR_LENGTH);
 const webFeedConfig = z
     .object({
@@ -125,75 +110,12 @@ const ruleFields = z
     })
     .strict();
 const aiProvider = z.strictObject({ provider: z.enum(AI_PROVIDER_IDS) });
-const articleFilters = z
-    .object({
-        state: z.enum(["all", "unread", "read", "saved", "hidden"]),
-        feedId: resourceId.exactOptional(),
-        folderId: resourceId.exactOptional(),
-        search: z
-            .string()
-            .trim()
-            .max(ARTICLE_SEARCH_MAX_LENGTH)
-            .exactOptional(),
-    })
-    .strict();
-const olderArticles = articleFilters.extend({
-    olderThan: z.iso.datetime({ precision: 3 }),
-    confirmedCount: z.number().int().positive(),
-});
-
-const pageLimit = z.number().int().min(1).max(MAX_ARTICLE_PAGE_SIZE);
-const articleList = articleFilters.extend({
-    state: articleFilters.shape.state.default("unread"),
-    groupBy: z.literal("feed").exactOptional(),
-    limit: pageLimit.exactOptional(),
-    anchorId: resourceId.exactOptional(),
-});
-const openList = articleList.extend({
-    previousSnapshot: z.uuid().exactOptional(),
-});
-const continuation = z.strictObject({
-    cursor: z.string(),
-    through: z.literal("story").exactOptional(),
-});
 export const inputs = {
+    ...readingInputs,
     connectYouTube: z.object({ filterShorts: z.boolean().default(false) }),
     disconnectYouTube: z.object({ removeFeeds: z.boolean() }),
     xPostId: z.string().regex(/^\d{1,30}$/),
     url: z.object({ url: httpUrl }).strict(),
-    articles: z
-        .union([continuation, openList])
-        .refine(
-            (request) =>
-                !("cursor" in request) ||
-                /^[0-9a-f-]{36}\.[0-9a-f]{8}$/.test(request.cursor),
-            "This article page has expired. Reload the list.",
-        ),
-    updateArticleState: z
-        .object({
-            isRead: z.boolean().exactOptional(),
-            isSaved: z.boolean().exactOptional(),
-        })
-        .strict()
-        .refine(
-            (state) =>
-                state.isRead !== undefined || state.isSaved !== undefined,
-            "Choose whether to update read state or saved state.",
-        ),
-    previewMarkRead: articleFilters.extend({
-        olderThanDays: z.literal(MARK_READ_AGE_DAYS, {
-            error: "Choose one of the available age thresholds.",
-        }),
-    }),
-    markRead: z.union([
-        z
-            .object({
-                articleIds: z.array(resourceId).max(MARK_READ_BATCH_SIZE),
-                opened: z.literal(true).exactOptional(),
-            })
-            .strict(),
-        olderArticles,
-    ]),
     summarizeArticle: z
         .object({
             promptId: z.uuid().nullable(),
@@ -309,8 +231,6 @@ export type WebFeedSelectionInput = z.input<
 export type CustomPromptChange = z.input<typeof promptChange>;
 export type FolderInput = z.input<typeof inputs.createFolder>;
 export type RuleInput = z.input<typeof ruleFields>;
-export type ArticleFilters = z.output<typeof articleFilters>;
-export type ArticleQuery = z.output<typeof articleList>;
-export type ArticleListRequest = z.output<typeof openList>;
-export type ArticleContinuation = z.output<typeof continuation>;
-export type ArticlePageRequest = z.output<typeof inputs.articles>;
+export type SettingsInput = z.input<typeof inputs.updateSettings>;
+export type RulePreviewInput = z.input<typeof inputs.previewRule>;
+export type AiRequestCredential = z.input<typeof inputs.saveAiProviderKey>;

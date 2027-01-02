@@ -7,8 +7,8 @@ import {
 } from "../../../../shared/ai";
 import type { Article } from "../../../../shared/types";
 import { api } from "../../../api/api";
-import { errorMessage } from "../../../api/api-contract";
-import { invalidateArticleSummaries } from "../../../library/queries";
+import { invalidateArticleSummaries } from "../../../library/invalidation";
+import { errorMessage } from "../../../ui/error-message.js";
 import {
     type ArticleSummaryViewState,
     closeSummary,

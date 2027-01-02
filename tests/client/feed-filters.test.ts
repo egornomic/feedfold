@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterFeeds } from "../../src/client/features/feeds/feed-filters.js";
+import { filterFeeds } from "../../src/client/library/feed-filters.js";
 import { visibleFeedStatus } from "../../src/client/library/feed-status.js";
 import { folderTree } from "../../src/client/library/folders.js";
 import { feed, folder } from "../helpers/reader-backlog.js";

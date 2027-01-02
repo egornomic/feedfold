@@ -4,7 +4,7 @@ import { createDemoClient } from "../../src/demo/client.js";
 import { createDemoData } from "../../src/demo/fixtures.js";
 import { DemoStore } from "../../src/demo/store.js";
 import { AppDatabase } from "../../src/server/database.js";
-import type { ArticleQuery } from "../../src/shared/api/inputs.js";
+import type { ArticleQuery } from "../../src/shared/api/reading-inputs.js";
 import type { RuleCondition } from "../../src/shared/rules.js";
 import { createTestApp } from "../helpers/app.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
@@ -127,6 +127,20 @@ describe.each(["demo", "server"] as const)("%s reader business rules", (mode) =>
       action: "hide" as const,
     };
   }
+
+  it("rejects a stale bulk read after one of the selected articles is opened", async () => {
+    const selection = {
+      state: "unread",
+      search: "Alpha",
+      olderThan: "2026-10-15T00:00:00.000Z",
+    } as const;
+    await api.updateArticleState(alphaId, { isRead: true });
+    await expect(api.markRead({ ...selection, confirmedCount: 2 })).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(await titles({ state: "unread", search: "Alpha" })).toEqual(["Alpha only"]);
+    expect(await api.markRead({ ...selection, confirmedCount: 1 })).toEqual({ updated: 1 });
+  });
 
   it("rejects a paragraph rule that would mark entire articles read", async () => {
     const input = rule([

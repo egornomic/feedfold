@@ -3,18 +3,15 @@ import { Edit3, Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { AiCustomPrompt } from "../../../shared/ai";
+import { ApiError } from "../../../shared/api/error.js";
+import type { SettingsInput } from "../../../shared/api/inputs";
 import type { AppSettings } from "../../../shared/types";
-import { ApiError, errorMessage } from "../../api/api-contract";
 import { readerKeys } from "../../library/cache";
 import { settingsMutation } from "../../library/settings";
 import { Modal, useDialog } from "../../ui/dialog";
+import { errorMessage } from "../../ui/error-message.js";
 import { triggerCenter } from "../../ui/motion";
-import {
-    type SettingsChange,
-    SettingsError,
-    SettingsSection,
-    useFocusAfterSave,
-} from "./fields";
+import { SettingsError, SettingsSection, useFocusAfterSave } from "./fields";
 import { CustomPromptForm, DefaultPromptsForm } from "./prompt-editor";
 
 type Editor = "defaults" | "new" | AiCustomPrompt;
@@ -71,7 +68,7 @@ export function PromptSettings({ settings }: { settings: AppSettings }) {
             }
         },
         close: dialog.close,
-        save(values: SettingsChange, message: string) {
+        save(values: SettingsInput, message: string) {
             change.mutate(values, {
                 onSuccess() {
                     toast(message);

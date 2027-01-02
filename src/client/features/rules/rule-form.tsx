@@ -13,9 +13,9 @@ import {
     ruleDefinitionChanges,
 } from "../../../shared/rules";
 import type { BootstrapData } from "../../../shared/types";
-import { errorMessage } from "../../api/api-contract";
 import { useLibraryEdits } from "../../library/edits";
 import { DialogError } from "../../ui/dialog";
+import { errorMessage } from "../../ui/error-message.js";
 import { PassageFold } from "../../ui/passage-fold";
 import { ArticleRuleFields } from "./article-rule-fields";
 import { ContentRuleFields } from "./content-rule-fields";

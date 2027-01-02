@@ -1,7 +1,12 @@
-import { ApiError } from "../client/api/api-contract.js";
 import type { ArticleAiSummary } from "../shared/ai.js";
-import type { ArticlePageRequest, ArticleQuery } from "../shared/api/inputs.js";
-import type { ApiInput, ApiOutput } from "../shared/api/operations.js";
+import { ApiError } from "../shared/api/error.js";
+import type {
+    ArticlePageRequest,
+    ArticleQuery,
+    ArticleStateInput,
+    MarkReadInput,
+    MarkReadPreviewInput,
+} from "../shared/api/reading-inputs.js";
 import {
     articleSearchColumns,
     articleTextMatcher,
@@ -20,12 +25,11 @@ import {
 import { ArticleSnapshots } from "../shared/reading/pages.js";
 import {
     articleMatchesState,
-    MARK_READ_COUNT_CHANGED,
+    markReadConflict,
     markReadCutoff,
     type OlderArticleQuery,
 } from "../shared/reading/query.js";
 import type { Article, ArticlePage } from "../shared/types.js";
-
 import type { DemoData, DemoHandlers } from "./data.js";
 import {
     DEMO_CLIPPING_PROMPT_ID,
@@ -143,7 +147,7 @@ export function demoArticles(
 
     function updateArticleState(
         id: number,
-        state: { isRead?: boolean; isSaved?: boolean },
+        state: ArticleStateInput["state"],
     ): Article {
         const article = requireArticle(id);
         if (state.isRead !== undefined && state.isRead !== article.isRead) {
@@ -171,7 +175,7 @@ export function demoArticles(
     function previewMarkRead({
         olderThanDays,
         ...filters
-    }: ApiInput<"previewMarkRead">): ApiOutput<"previewMarkRead"> {
+    }: MarkReadPreviewInput) {
         const olderThan = markReadCutoff(olderThanDays);
         return {
             count: olderUnreadArticles({ ...filters, olderThan }).length,
@@ -179,17 +183,14 @@ export function demoArticles(
         };
     }
 
-    function markRead(request: ApiInput<"markRead">): { updated: number } {
+    function markRead(request: MarkReadInput): { updated: number } {
         const articles =
             "articleIds" in request
                 ? unreadArticlesById(request.articleIds)
                 : olderUnreadArticles(request);
-        if (
-            "confirmedCount" in request &&
-            articles.length > 0 &&
-            articles.length !== request.confirmedCount
-        ) {
-            throw new Error(MARK_READ_COUNT_CHANGED);
+        const conflict = markReadConflict(request, articles.length);
+        if (conflict) {
+            throw new ApiError(conflict, 409);
         }
         for (const article of articles) {
             article.isRead = true;

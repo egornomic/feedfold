@@ -1,5 +1,5 @@
 import type Sqlite from "better-sqlite3";
-import type { ArticleQuery } from "../../../shared/api/inputs.js";
+import type { ArticleQuery } from "../../../shared/api/reading-inputs.js";
 import { averagePostingGap } from "../../../shared/posting-frequency.js";
 import {
     articleOrdering,

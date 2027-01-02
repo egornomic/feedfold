@@ -4,6 +4,12 @@ import type {
     ApiOperation,
     ApiOutput,
 } from "../../shared/api/operations.js";
+import type {
+    ArticlePageRequest,
+    ArticleStateInput,
+} from "../../shared/api/reading-inputs.js";
+import type { SessionUser } from "../../shared/auth.js";
+import type { Rule } from "../../shared/rules.js";
 
 export interface ApiRequestOptions {
     signal?: AbortSignal | undefined;
@@ -18,27 +24,38 @@ export type SendRequest = <K extends ApiOperation>(
 
 export const AUTH_REQUIRED_EVENT = "feedfold:auth-required";
 
-export class ApiError extends Error {
-    status: number;
-    code: string | null;
-    operationId: string | null;
+export type ReaderDataInvalidation = "connected" | "change" | ArticleStateInput;
 
-    constructor(
-        message: string,
-        status: number,
-        code: string | null = null,
-        operationId: string | null = null,
-    ) {
-        super(message);
-        this.name = "ApiError";
-        this.status = status;
-        this.code = code;
-        this.operationId = operationId;
-    }
+export interface ApiRuntime {
+    request: SendRequest;
+    startupAccountId: () => string | null;
+    forgetStartupAccount?: () => void;
+    startupReader?: (session: Promise<SessionUser>) => {
+        accountId: string;
+        reader: ReturnType<typeof readerApi>;
+    } | null;
+    subscribeReaderDataInvalidations(
+        listener: (reason: ReaderDataInvalidation) => void,
+    ): () => void;
+    exportOpml(): Promise<void>;
 }
 
-export function errorMessage(error: unknown): string {
-    return error instanceof Error
-        ? error.message
-        : "Something went wrong. Try again.";
+export function readerApi(request: SendRequest) {
+    return {
+        bootstrap: (signal?: AbortSignal) =>
+            request("bootstrap", undefined, { signal }),
+
+        articles: (query: ArticlePageRequest, signal?: AbortSignal) =>
+            request("articles", query, { signal }),
+
+        article: (id: number, signal?: AbortSignal) =>
+            request("article", { id }, { signal }),
+
+        async rules(signal?: AbortSignal): Promise<Rule[]> {
+            const body = await request("rules", undefined, {
+                signal,
+            });
+            return body.rules;
+        },
+    };
 }

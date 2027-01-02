@@ -1,8 +1,8 @@
-import type { ApiInput } from "../shared/api/operations.js";
+import type { ArticleStateInput } from "../shared/api/reading-inputs.js";
 
 type ReaderListener = (
     sourceReaderId?: string,
-    change?: ApiInput<"updateArticleState">,
+    change?: ArticleStateInput,
 ) => void;
 
 export class ReaderChanges {
@@ -38,7 +38,7 @@ export class ReaderChanges {
     publish(
         userId: number,
         sourceReaderId?: string,
-        change?: ApiInput<"updateArticleState">,
+        change?: ArticleStateInput,
     ): void {
         this.forgetVersion(userId);
         for (const listener of this.listeners.get(userId) ?? []) {

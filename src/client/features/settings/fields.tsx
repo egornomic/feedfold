@@ -6,15 +6,13 @@ import {
     useRef,
     useState,
 } from "react";
-import type { ApiInput } from "../../../shared/api/operations";
+import type { SettingsInput } from "../../../shared/api/inputs";
 import type { AppSettings } from "../../../shared/types";
 import { useDelayedPending } from "../../ui/loading";
 
-export type SettingsChange = ApiInput<"updateSettings">;
-
 export interface SettingsPreferencesProps {
     settings: AppSettings;
-    saveSettings: (change: SettingsChange) => void;
+    saveSettings: (change: SettingsInput) => void;
 }
 
 // Follow other tabs while this field has no unsaved changes.

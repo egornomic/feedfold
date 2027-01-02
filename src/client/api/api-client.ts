@@ -1,6 +1,5 @@
 import type { AiArticleSourceKind, AiProvider } from "../../shared/ai.js";
 import type {
-    ArticlePageRequest,
     FeedInput,
     FeedUpdateInput,
     FolderInput,
@@ -8,47 +7,10 @@ import type {
     WebFeedSelectionInput,
 } from "../../shared/api/inputs.js";
 import type { ApiInput } from "../../shared/api/operations.js";
-import type { SessionUser } from "../../shared/auth.js";
+import type { ArticleStateInput } from "../../shared/api/reading-inputs.js";
 import type { ImportResult } from "../../shared/opml.js";
-import type { Rule } from "../../shared/rules.js";
 import { accountApi } from "./account-api.js";
-import type { SendRequest } from "./api-contract.js";
-
-export type ReaderDataInvalidation =
-    "connected" | "change" | ApiInput<"updateArticleState">;
-
-export interface ApiRuntime {
-    request: SendRequest;
-    startupAccountId: () => string | null;
-    startupReader?: (session: Promise<SessionUser>) => {
-        accountId: string;
-        reader: ReturnType<typeof readerApi>;
-    } | null;
-    subscribeReaderDataInvalidations(
-        listener: (reason: ReaderDataInvalidation) => void,
-    ): () => void;
-    exportOpml(): Promise<void>;
-}
-
-export function readerApi(request: SendRequest) {
-    return {
-        bootstrap: (signal?: AbortSignal) =>
-            request("bootstrap", undefined, { signal }),
-
-        articles: (query: ArticlePageRequest, signal?: AbortSignal) =>
-            request("articles", query, { signal }),
-
-        article: (id: number, signal?: AbortSignal) =>
-            request("article", { id }, { signal }),
-
-        async rules(signal?: AbortSignal): Promise<Rule[]> {
-            const body = await request("rules", undefined, {
-                signal,
-            });
-            return body.rules;
-        },
-    };
-}
+import { type ApiRuntime, readerApi } from "./api-contract.js";
 
 export function createApiClient(runtime: ApiRuntime) {
     const { request } = runtime;
@@ -66,6 +28,7 @@ export function createApiClient(runtime: ApiRuntime) {
         ...readerApi(request),
         startupAccountId: runtime.startupAccountId,
         startupReader: runtime.startupReader,
+        forgetStartupAccount: runtime.forgetStartupAccount,
         subscribeReaderDataInvalidations:
             runtime.subscribeReaderDataInvalidations,
 
@@ -100,10 +63,8 @@ export function createApiClient(runtime: ApiRuntime) {
                 { aiProvider: provider },
             ),
 
-        updateArticleState: (
-            id: number,
-            state: { isRead?: boolean; isSaved?: boolean },
-        ) => request("updateArticleState", { id, state }),
+        updateArticleState: (id: number, state: ArticleStateInput["state"]) =>
+            request("updateArticleState", { id, state }),
 
         previewMarkRead: (body: ApiInput<"previewMarkRead">) =>
             request("previewMarkRead", body),

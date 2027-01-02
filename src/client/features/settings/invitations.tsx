@@ -5,9 +5,9 @@ import type { ApiOutput } from "../../../shared/api/operations";
 import type { InvitationSummary } from "../../../shared/auth";
 import { INVITE_EXPIRATION_DAYS } from "../../../shared/auth";
 import { api } from "../../api/api";
-import { errorMessage } from "../../api/api-contract";
 import { appUrl } from "../../platform/app-url";
 import { copyText } from "../../platform/clipboard";
+import { errorMessage } from "../../ui/error-message.js";
 import { SettingsError, SettingsSection } from "./fields";
 
 type InvitationStatus = "Available" | "Expired" | "Revoked" | "Used";

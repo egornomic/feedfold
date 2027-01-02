@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type Sqlite from "better-sqlite3";
-import type { ApiInput } from "../../../shared/api/operations.js";
+import type { RulePreviewInput } from "../../../shared/api/inputs.js";
 import type { RuleArticle } from "../../../shared/rule-matching.js";
 import type { Rule, RuleCondition } from "../../../shared/rules.js";
 import type { Article } from "../../../shared/types.js";
@@ -87,7 +87,7 @@ export class RuleArticles {
 
     forRule(
         userId: number,
-        input: ApiInput<"previewRule">,
+        input: RulePreviewInput,
         mode: "preview" | "apply",
     ) {
         const filters = ["feeds.user_id = @userId"];

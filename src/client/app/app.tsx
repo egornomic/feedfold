@@ -7,15 +7,10 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { preconnect } from "react-dom";
+import { ApiError } from "../../shared/api/error.js";
 import type { SessionUser } from "../../shared/auth";
 import { api } from "../api/api";
-import type { readerApi } from "../api/api-client";
-import {
-    ApiError,
-    AUTH_REQUIRED_EVENT,
-    errorMessage,
-} from "../api/api-contract";
-import { forgetStartupAccount } from "../api/browser-api";
+import { AUTH_REQUIRED_EVENT, type readerApi } from "../api/api-contract";
 import { startupRoute } from "../features/navigation/route";
 import { onboardingSource } from "../features/onboarding/onboarding-state";
 import { readerPageQuery } from "../features/reader/reader-state";
@@ -31,6 +26,7 @@ import {
     restoreStartupAppearance,
     startupReadingOptions,
 } from "../session/preferences";
+import { errorMessage } from "../ui/error-message.js";
 import { screenQuery } from "../ui/loading";
 import { SessionLoading, StartupError } from "../ui/startup";
 import { Entry } from "./entry";
@@ -110,7 +106,7 @@ const sessionQuery = queryOptions({
 export function startSession() {
     const client = createQueryClient();
     if (document.head.querySelector('meta[name="feedfold-signed-out"]')) {
-        forgetStartupAccount();
+        api.forgetStartupAccount?.();
         client.setQueryData(sessionQuery.queryKey, null);
     } else {
         void client.prefetchQuery(sessionQuery);
