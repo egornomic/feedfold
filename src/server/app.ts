@@ -1,3 +1,4 @@
+import rateLimit from "@fastify/rate-limit";
 import Fastify, {
     type FastifyInstance,
     type FastifyRequest,
@@ -49,6 +50,8 @@ export async function createApp(
     registerRequestErrors(app);
     app.addHook("onSend", compressResponse);
     registerResponsePolicy(app, services.publicOrigin);
+    // The access hook runs the limiter before looking up a session.
+    await app.register(rateLimit, { global: false });
     const { aiService: ai, mediaService } = services;
     const session = registerAccess(
         app,

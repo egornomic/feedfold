@@ -46,6 +46,7 @@
     "typecheck:desktop": "tsc -p tsconfig.desktop.json --noEmit"
   },
   "dependencies": {
+    "@fastify/rate-limit": "11.3.1",
     "@fastify/send": "4.2.1",
     "@mozilla/readability": "0.6.0",
     "@simplewebauthn/server": "14.2.1",

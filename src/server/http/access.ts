@@ -24,6 +24,10 @@ export function registerAccess(
     configuredOrigin?: string,
 ): RequestSession {
     const sessions = new WeakMap<FastifyRequest, ActiveSession>();
+    // Repeated sign-in attempts must not use up a reader's requests.
+    const perIp = { max: 1_000, timeWindow: 60_000 };
+    const limitReader = app.createRateLimit(perIp);
+    const limitAuth = app.createRateLimit(perIp);
 
     app.addHook("onRequest", async (request, reply) => {
         const path =
@@ -45,11 +49,22 @@ export function registerAccess(
                     .send({ error: "This request is not allowed." });
             }
         }
-        // Apply the shared budget before session or passkey work. A user can always sign out.
-        if (path.startsWith("/api/auth/") && path !== "/api/auth/logout") {
-            checkLimit(reply, auth.limits.request(request.ip));
-        }
         const access = request.routeOptions.config.access ?? "account";
+        if (path !== "/api/auth/logout") {
+            const authentication =
+                path.startsWith("/api/auth/") ||
+                path.startsWith("/api/youtube/") ||
+                access === "recent-auth";
+            const limit = authentication ? limitAuth : limitReader;
+            const burst = await limit(request);
+            if (!burst.isAllowed && burst.isExceeded) {
+                checkLimit(reply, burst.ttlInSeconds);
+            }
+            // All servers share the stricter sign-in limit.
+            if (authentication) {
+                checkLimit(reply, auth.limits.request(request.ip));
+            }
+        }
         if (access === "public") {
             return;
         }

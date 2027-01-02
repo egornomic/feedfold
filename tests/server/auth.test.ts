@@ -181,7 +181,7 @@ describe("hosted account authentication", () => {
   });
 
   it("limits bursts across account routes while keeping the reader and sign-out available", async () => {
-    const { app } = await authApp(undefined, {
+    const { app, database } = await authApp(undefined, {
       rateLimits: { requestsPerIp: { attempts: 3, windowMs: 60_000 } },
     });
     const payload = { username: "reader", password: "reader-password" };
@@ -198,6 +198,13 @@ describe("hosted account authentication", () => {
     expect(limited.statusCode).toBe(429);
     expect(Number(limited.headers["retry-after"])).toBeGreaterThan(0);
     expect((await app.inject({ url: "/api/auth/session", headers })).statusCode).toBe(429);
+    database.connection.prepare("UPDATE sessions SET recent_auth_at = '2000-01-01'").run();
+    const changeKey = await app.inject({
+      method: "DELETE",
+      url: "/api/ai/providers/openai/key",
+      headers,
+    });
+    expect(changeKey.statusCode).toBe(429);
     const otherLogin = await app.inject({
       method: "POST",
       url: "/api/auth/login",
@@ -213,6 +220,44 @@ describe("hosted account authentication", () => {
     expect(
       (await app.inject({ method: "POST", url: "/api/auth/logout", headers })).statusCode,
     ).toBe(204);
+  });
+
+  it("limits repeated reader requests without blocking account access or sign-out", async () => {
+    const { app } = await authApp();
+    const headers = { cookie: await registerReader(app) };
+    for (let i = 0; i < 1_000; i++) {
+      const status = await app.inject({ url: "/api/youtube", headers });
+      expect(status.statusCode).toBe(200);
+    }
+    const limited = await app.inject({ url: "/api/bootstrap", headers });
+    expect(limited.statusCode).toBe(429);
+    expect(Number(limited.headers["retry-after"])).toBeGreaterThan(0);
+    expect((await app.inject({ url: "/api/auth/session", headers })).statusCode).toBe(200);
+    const logout = await app.inject({ method: "POST", url: "/api/auth/logout", headers });
+    expect(logout.statusCode).toBe(204);
+  });
+
+  it("limits YouTube sign-in requests without consuming a pending return during cooldown", async () => {
+    const database = openTestDatabase(":memory:");
+    const auth = createTestAuth(database, {
+      rateLimits: { requestsPerIp: { attempts: 2, windowMs: 60_000 } },
+    });
+    const { app, close } = await createTestApp(database, auth, {
+      youtubeOrigin: "http://localhost",
+    });
+    afterTest(close);
+    const headers = { cookie: await registerReader(app) };
+    const connect = () => app.inject({ method: "POST", url: "/api/youtube/connect", headers });
+    const start = await connect();
+    expect(start.statusCode).toBe(200);
+    const state = new URL(start.json().url).searchParams.get("state");
+    const url = `/api/youtube/callback?state=${state}&error=access_denied`;
+    const callback = await app.inject({ url, headers });
+    expect(callback.statusCode).toBe(429);
+    expect(Number(callback.headers["retry-after"])).toBeGreaterThan(0);
+    expect((await connect()).statusCode).toBe(429);
+    const retry = await app.inject({ url, headers, remoteAddress: "192.0.2.3" });
+    expect(retry.headers.location).toBe("/settings/feeds?youtube=cancelled");
   });
 
   it("retains earlier failures at a shared address after a successful login", async () => {
