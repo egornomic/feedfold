@@ -65,29 +65,21 @@ export class AccountActivity {
                 )
                 .pluck()
                 .get(userId);
+
+        // A visit on another device can put these on different intervals.
         const sessionDue = session && session.lastSeenAt <= cutoff;
         const accountDue = lastActiveAt && lastActiveAt <= cutoff;
         if (!sessionDue && !accountDue) {
             return;
         }
-
-        // A visit on another device can put these on different intervals.
         const visits: Visit[] = [];
         if (sessionDue) {
-            visits.push({
-                userId,
-                key: session.hash,
-                lastSeenAt: session.lastSeenAt,
-                at,
-            });
+            const { hash: key, lastSeenAt } = session;
+            visits.push({ userId, key, lastSeenAt, at });
         }
         if (accountDue) {
-            visits.push({
-                userId,
-                key: `user:${userId}`,
-                lastSeenAt: null,
-                at,
-            });
+            const key = `user:${userId}`;
+            visits.push({ userId, key, lastSeenAt: null, at });
         }
         if (
             !this.retry &&
@@ -115,10 +107,10 @@ export class AccountActivity {
 
     private retryPending() {
         this.retry ??= setInterval(() => {
-            const result = tryMaintenanceWrite(this.database.library, () =>
-                this.flush(),
-            );
-            if (result === undefined) {
+            if (
+                tryMaintenanceWrite(this.database.library, this.flush) ===
+                undefined
+            ) {
                 clearInterval(this.retry);
                 this.retry = undefined;
             }
@@ -128,19 +120,17 @@ export class AccountActivity {
     private save(visits: Visit[]) {
         const { library } = this.database;
         writeTransaction(library, () => {
+            const session = library.prepare(
+                "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at = ?",
+            );
+            const account = library.prepare(
+                "UPDATE users SET last_active_at = ? WHERE id = ? AND last_active_at <= ?",
+            );
             for (const { userId, key, lastSeenAt, at } of visits) {
                 if (lastSeenAt !== null) {
-                    library
-                        .prepare(
-                            "UPDATE sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at = ?",
-                        )
-                        .run(at, key, lastSeenAt);
+                    session.run(at, key, lastSeenAt);
                 } else {
-                    library
-                        .prepare(
-                            "UPDATE users SET last_active_at = ? WHERE id = ? AND last_active_at <= ?",
-                        )
-                        .run(at, userId, before(at, TOUCH_INTERVAL_MS));
+                    account.run(at, userId, before(at, TOUCH_INTERVAL_MS));
                 }
             }
         });
@@ -148,7 +138,7 @@ export class AccountActivity {
 
     // Commit the visits before removing them. The timestamp guards make
     // it safe for another server to finish the same batch.
-    flush() {
+    readonly flush = () => {
         const { connection } = this.database;
         const visits = connection
             .prepare<[], Visit>(
@@ -168,16 +158,12 @@ export class AccountActivity {
                 remove.run(visit.key, visit.at);
             }
         });
-    }
+    };
 
     close() {
         if (this.retry) {
             clearInterval(this.retry);
-            tryMaintenanceWrite(
-                this.database.library,
-                () => this.flush(),
-                "shutdown",
-            );
+            tryMaintenanceWrite(this.database.library, this.flush, "shutdown");
         }
     }
 }

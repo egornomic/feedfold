@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type Sqlite from "better-sqlite3";
+import Sqlite from "better-sqlite3";
 import { articleSearchText } from "../shared/article-search.js";
 import {
     DEFAULT_FEED_POLL_INTERVAL_MINUTES,
@@ -13,7 +13,7 @@ import { sharedSources } from "./migrations/037-shared-sources.js";
 import { pollingAndSearch } from "./migrations/053-polling-and-search.js";
 import { library } from "./migrations/069-library.js";
 import type { Migration } from "./migrations/migration.js";
-import { enableWal, writeTransaction } from "./sqlite.js";
+import { writeTransaction } from "./sqlite.js";
 
 const migrations = [
     ...accounts,
@@ -114,8 +114,25 @@ export function initializeDatabase(
     pollIntervalMinutes: FeedPollIntervalMinutes = DEFAULT_FEED_POLL_INTERVAL_MINUTES,
     xMirrors = XMirrors.configured(),
 ) {
+    configureConnection(connection);
+    migrateDatabase(connection, Infinity, xMirrors, pollIntervalMinutes);
+}
+
+export function configureConnection(connection: Sqlite.Database) {
     connection.pragma("busy_timeout = 5000");
     connection.pragma("foreign_keys = ON");
-    enableWal(connection);
-    migrateDatabase(connection, Infinity, xMirrors, pollIntervalMinutes);
+    try {
+        connection.pragma("journal_mode = WAL");
+    } catch (error) {
+        if (
+            !(error instanceof Sqlite.SqliteError) ||
+            error.code !== "SQLITE_BUSY"
+        ) {
+            throw error;
+        }
+        // Concurrent openers can both hold read locks on a new file.
+        // Wait for the writer with the configured timeout before retrying.
+        connection.exec("BEGIN IMMEDIATE; COMMIT");
+        connection.pragma("journal_mode = WAL");
+    }
 }

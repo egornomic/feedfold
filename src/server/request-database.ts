@@ -1,14 +1,8 @@
 import { realpathSync } from "node:fs";
 import Sqlite from "better-sqlite3";
-import { enableWal, writeTransaction } from "./sqlite.js";
-
-export const requestLimitSchema = `
-    CREATE TABLE auth_rate_limits (
-        key_hash TEXT PRIMARY KEY,
-        attempts INTEGER NOT NULL,
-        reset_at INTEGER NOT NULL
-    );
-    CREATE INDEX auth_rate_limits_reset_at_idx ON auth_rate_limits(reset_at);`;
+import { configureConnection } from "./migrations.js";
+import { requestLimitSchema } from "./request-limits.js";
+import { writeTransaction } from "./sqlite.js";
 
 // Servers share the IP budget and visits waiting for a library writer.
 // Account cooldowns stay with the library, including in backups.
@@ -19,7 +13,7 @@ function openRequests(library: Sqlite.Database) {
             : `${realpathSync(library.name)}.requests.db`,
     );
     try {
-        enableWal(requests);
+        configureConnection(requests);
         writeTransaction(requests, () => {
             if (requests.pragma("user_version", { simple: true })) {
                 return;

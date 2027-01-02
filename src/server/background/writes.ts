@@ -6,7 +6,22 @@ export const BUSY_RETRY_MS = 250;
 export const FULL = Symbol("full");
 export const BUSY = Symbol("busy");
 
-function attempt<T>(write: () => T): T | typeof BUSY {
+type WriteMode = "background" | "shutdown";
+
+// Only retry background writes. An interactive edit must report the lock
+// to the reader instead of applying an old edit later.
+export function tryWrite<T>(
+    database: Database,
+    write: () => T,
+    mode: WriteMode = "background",
+): T | typeof BUSY {
+    // SQLite's busy handler blocks the entire server. Run one synchronous
+    // attempt and restore the connection before yielding to the next request.
+    const timeout = database.pragma("busy_timeout", { simple: true });
+    // At shutdown there is no timer to retry the final write.
+    if (mode === "background") {
+        database.pragma("busy_timeout = 0");
+    }
     try {
         return write();
     } catch (error) {
@@ -14,21 +29,6 @@ function attempt<T>(write: () => T): T | typeof BUSY {
             return BUSY;
         }
         throw error;
-    }
-}
-
-// Only retry background writes. An interactive edit must report the lock
-// to the reader instead of applying an old edit later.
-export function tryWrite<T>(
-    database: Database,
-    write: () => T,
-): T | typeof BUSY {
-    // SQLite's busy handler blocks the entire server. Run one synchronous
-    // attempt and restore the connection before yielding to the next request.
-    const timeout = database.pragma("busy_timeout", { simple: true });
-    database.pragma("busy_timeout = 0");
-    try {
-        return attempt(write);
     } finally {
         database.pragma(`busy_timeout = ${timeout}`);
     }
@@ -40,12 +40,10 @@ export function tryWrite<T>(
 export function tryMaintenanceWrite<T>(
     database: Database,
     write: () => T,
-    mode: "background" | "shutdown" = "background",
+    mode?: WriteMode,
 ) {
     try {
-        // After the last request, allow the normal SQLite timeout for
-        // the final write. There will be no timer to retry it.
-        return mode === "shutdown" ? attempt(write) : tryWrite(database, write);
+        return tryWrite(database, write, mode);
     } catch (error) {
         if (isStorageFull(error)) {
             return FULL;
