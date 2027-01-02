@@ -8,7 +8,6 @@ import type { FeedPreview } from "../../src/shared/feed-preview.js";
 import type { ArticlePage, BootstrapData, Feed } from "../../src/shared/types.js";
 import { liveOpenAiProvider } from "../helpers/ai-provider.js";
 import { createTestApp, openPublisherReader } from "../helpers/app.js";
-import { completeFeedRefresh } from "../helpers/feeds.js";
 import { serve } from "../helpers/publisher.js";
 import { addJournal, createReaderFeed, journalEdition } from "../helpers/reader-backlog.js";
 import { afterTest, temporaryPath } from "../helpers/resources.js";
@@ -198,39 +197,39 @@ async function newsLibrary() {
   const reader = await library();
   const { database, app, cookie } = reader;
   database.settings.updateSettings(1, { ordering: "balanced", groupRelatedArticles: true });
-  function publisher(name: string, hour: number) {
+  // Prepare the same stored library on both sides of the reader upgrade.
+  function addEdition(name: string, hour: number, titles: string[]) {
     const feed = createReaderFeed(database, name, `https://${name}.test/news.xml`);
-    return (titles: string[]) => {
-      const articles = titles.map((title, index) => ({
-        externalId: String(index),
-        title,
-        publishedAt: new Date(Date.UTC(2026, 9, 1, hour, 0, -index)).toISOString(),
-        summary: "",
-        url: null,
-        imageUrl: null,
-        author: null,
-        feedContentHtml: null,
-      }));
-      completeFeedRefresh(database, feed.id, {
-        parsed: { title: name, siteUrl: null, articles },
-        httpStatus: 200,
-        etag: null,
-      });
-    };
+    database.connection
+      .prepare(`
+        INSERT INTO articles (source_id, external_id, title, published_at, discovered_at)
+        SELECT source_id, CAST(key AS TEXT), value,
+          strftime('%Y-%m-%dT%H:%M:%fZ', ?, '-' || key || ' seconds'), '2026-10-01'
+        FROM feeds, json_each(?) WHERE feeds.id = ?
+      `)
+      .run(new Date(Date.UTC(2026, 9, 1, hour)).toISOString(), JSON.stringify(titles), feed.id);
   }
-  const news = publisher("news", 12);
-  news([
+  addEdition("news", 12, [
     "Tesla and SpaceX end merger talks",
     "Tesla, SpaceX call off merger talks",
     "Local elections",
   ]);
-  publisher("archive", 9)(Array.from({ length: 10_000 }, (_, i) => `City report ${i}`));
+  addEdition(
+    "archive",
+    9,
+    Array.from({ length: 10_000 }, (_, i) => `City report ${i}`),
+  );
+  database.connection.exec(`
+    INSERT INTO library_articles (user_id, article_id) SELECT 1, id FROM articles;
+    INSERT INTO feed_articles (user_id, feed_id, article_id, delivered_at)
+      SELECT 1, feeds.id, articles.id, '2026-10-01' FROM feeds JOIN articles USING (source_id);
+  `);
   const get = async (query = "state=unread&groupBy=feed&limit=1") => {
     const response = await app.inject({ url: `/api/articles?${query}`, headers: { cookie } });
     expect(response.statusCode).toBe(200);
     return response.json<ArticlePage>();
   };
-  return { ...reader, get, news };
+  return { ...reader, get };
 }
 
 it("serves another reader while preparing a large grouped library", async () => {
@@ -273,11 +272,12 @@ it("keeps grouped pages in order while a second server changes what the reader c
 });
 
 it("regroups corrected headlines on refresh and keeps the story in the open list", async () => {
-  const { get, news } = await newsLibrary();
+  const { get, database } = await newsLibrary();
   const first = await get();
   const [lead] = first.articles;
   if (!lead || !first.nextCursor) throw new Error("Missing first story");
-  news([lead.title, "A new airport opens", "Local elections"]);
+  const correct = database.connection.prepare("UPDATE articles SET title = ? WHERE title = ?");
+  correct.run("A new airport opens", "Tesla, SpaceX call off merger talks");
   const original = await get(`cursor=${first.nextCursor}&through=story`);
   expect(original.articles).toMatchObject([{ title: "A new airport opens", storyId: lead.id }]);
   const refresh = await get("state=unread&groupBy=feed&limit=3");
@@ -287,7 +287,7 @@ it("regroups corrected headlines on refresh and keeps the story in the open list
     "City report 0",
   ]);
   expect(refresh.articles[0]?.storyId).toBeUndefined();
-  news([lead.title, "Tesla, SpaceX call off merger talks", "Local elections"]);
+  correct.run("Tesla, SpaceX call off merger talks", "A new airport opens");
   expect((await get()).continuesStory).toBe(true);
 });
 
