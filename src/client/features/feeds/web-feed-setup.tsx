@@ -28,7 +28,7 @@ function candidateExample(candidate: WebFeedCandidate): string {
     return article?.title || article?.summary || "Untitled entry";
 }
 
-export interface WebFeedSetupProps {
+interface WebFeedSetupProps {
     analysis: WebFeedAnalysis;
     selectedCandidateId: string | null;
     disabled?: boolean;
