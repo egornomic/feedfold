@@ -659,22 +659,6 @@
     }
 }
 
-.feed-repair-button {
-    min-height: var(--control-size-compact);
-    padding: var(--space-2) var(--space-8);
-    border: 1px solid rgb(from var(--accent) r g b / 50%);
-    border-radius: var(--radius-sm);
-    background: rgb(from var(--accent) r g b / 10%);
-    color: var(--text);
-    font-size: var(--type-supporting);
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .feed-repair-button:hover {
-        border-color: var(--accent);
-    }
-}
-
 @media (prefers-reduced-motion: reduce) {
     .web-feed-confirmation-form,
     .web-feed-selection-dialog > .web-feed-setup {
