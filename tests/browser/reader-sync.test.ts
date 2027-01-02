@@ -39,22 +39,15 @@ async function deliverArticle(sample: ReturnType<typeof seedReaderBacklog>, titl
   if (!example) throw new Error("Missing sample article");
   const { feed } = sample;
   database.feeds.updateFeed(1, feed.id, { paused: false });
-  database.ingestion.completeRefresh(sample.sourceId, {
-    ...sample.refresh,
-    parsed: {
-      title: feed.title,
-      siteUrl: null,
-      articles: [
-        {
-          ...example,
-          externalId: title,
-          title,
-          url: null,
-          publishedAt: new Date(Date.UTC(2026, 8, 24)).toISOString(),
-        },
-      ],
+  sample.publish([
+    {
+      ...example,
+      externalId: title,
+      title,
+      url: null,
+      publishedAt: new Date(Date.UTC(2026, 8, 24)).toISOString(),
     },
-  });
+  ]);
   const result = await context.request.patch(`/api/feeds/${feed.id}`, {
     data: { title: feed.title },
   });
@@ -801,16 +794,7 @@ describe("reader state across devices and tabs", () => {
       const titles = page.locator(".article-list-title");
       await titles.nth(1).filter({ hasText: original.title }).waitFor();
       const title = "Correction from the publisher";
-      database.feeds.updateFeed(1, sample.feed.id, { paused: false });
-      database.ingestion.completeRefresh(sample.sourceId, {
-        ...sample.refresh,
-        parsed: {
-          title: sample.feed.title,
-          siteUrl: null,
-          articles: [{ ...original, title, feedContentHtml: "<p>Updated story.</p>" }],
-        },
-      });
-      database.feeds.updateFeed(1, sample.feed.id, { paused: true });
+      sample.deliver([{ ...original, title, feedContentHtml: "<p>Updated story.</p>" }]);
       await page.evaluate(() => window.dispatchEvent(new Event("online")));
       await titles.nth(1).filter({ hasText: title }).waitFor();
       await page.getByRole("button", { name: `Open ${title}`, exact: true }).click();
@@ -943,23 +927,18 @@ describe("reader state across devices and tabs", () => {
     }).articles[98];
     if (!neighbor) throw new Error("Missing penultimate article");
     database.feeds.updateFeed(1, sample.feed.id, { paused: false });
-    database.ingestion.completeRefresh(sample.sourceId, {
-      ...sample.refresh,
-      parsed: {
-        title: sample.feed.title,
-        siteUrl: null,
-        articles: [1, 2].map((n) => ({
-          externalId: `newer-article-${n}`,
-          title: `Newer delivered article ${n}`,
-          url: null,
-          author: null,
-          publishedAt: new Date(Date.UTC(2026, 8, 23)).toISOString(),
-          summary: "Delivered after the page loaded.",
-          imageUrl: null,
-          feedContentHtml: "<p>Delivered after the page loaded.</p>",
-        })),
-      },
-    });
+    sample.publish(
+      [1, 2].map((n) => ({
+        externalId: `newer-article-${n}`,
+        title: `Newer delivered article ${n}`,
+        url: null,
+        author: null,
+        publishedAt: new Date(Date.UTC(2026, 8, 23)).toISOString(),
+        summary: "Delivered after the page loaded.",
+        imageUrl: null,
+        feedContentHtml: "<p>Delivered after the page loaded.</p>",
+      })),
+    );
     expect(
       (
         await context.request.patch(`/api/feeds/${sample.feed.id}`, {
@@ -1251,22 +1230,15 @@ describe("reader state across devices and tabs", () => {
     database.feeds.updateFeed(1, first.feed.id, { paused: false });
     const [issue] = first.articles;
     if (!issue) throw new Error("Missing journal issue");
-    database.ingestion.completeRefresh(first.sourceId, {
-      ...first.refresh,
-      parsed: {
-        title: first.feed.title,
-        siteUrl: null,
-        articles: [
-          {
-            ...issue,
-            externalId: "latest",
-            url: "https://example.test/journal/latest",
-            title: "Latest issue",
-            publishedAt: new Date(Date.UTC(2026, 8, 23)).toISOString(),
-          },
-        ],
+    first.publish([
+      {
+        ...issue,
+        externalId: "latest",
+        url: "https://example.test/journal/latest",
+        title: "Latest issue",
+        publishedAt: new Date(Date.UTC(2026, 8, 23)).toISOString(),
       },
-    });
+    ]);
     const response = await context.request.patch(`/api/feeds/${first.feed.id}`, {
       data: { title: "New Journal" },
     });

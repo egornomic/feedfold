@@ -20,6 +20,12 @@ async function authApp(publicOrigin?: string, options?: AuthOptions) {
   return { app, database };
 }
 
+function expireRecentAuth(database: AppDatabase) {
+  database.connection
+    .prepare("UPDATE sessions SET recent_auth_at = '2000-01-01T00:00:00.000Z'")
+    .run();
+}
+
 describe("hosted account authentication", () => {
   it("keeps reading and logout available when device key storage is unavailable", async () => {
     const { app, database } = await authApp();
@@ -198,7 +204,7 @@ describe("hosted account authentication", () => {
     expect(limited.statusCode).toBe(429);
     expect(Number(limited.headers["retry-after"])).toBeGreaterThan(0);
     expect((await app.inject({ url: "/api/auth/session", headers })).statusCode).toBe(429);
-    database.connection.prepare("UPDATE sessions SET recent_auth_at = '2000-01-01'").run();
+    expireRecentAuth(database);
     const changeKey = await app.inject({
       method: "DELETE",
       url: "/api/ai/providers/openai/key",
@@ -288,11 +294,7 @@ describe("hosted account authentication", () => {
         loginPerAccount: { attempts: 2, windowMs: 60_000 },
       },
     });
-    await app.inject({
-      method: "POST",
-      url: "/api/auth/register",
-      payload: { username: "reader", password: "reader-password" },
-    });
+    await registerReader(app);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       expect(
         (
@@ -316,15 +318,8 @@ describe("hosted account authentication", () => {
 
   it("requires recent authentication and resumes a sensitive operation", async () => {
     const { app, database } = await authApp("https://reader.example.test");
-    const registration = await app.inject({
-      method: "POST",
-      url: "/api/auth/register",
-      payload: { username: "reader", password: "reader-password" },
-    });
-    const cookie = cookieFrom(registration.headers["set-cookie"]);
-    database.connection
-      .prepare("UPDATE sessions SET recent_auth_at = ?")
-      .run("2000-01-01T00:00:00.000Z");
+    const cookie = await registerReader(app);
+    expireRecentAuth(database);
 
     const origin = await app.listen({ host: "127.0.0.1", port: 0 });
     const reader = webReader(origin, cookie);
@@ -359,15 +354,8 @@ describe("hosted account authentication", () => {
 
   it("requires recent authentication for encoded password-change URLs", async () => {
     const { app, database } = await authApp();
-    const registration = await app.inject({
-      method: "POST",
-      url: "/api/auth/register",
-      payload: { username: "reader", password: "reader-password" },
-    });
-    const cookie = cookieFrom(registration.headers["set-cookie"]);
-    database.connection
-      .prepare("UPDATE sessions SET recent_auth_at = ?")
-      .run("2000-01-01T00:00:00.000Z");
+    const cookie = await registerReader(app);
+    expireRecentAuth(database);
 
     for (const url of [
       "/api/auth/password",
@@ -401,16 +389,12 @@ describe("hosted account authentication", () => {
 
   it("keeps the password when it is the account's only sign-in method", async () => {
     const { app } = await authApp();
-    const registration = await app.inject({
-      method: "POST",
-      url: "/api/auth/register",
-      payload: { username: "reader", password: "reader-password" },
-    });
+    const cookie = await registerReader(app);
 
     const removed = await app.inject({
       method: "DELETE",
       url: "/api/auth/password",
-      headers: { cookie: cookieFrom(registration.headers["set-cookie"]) },
+      headers: { cookie },
     });
     expect(removed.statusCode).toBe(409);
     expect(removed.json()).toMatchObject({ code: "LAST_SIGN_IN_METHOD" });
@@ -435,18 +419,12 @@ describe("hosted account authentication", () => {
 
   it("asks for a fresh sign-in before changing credentials, AI keys, or the account", async () => {
     const { app, database } = await authApp();
-    const registration = await app.inject({
-      method: "POST",
-      url: "/api/auth/register",
-      payload: { username: "reader", password: "reader-password" },
-    });
+    const cookie = await registerReader(app);
     const headers = {
-      cookie: cookieFrom(registration.headers["set-cookie"]),
+      cookie,
       "x-feedfold-device": "4f7d6a52-3b8e-4c1d-9a0f-2e6b5c8d7a91",
     };
-    database.connection
-      .prepare("UPDATE sessions SET recent_auth_at = ?")
-      .run("2000-01-01T00:00:00.000Z");
+    expireRecentAuth(database);
 
     for (const [method, url] of [
       ["PUT", "/api/auth/password"],
@@ -559,12 +537,7 @@ describe("hosted account authentication", () => {
 
   it("changes the password, keeps the current session, and ends every other session", async () => {
     const { app } = await authApp();
-    const registration = await app.inject({
-      method: "POST",
-      url: "/api/auth/register",
-      payload: { username: "reader", password: "reader-password" },
-    });
-    const firstSession = cookieFrom(registration.headers["set-cookie"]);
+    const firstSession = await registerReader(app);
     const login = await app.inject({
       method: "POST",
       url: "/api/auth/login",
@@ -619,12 +592,7 @@ describe("hosted account authentication", () => {
 
   it("deletes an authenticated account, its credentials, sessions, and private state", async () => {
     const { app, database } = await authApp();
-    const registration = await app.inject({
-      method: "POST",
-      url: "/api/auth/register",
-      payload: { username: "reader", password: "reader-password" },
-    });
-    const currentSession = cookieFrom(registration.headers["set-cookie"]);
+    const currentSession = await registerReader(app);
     const userId = Number(
       database.connection.prepare("SELECT id FROM users WHERE username = 'reader'").pluck().get(),
     );
@@ -760,9 +728,7 @@ describe("hosted account authentication", () => {
       ).statusCode,
     ).toBe(401);
 
-    database.connection
-      .prepare("UPDATE sessions SET recent_auth_at = '2000-01-01T00:00:00.000Z'")
-      .run();
+    expireRecentAuth(database);
     const blocked = await app.inject({
       method: "DELETE",
       url: "/api/auth/account",
@@ -848,12 +814,7 @@ describe("hosted account authentication", () => {
     "rejects cross-site state changes at %s without ending the session",
     async (url) => {
       const { app } = await authApp("https://reader.example.test");
-      const registration = await app.inject({
-        method: "POST",
-        url: "/api/auth/register",
-        payload: { username: "reader", password: "reader-password" },
-      });
-      const cookie = cookieFrom(registration.headers["set-cookie"]);
+      const cookie = await registerReader(app);
       const rejected = await app.inject({
         method: "POST",
         url,

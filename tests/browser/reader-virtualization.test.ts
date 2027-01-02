@@ -235,26 +235,17 @@ describe("Long article lists", () => {
       await settle(page);
       const before = await anchor(page);
       database.articles.updateArticleState(1, Number(before.id), { isSaved: true });
-      database.feeds.updateFeed(1, backlog.feed.id, { paused: false });
       const firstArticle = backlog.articles[0];
       if (!firstArticle) throw new Error("The populated backlog must have an article");
-      database.ingestion.completeRefresh(backlog.sourceId, {
-        ...backlog.refresh,
-        parsed: {
-          title: backlog.feed.title,
-          siteUrl: null,
-          articles: [
-            {
-              ...firstArticle,
-              externalId: `new-magazine`,
-              title: `New delivery magazine`,
-              url: `https://example.test/new-magazine`,
-              publishedAt: new Date().toISOString(),
-            },
-          ],
+      backlog.deliver([
+        {
+          ...firstArticle,
+          externalId: `new-magazine`,
+          title: `New delivery magazine`,
+          url: `https://example.test/new-magazine`,
+          publishedAt: new Date().toISOString(),
         },
-      });
-      database.feeds.updateFeed(1, backlog.feed.id, { paused: true });
+      ]);
       await page.evaluate(() => window.dispatchEvent(new Event("online")));
       await expect
         .poll(() => page.locator(`[data-article-id="${before.id}"] [aria-pressed="true"]`).count())

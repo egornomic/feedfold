@@ -12,7 +12,7 @@ import { desktopReader } from "../helpers/desktop.js";
 import { completeFeedRefresh } from "../helpers/feeds.js";
 import { fetchFrom, serve } from "../helpers/publisher.js";
 import { afterTest } from "../helpers/resources.js";
-import { createTestAuth } from "../helpers/session.js";
+import { registerTwoReaders } from "../helpers/session.js";
 import { openTestDatabase } from "../helpers/storage.js";
 
 const VIDEO_POST_ID = "2086315104472383847";
@@ -96,10 +96,7 @@ describe("X article media", () => {
 
   it("resolves a quoted video for an owned article and exposes authenticated URLs", async () => {
     const database = openTestDatabase(":memory:");
-    const authService = createTestAuth(database, { maxAccounts: 100 });
-    const reader = await authService.register("reader", "reader-password");
-    const otherReader = await authService.register("other", "reader-password");
-    if (!reader || !otherReader) throw new Error("Expected test accounts");
+    const { authService, reader, partner } = await registerTwoReaders(database);
 
     const feed = database.feeds.createFeed(reader.user.id, {
       feedUrl: "https://x.com/marclou/rss",
@@ -211,7 +208,7 @@ describe("X article media", () => {
     const hidden = await app.inject({
       method: "GET",
       url: `/api/articles/${article.id}/x-media/${VIDEO_POST_ID}`,
-      headers: { cookie: `feedfold_session=${otherReader.token}` },
+      headers: { cookie: `feedfold_session=${partner.token}` },
     });
     expect(hidden.statusCode).toBe(404);
   });

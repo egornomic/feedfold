@@ -388,12 +388,7 @@ describe("Reader navigation", () => {
         url: null,
         publishedAt: new Date(Date.UTC(2026, 9, 4, 12, 0, -index)).toISOString(),
       }));
-      database.feeds.updateFeed(1, sample.feed.id, { paused: false });
-      database.ingestion.completeRefresh(sample.sourceId, {
-        ...sample.refresh,
-        parsed: { title: sample.feed.title, siteUrl: null, articles: delivered },
-      });
-      database.feeds.updateFeed(1, sample.feed.id, { paused: true });
+      sample.deliver(delivered);
       const fresh = await readerApi.get(`/api/articles?feedId=${sample.feed.id}&state=unread`);
       expect(fresh.status()).toBe(200);
       expect(

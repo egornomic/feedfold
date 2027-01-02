@@ -1,5 +1,6 @@
 import type { BrowserContext } from "playwright-core";
 import { it } from "vitest";
+import type { AiProvider } from "../../src/shared/ai.js";
 import type { BootstrapData } from "../../src/shared/types.js";
 import { createTestAuth } from "../helpers/session.js";
 import { openBrowserContext } from "./diagnostics.js";
@@ -37,28 +38,33 @@ it("keeps reading controls usable and saves the last choice while a previous cha
   expect(await direction.innerText()).toBe("Oldest first");
 });
 
+async function openAiSettings(initialModel: string) {
+  const { context, expect } = getReader();
+  async function saveModel(provider: AiProvider, model: string) {
+    const response = await context.request.patch("/api/ai/features/article_summary", {
+      data: { provider, model },
+    });
+    expect(response.status()).toBe(200);
+  }
+  await saveModel("gemini", initialModel);
+  const page = await context.newPage();
+  page.setDefaultTimeout(3000);
+  await page.goto("/settings/ai");
+  async function changeModel(provider: AiProvider, model: string) {
+    await saveModel(provider, model);
+    await refreshSettings(page, (data) => data.aiSettings.features.articleSummary?.model === model);
+  }
+  return { context, expect, page, model: page.locator("#ai-summary-model"), changeModel };
+}
+
 it.each(["gemini", "openai"] as const)(
   "refreshes untouched AI fields when another tab saves a %s model",
   async (provider) => {
-    const { context, expect, origin } = getReader();
-    const initial = await context.request.patch("/api/ai/features/article_summary", {
-      data: { provider: "gemini", model: "initial-model" },
-    });
-    expect(initial.status()).toBe(200);
-    const page = await context.newPage();
-    page.setDefaultTimeout(3000);
-    await page.goto(`${origin}settings/ai`);
-    const model = page.locator("#ai-summary-model");
+    const { expect, page, model, changeModel } = await openAiSettings("initial-model");
+
     const save = page.getByRole("button", { name: "Save model", exact: true });
     expect(await model.inputValue()).toBe("initial-model");
-    const updated = await context.request.patch("/api/ai/features/article_summary", {
-      data: { provider, model: "updated-model" },
-    });
-    expect(updated.status()).toBe(200);
-    await refreshSettings(
-      page,
-      (data) => data.aiSettings.features.articleSummary?.model === "updated-model",
-    );
+    await changeModel(provider, "updated-model");
     expect(await model.inputValue()).toBe("updated-model");
     expect(await page.locator("#ai-summary-provider").textContent()).toContain(
       provider === "gemini" ? "Google Gemini" : "OpenAI",
@@ -68,14 +74,7 @@ it.each(["gemini", "openai"] as const)(
     await model.fill("my-saved-model");
     await save.click();
     await page.getByText("AI provider and model saved", { exact: true }).waitFor();
-    const refreshed = await context.request.patch("/api/ai/features/article_summary", {
-      data: { provider: "gemini", model: "latest-model" },
-    });
-    expect(refreshed.status()).toBe(200);
-    await refreshSettings(
-      page,
-      (data) => data.aiSettings.features.articleSummary?.model === "latest-model",
-    );
+    await changeModel("gemini", "latest-model");
     expect(await model.inputValue()).toBe("latest-model");
     expect(await save.isDisabled()).toBe(true);
   },
@@ -115,28 +114,14 @@ it("refreshes an untouched translation language, including after a local save", 
 });
 
 it("keeps a pending API key attached to its selected provider during refresh", async () => {
-  const { context, expect, origin } = getReader();
-  const initial = await context.request.patch("/api/ai/features/article_summary", {
-    data: { provider: "gemini", model: "key-provider-model" },
-  });
-  expect(initial.status()).toBe(200);
-  const page = await context.newPage();
-  page.setDefaultTimeout(3000);
-  await page.goto(`${origin}settings/ai`);
+  const { expect, page, model, changeModel } = await openAiSettings("key-provider-model");
   await page.locator("#ai-api-key").fill("unfinished-key");
-  const updated = await context.request.patch("/api/ai/features/article_summary", {
-    data: { provider: "openai", model: "another-provider-model" },
-  });
-  expect(updated.status()).toBe(200);
-  await refreshSettings(
-    page,
-    (data) => data.aiSettings.features.articleSummary?.model === "another-provider-model",
-  );
-  expect(await page.locator("#ai-summary-model").inputValue()).toBe("key-provider-model");
+  await changeModel("openai", "another-provider-model");
+  expect(await model.inputValue()).toBe("key-provider-model");
   expect(await page.locator("#ai-summary-provider").textContent()).toContain("Google Gemini");
   expect(await page.locator("#ai-api-key").inputValue()).toBe("unfinished-key");
   await page.locator("#ai-api-key").fill("");
-  expect(await page.locator("#ai-summary-model").inputValue()).toBe("another-provider-model");
+  expect(await model.inputValue()).toBe("another-provider-model");
   expect(await page.locator("#ai-summary-provider").textContent()).toContain("OpenAI");
   expect(await page.getByRole("button", { name: "Save model", exact: true }).isDisabled()).toBe(
     true,
@@ -144,26 +129,12 @@ it("keeps a pending API key attached to its selected provider during refresh", a
 });
 
 it("keeps the model and key drafts when another tab changes the AI provider", async () => {
-  const { context, expect, origin } = getReader();
-  const initial = await context.request.patch("/api/ai/features/article_summary", {
-    data: { provider: "gemini", model: "initial-model" },
-  });
-  expect(initial.status()).toBe(200);
-  const page = await context.newPage();
-  page.setDefaultTimeout(3000);
-  await page.goto(`${origin}settings/ai`);
-  const model = page.locator("#ai-summary-model");
+  const { context, expect, page, model, changeModel } = await openAiSettings("initial-model");
+
   await model.fill("my-unfinished-model");
   const key = page.locator("#ai-api-key");
   await key.fill("unfinished-key");
-  const response = await context.request.patch("/api/ai/features/article_summary", {
-    data: { provider: "openai", model: "another-tabs-model" },
-  });
-  expect(response.status()).toBe(200);
-  await refreshSettings(
-    page,
-    (data) => data.aiSettings.features.articleSummary?.model === "another-tabs-model",
-  );
+  await changeModel("openai", "another-tabs-model");
   expect(await model.inputValue()).toBe("my-unfinished-model");
   expect(await key.inputValue()).toBe("unfinished-key");
   expect(await page.locator("#ai-summary-model-help").textContent()).toContain("Gemini");

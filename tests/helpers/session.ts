@@ -7,6 +7,14 @@ export function createTestAuth(database: AppDatabase, options?: AuthOptions) {
   return new AuthService(database.auth, database.requestLimits, options);
 }
 
+export async function registerTwoReaders(database: AppDatabase) {
+  const authService = createTestAuth(database, { maxAccounts: 100 });
+  const reader = await authService.register("reader", "reader-password");
+  const partner = await authService.register("partner", "partner-password");
+  if (!reader || !partner) throw new Error("Expected test accounts");
+  return { authService, reader, partner };
+}
+
 export function cookieFrom(setCookie: string | string[] | undefined): string {
   const value = Array.isArray(setCookie) ? setCookie[0] : setCookie;
   const cookie = value?.split(";", 1)[0];

@@ -4,6 +4,8 @@ import { seedCommitGroups, seedReaderBacklog } from "../helpers/reader-backlog.j
 import { openBrowserContext } from "./diagnostics.js";
 import { bottom, getReader, surface } from "./reader-browser-fixture.js";
 
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+
 async function setGrouping(page: Page, enabled: boolean) {
   const { expect } = getReader();
   await page.getByRole("button", { name: /^Settings/ }).click();
@@ -325,20 +327,11 @@ describe("Reader filters and lists", () => {
 
   it("confirms only the unread search matches older than the cutoff", async () => {
     const { database, expect, open, origin } = getReader();
-    const sample = seedReaderBacklog(database, "Filtered bulk read", 3);
-    const titles = ["Target old", "Unrelated old", "Target recent"];
-    database.ingestion.completeRefresh(sample.sourceId, {
-      ...sample.refresh,
-      parsed: {
-        title: sample.feed.title,
-        siteUrl: null,
-        articles: sample.articles.map((article, index) => ({
-          ...article,
-          title: titles[index] ?? article.title,
-          publishedAt: new Date(Date.now() - (index === 2 ? 0 : 172_800_000)).toISOString(),
-        })),
-      },
-    });
+    const sample = seedReaderBacklog(database, "Filtered bulk read", [
+      { title: "Target old", publishedAt: daysAgo(2) },
+      { title: "Unrelated old", publishedAt: daysAgo(2) },
+      { title: "Target recent", publishedAt: daysAgo(0) },
+    ]);
     const page = await open("magazine");
     const path = `${origin}feeds/${sample.feed.id}/all`;
     const readTitles = () =>
@@ -730,18 +723,11 @@ describe("Reader filters and lists", () => {
 
   it("removes older articles from the unread queue after a bulk read without reloading", async () => {
     const { database, expect, open, origin } = getReader();
-    const sample = seedReaderBacklog(database, "Bulk read queue", 3);
-    database.ingestion.completeRefresh(sample.sourceId, {
-      ...sample.refresh,
-      parsed: {
-        title: sample.feed.title,
-        siteUrl: null,
-        articles: sample.articles.map((article, index) => ({
-          ...article,
-          publishedAt: new Date(Date.now() - (index + 2) * 86_400_000).toISOString(),
-        })),
-      },
-    });
+    const sample = seedReaderBacklog(
+      database,
+      "Bulk read queue",
+      [2, 3, 4].map((days) => ({ publishedAt: daysAgo(days) })),
+    );
     const page = await open("magazine");
     await page.setViewportSize({ width: 621, height: 900 });
     await page.goto(`${origin}feeds/${sample.feed.id}/unread`);
@@ -760,20 +746,11 @@ describe("Reader filters and lists", () => {
     [620, "touch"],
   ] as const)("bulk marks articles from Reader options at %i px with %s", async (width, input) => {
     const { context, database, expect, holdResponse, origin } = getReader();
-    const sample = seedReaderBacklog(database, `Mobile bulk read ${width} ${input}`, 3);
-    database.ingestion.completeRefresh(sample.sourceId, {
-      ...sample.refresh,
-      parsed: {
-        title: sample.feed.title,
-        siteUrl: null,
-        articles: sample.articles.map((article, index) => ({
-          ...article,
-          publishedAt: new Date(
-            Date.now() - (index === 2 ? 8 : index + 2) * 86_400_000,
-          ).toISOString(),
-        })),
-      },
-    });
+    const sample = seedReaderBacklog(
+      database,
+      `Mobile bulk read ${width} ${input}`,
+      [2, 3, 8].map((days) => ({ publishedAt: daysAgo(days) })),
+    );
     const mobileContext = await openBrowserContext({
       baseURL: origin,
       storageState: await context.storageState(),
