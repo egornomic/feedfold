@@ -4,6 +4,7 @@ import type {
     WebFeedSelectors,
 } from "../../../../shared/api/web-feeds.js";
 import { singleLine } from "../../../content/text.js";
+import { isHtmlType, mediaType } from "../../../network/response.js";
 import { FeedReadError } from "../error.js";
 import { capturePage, checkDocumentSize } from "./capture.js";
 import { EXCLUDED_REGION_SELECTOR, REPEATED_ITEM_TAGS } from "./items.js";
@@ -44,15 +45,8 @@ function checkResponse(response: Response | null) {
         );
     }
     const headers = response.headers();
-    const contentType = headers["content-type"]
-        ?.split(";", 1)[0]
-        ?.trim()
-        .toLowerCase();
-    if (
-        contentType &&
-        contentType !== "text/html" &&
-        contentType !== "application/xhtml+xml"
-    ) {
+    const contentType = mediaType(headers["content-type"]);
+    if (contentType && !isHtmlType(contentType)) {
         throw new FeedReadError(
             "This URL does not return an HTML page. Choose a website page instead.",
             "unsupported_content",

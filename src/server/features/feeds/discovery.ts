@@ -6,7 +6,11 @@ import { XMirrors } from "../../content/x-mirrors.js";
 import { ApplicationApiError } from "../../errors.js";
 import { PublicNetworkError } from "../../network/addresses.js";
 import type { PublisherClient } from "../../network/publisher.js";
-import { ResponseTooLarge } from "../../network/response.js";
+import {
+    isHtmlType,
+    mediaType,
+    ResponseTooLarge,
+} from "../../network/response.js";
 import { FeedReadError, feedHttpError } from "./error.js";
 import { parseAndNormalizeFeed } from "./parser.js";
 import { publishedPreview } from "./preview.js";
@@ -183,9 +187,8 @@ export async function discoverFeed(
         for (const link of dom.window.document.querySelectorAll<HTMLLinkElement>(
             'link[rel~="alternate"][href]',
         )) {
-            const [type = ""] = link.type.split(";", 1);
             if (
-                !FEED_MIME_TYPES.has(type.trim().toLowerCase()) &&
+                !FEED_MIME_TYPES.has(mediaType(link.type)) &&
                 !isFeedReference(`${link.title} ${link.href}`)
             ) {
                 continue;
@@ -233,14 +236,9 @@ export async function discoverFeed(
         }
     }
 
-    const contentType = page.headers
-        .get("content-type")
-        ?.split(";", 1)[0]
-        ?.trim()
-        .toLowerCase();
+    const contentType = mediaType(page.headers.get("content-type"));
     const isHtml =
-        contentType === "text/html" ||
-        contentType === "application/xhtml+xml" ||
+        isHtmlType(contentType) ||
         ((!contentType ||
             contentType === "text/plain" ||
             contentType === "application/octet-stream") &&

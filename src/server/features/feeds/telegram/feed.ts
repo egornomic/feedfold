@@ -6,7 +6,11 @@ import {
     telegramPostIdentity,
 } from "../../../../shared/telegram.js";
 import { plainText } from "../../../content/text.js";
-import type { ParsedArticle, ParsedFeed } from "../publication.js";
+import {
+    type ParsedArticle,
+    type ParsedFeed,
+    publicationDate,
+} from "../publication.js";
 
 const TELEGRAM_HOST = "t.me";
 const POST_ID = /^\d+$/;
@@ -25,14 +29,6 @@ export function telegramChannelUrls(value: string): TelegramChannelUrls | null {
         channelUrl: `https://${TELEGRAM_HOST}/${channel}`,
         previewUrl: `https://${TELEGRAM_HOST}/s/${channel}`,
     };
-}
-
-function date(value: string | null): string | null {
-    if (!value) {
-        return null;
-    }
-    const timestamp = Date.parse(value);
-    return Number.isNaN(timestamp) ? null : new Date(timestamp).toISOString();
 }
 
 function backgroundImageUrl(
@@ -187,10 +183,10 @@ export function parseAndNormalizeTelegramFeed(
                     title: "",
                     url: postUrl,
                     author: title,
-                    publishedAt: date(
+                    publishedAt: publicationDate(
                         message
                             .querySelector("time[datetime]")
-                            ?.getAttribute("datetime") ?? null,
+                            ?.getAttribute("datetime"),
                     ),
                     summary,
                     imageUrl,

@@ -2,6 +2,16 @@ import type { FeedEntryDate } from "../../../shared/feed-preview.js";
 import type { XPostKind } from "../../../shared/x.js";
 import type { YouTubeMedia } from "../../../shared/youtube.js";
 
+export function publicationDate(
+    value: string | null | undefined,
+): string | null {
+    if (!value) {
+        return null;
+    }
+    const timestamp = Date.parse(value);
+    return Number.isNaN(timestamp) ? null : new Date(timestamp).toISOString();
+}
+
 export interface ParsedArticle extends FeedEntryDate {
     externalId: string;
     title: string;

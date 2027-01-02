@@ -5,22 +5,40 @@ import { youtubeMediaFromUrl } from "../../../shared/youtube.js";
 import { feedSummary } from "../../content/html.js";
 import { firstSafeImageUrl } from "../../content/images.js";
 import { escapeHtml } from "../../content/text.js";
-import type { ParsedArticle, ParsedFeed } from "./publication.js";
+import {
+    type ParsedArticle,
+    type ParsedFeed,
+    publicationDate,
+} from "./publication.js";
 
 function url(value: string | undefined, baseUrl: string): string | null {
     return value ? (URL.parse(value, baseUrl)?.href ?? null) : null;
 }
 
-function date(value: string): string | null {
-    const timestamp = Date.parse(value);
-    return Number.isNaN(timestamp) ? null : new Date(timestamp).toISOString();
+function fallbackId(parts: Array<string | null>): string {
+    const data = parts.filter(Boolean).join("\u0000");
+    return `hash:${createHash("sha256").update(data).digest("hex")}`;
 }
 
-function fallbackId(parts: Array<string | null>): string {
-    return (
-        "hash:" +
-        `${createHash("sha256").update(parts.filter(Boolean).join("\u0000")).digest("hex")}`
-    );
+function normalizeArticle(
+    baseUrl: string,
+    article: Omit<ParsedArticle, "externalId" | "summary" | "imageUrl"> & {
+        externalId: string | null | undefined;
+        summary: string | null;
+    },
+): ParsedArticle {
+    const { title, url, publishedAt, summary, feedContentHtml } = article;
+    return {
+        ...article,
+        externalId:
+            article.externalId ??
+            url ??
+            fallbackId([title, publishedAt, summary]),
+        summary: feedSummary(summary),
+        imageUrl:
+            article.media?.thumbnailUrl ??
+            firstSafeImageUrl(feedContentHtml, url ?? baseUrl),
+    };
 }
 
 function authorNames(authors: { name?: string }[] = []): string | null {
@@ -49,63 +67,51 @@ export function parseAndNormalizeFeed(
     source: string,
     feedUrl: string,
 ): ParsedFeed {
-    const { format, feed } = parseFeed(source, { parseDateFn: date });
+    const { format, feed } = parseFeed(source, {
+        parseDateFn: publicationDate,
+    });
     if (format === "atom") {
         const title = feed.title?.value ?? feedUrl;
         const siteUrl = preferredAtomLink(feed.links, feedUrl);
+        const baseUrl = siteUrl ?? feedUrl;
         const feedAuthors = authorNames(feed.authors);
         const articles = (feed.entries ?? []).map((entry): ParsedArticle => {
-            const itemUrl = preferredAtomLink(entry.links, siteUrl ?? feedUrl);
-            const publishedAt = entry.published ?? entry.updated ?? null;
+            const itemUrl = preferredAtomLink(entry.links, baseUrl);
             const mediaGroup = entry.media?.groups?.[0];
             const feedContentHtml =
                 entry.content?.value ?? entry.summary?.value ?? null;
-            const summaryHtml =
-                entry.summary?.value ??
-                mediaGroup?.description?.value ??
-                feedContentHtml;
-            const itemTitle =
-                entry.title?.value ?? mediaGroup?.title?.value ?? "";
             const media = youtubeMediaFromUrl(itemUrl, {
                 videoId: entry.yt?.videoId ?? null,
                 thumbnailUrl: url(
                     mediaGroup?.thumbnails?.[0]?.url,
-                    itemUrl ?? siteUrl ?? feedUrl,
+                    itemUrl ?? baseUrl,
                 ),
                 viewCount: mediaGroup?.community?.statistics?.views ?? null,
             });
-            return {
-                externalId:
-                    entry.id ??
-                    itemUrl ??
-                    fallbackId([itemTitle, publishedAt, summaryHtml]),
-                title: itemTitle,
+            return normalizeArticle(baseUrl, {
+                externalId: entry.id,
+                title: entry.title?.value ?? mediaGroup?.title?.value ?? "",
                 url: itemUrl,
                 author: authorNames(entry.authors) ?? feedAuthors,
-                publishedAt,
-                summary: feedSummary(summaryHtml),
-                imageUrl:
-                    media?.thumbnailUrl ??
-                    firstSafeImageUrl(
-                        feedContentHtml,
-                        itemUrl ?? siteUrl ?? feedUrl,
-                    ),
+                publishedAt: entry.published ?? entry.updated ?? null,
+                summary:
+                    entry.summary?.value ??
+                    mediaGroup?.description?.value ??
+                    feedContentHtml,
                 media,
                 feedContentHtml,
-            };
+            });
         });
         return { title, siteUrl, articles };
     }
     if (format === "json") {
         const title = feed.title ?? feedUrl;
         const siteUrl = url(feed.home_page_url, feedUrl);
+        const baseUrl = siteUrl ?? feedUrl;
         const feedAuthors = authorNames(feed.authors);
         const articles = (feed.items ?? []).map((item): ParsedArticle => {
             const itemUrl =
-                url(item.url, siteUrl ?? feedUrl) ??
-                url(item.external_url, siteUrl ?? feedUrl);
-            const publishedAt =
-                item.date_published ?? item.date_modified ?? null;
+                url(item.url, baseUrl) ?? url(item.external_url, baseUrl);
             const contentText = item.content_text;
             const contentHtml = item.content_html;
             const feedContentHtml =
@@ -113,24 +119,15 @@ export function parseAndNormalizeFeed(
                 (contentText
                     ? `<p>${escapeHtml(contentText).replaceAll("\n", "<br>")}</p>`
                     : null);
-            const summary = item.summary ?? contentText ?? contentHtml ?? null;
-            const itemTitle = item.title ?? "";
-            return {
-                externalId:
-                    item.id ??
-                    itemUrl ??
-                    fallbackId([itemTitle, publishedAt, summary]),
-                title: itemTitle,
+            return normalizeArticle(baseUrl, {
+                externalId: item.id,
+                title: item.title ?? "",
                 url: itemUrl,
                 author: authorNames(item.authors) ?? feedAuthors,
-                publishedAt,
-                summary: feedSummary(summary),
-                imageUrl: firstSafeImageUrl(
-                    feedContentHtml,
-                    itemUrl ?? siteUrl ?? feedUrl,
-                ),
+                publishedAt: item.date_published ?? item.date_modified ?? null,
+                summary: item.summary ?? contentText ?? contentHtml ?? null,
                 feedContentHtml,
-            };
+            });
         });
         return { title, siteUrl, articles };
     }
@@ -175,38 +172,29 @@ export function parseAndNormalizeFeed(
     }
     const title = feed.title ?? feedUrl;
     const siteUrl = url(feed.link, feedUrl);
+    const baseUrl = siteUrl ?? feedUrl;
     const articles = (feed.items ?? []).map((item): ParsedArticle => {
-        const itemUrl = url(item.link, siteUrl ?? feedUrl);
+        const itemUrl = url(item.link, baseUrl);
         const description =
             item.description ?? item.dc?.descriptions?.[0] ?? null;
         const feedContentHtml = item.content?.encoded ?? description;
-        const summaryHtml = description ?? feedContentHtml;
-        const publishedAt =
-            ("pubDate" in item ? item.pubDate : null) ??
-            item.dc?.dates?.[0] ??
-            null;
-        const itemTitle = item.title ?? "";
-        const author =
-            ("authors" in item ? authorNames(item.authors) : null) ??
-            item.dc?.creators?.[0] ??
-            null;
-        return {
+        return normalizeArticle(baseUrl, {
             externalId:
                 ("guid" in item ? item.guid?.value : null) ??
-                ("rdf" in item ? item.rdf?.about : null) ??
-                itemUrl ??
-                fallbackId([itemTitle, publishedAt, summaryHtml]),
-            title: itemTitle,
+                ("rdf" in item ? item.rdf?.about : null),
+            title: item.title ?? "",
             url: itemUrl,
-            author,
-            publishedAt,
-            summary: feedSummary(summaryHtml),
-            imageUrl: firstSafeImageUrl(
-                feedContentHtml,
-                itemUrl ?? siteUrl ?? feedUrl,
-            ),
+            author:
+                ("authors" in item ? authorNames(item.authors) : null) ??
+                item.dc?.creators?.[0] ??
+                null,
+            publishedAt:
+                ("pubDate" in item ? item.pubDate : null) ??
+                item.dc?.dates?.[0] ??
+                null,
+            summary: description ?? feedContentHtml,
             feedContentHtml,
-        };
+        });
     });
     return {
         title,

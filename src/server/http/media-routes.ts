@@ -1,6 +1,6 @@
 import { Readable } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { inputs } from "../../shared/api/inputs.js";
 import { requireResource } from "../errors.js";
@@ -47,27 +47,29 @@ export async function mediaRoutes(
         index: z.coerce.number().int().min(0).max(99),
     });
 
+    async function telegramItem(request: FastifyRequest) {
+        const { id, index } = mediaItemParams.parse(request.params);
+        const items = await mediaService.telegramItems(userId(request), id);
+        return items[index];
+    }
+
     app.get(
         "/api/articles/:id/telegram-media/:index/source",
         async (request, reply) => {
-            const { id, index } = mediaItemParams.parse(request.params);
-            const items = await mediaService.telegramItems(userId(request), id);
-            return reply.redirect(
-                requireResource(items[index], "Telegram media").sourceUrl,
+            const item = requireResource(
+                await telegramItem(request),
+                "Telegram media",
             );
+            return reply.redirect(item.sourceUrl);
         },
     );
 
     app.get(
         "/api/articles/:id/telegram-media/:index/poster",
         async (request, reply) => {
-            const { id, index } = mediaItemParams.parse(request.params);
-            const items = await mediaService.telegramItems(userId(request), id);
+            const item = await telegramItem(request);
             return reply.redirect(
-                requireResource(
-                    items[index]?.posterUrl,
-                    "Telegram media poster",
-                ),
+                requireResource(item?.posterUrl, "Telegram media poster"),
             );
         },
     );
